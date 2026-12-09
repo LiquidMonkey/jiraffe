@@ -27,6 +27,10 @@ type Board struct {
 	// Total is the number of issues in scope; larger than len(Issues) when
 	// not every page was fetched.
 	Total int
+	// Me is my Jira accountId; StaleDays the stale threshold. Both feed the
+	// attention signals.
+	Me        string
+	StaleDays int
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
@@ -97,7 +101,11 @@ type Model struct {
 	// digest. loadedAll records which of the two the current board holds.
 	showAll   bool
 	loadedAll bool
-	groupBy   domain.GroupBy
+	// neededOnly hides issues that are not waiting on me.
+	neededOnly bool
+	groupBy    domain.GroupBy
+	// attn holds each loaded issue's attention signals, by key.
+	attn map[string]domain.Attention
 	// folded holds explicit fold toggles per "<grouping>:<group>"; groups
 	// without an entry use the default (fold when all issues are done).
 	folded map[string]bool
@@ -124,6 +132,7 @@ func New(boardID int, source Source) Model {
 		source:   source,
 		now:      time.Now,
 		folded:   map[string]bool{},
+		attn:     map[string]domain.Attention{},
 		comments: map[string]commentState{},
 		keys:     newKeyMap(list.keys),
 		spinner:  spinner.New(spinner.WithSpinner(spinner.Dot)),
@@ -168,6 +177,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = stateReady
 		m.board = msg.board
 		m.loadedAll = msg.includeDone
+		m.assess()
 		m.rebuild()
 		m.layout()
 		return m, m.syncDetail()
@@ -219,6 +229,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.showAll = !m.showAll
 		m.state = stateLoading
 		return m, tea.Batch(m.spinner.Tick, m.fetchBoard())
+	case key.Matches(msg, m.keys.Needed):
+		m.neededOnly = !m.neededOnly
+		m.rebuild()
+		return m, m.syncDetail()
 	case key.Matches(msg, m.keys.Group):
 		m.groupBy = m.groupBy.Next()
 		m.rebuild()
@@ -263,20 +277,67 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// visibleIssues applies the current view to the loaded board.
+// visibleIssues applies the current view and filter to the loaded board.
 func (m Model) visibleIssues() []domain.Issue {
-	if m.showAll {
-		return m.board.Issues
+	issues := m.board.Issues
+	if !m.showAll {
+		// The digest fetch already excludes done issues; filtering again
+		// keeps the view right while an all-cards board is still loaded.
+		issues = domain.Digest(issues)
 	}
-	// The digest fetch already excludes done issues; filtering again keeps
-	// the view right while an all-cards board is still loaded.
-	return domain.Digest(m.board.Issues)
+	if !m.neededOnly {
+		return issues
+	}
+	var needed []domain.Issue
+	for _, is := range issues {
+		if m.attn[is.Key].Needed {
+			needed = append(needed, is)
+		}
+	}
+	return needed
+}
+
+// assess computes the attention signals of every loaded issue.
+func (m *Model) assess() {
+	now := m.now()
+	m.attn = make(map[string]domain.Attention, len(m.board.Issues))
+	for _, is := range m.board.Issues {
+		m.attn[is.Key] = domain.Assess(is, m.board.Me, m.board.StaleDays, now)
+	}
 }
 
 // rebuild regroups the visible issues into list rows.
 func (m *Model) rebuild() {
 	groups := domain.GroupIssues(m.visibleIssues(), m.groupBy, m.board.Columns)
-	m.list.setRows(buildRows(groups, m.isFolded))
+	now := m.now()
+	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, bool) {
+		a := m.attn[is.Key]
+		return SignalText(a, now), a.Needed
+	}))
+}
+
+// SignalText summarises attention for the list, e.g. "PO 2d ⏳6d": who
+// commented last and how long ago, plus the days in status when stale.
+func SignalText(a domain.Attention, now time.Time) string {
+	var parts []string
+	if a.HasComment {
+		parts = append(parts, a.LastBy.Label()+" "+shortAge(now.Sub(a.LastAt)))
+	}
+	if a.Stale {
+		parts = append(parts, fmt.Sprintf("⏳%dd", int(a.InStatus.Hours()/24)))
+	}
+	return strings.Join(parts, " ")
+}
+
+// shortAge formats a duration as "5m", "3h" or "2d".
+func shortAge(d time.Duration) string {
+	switch {
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", max(int(d.Minutes()), 0))
+	case d < 24*time.Hour:
+		return fmt.Sprintf("%dh", int(d.Hours()))
+	}
+	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
 func (m Model) foldKey(group string) string {
@@ -350,7 +411,7 @@ func (m *Model) renderDetail(toTop bool) {
 		return
 	}
 	m.shownKey = is.Key
-	m.detail.SetContent(renderDetail(is, m.comments[is.Key], m.detail.Width(), m.now()))
+	m.detail.SetContent(renderDetail(is, m.attn[is.Key], m.comments[is.Key], m.detail.Width(), m.now()))
 	if toTop {
 		m.detail.GotoTop()
 	}
@@ -419,6 +480,9 @@ func (m Model) title() string {
 	view := "digest"
 	if m.showAll {
 		view = "all cards"
+	}
+	if m.neededOnly {
+		view += " (needs me)"
 	}
 	parts = append(parts, view, "by "+m.groupBy.String())
 

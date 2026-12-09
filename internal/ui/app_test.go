@@ -209,9 +209,9 @@ func TestDetailShowsLatestCommentsNewestFirst(t *testing.T) {
 	b := testBoard(1)
 	b.Issues[0].Comments = []domain.Comment{
 		{AuthorName: "Old One", Body: "first", Created: now.Add(-96 * time.Hour)},
-		{AuthorName: "Pat Client", Body: "*Any* update?", Created: now.Add(-50 * time.Hour)},
-		{AuthorName: "Sam Internal", Body: "reviewed", Created: now.Add(-3 * time.Hour)},
-		{AuthorName: "Alex Backend", Body: "deployed", Created: now.Add(-5 * time.Minute)},
+		{AuthorName: "Pat Client", Body: "*Any* update?", Created: now.Add(-50 * time.Hour), Role: domain.RolePO},
+		{AuthorName: "Sam Internal", Body: "reviewed", Created: now.Add(-3 * time.Hour), Role: domain.RoleInternal},
+		{AuthorName: "Alex Backend", Body: "deployed", Created: now.Add(-5 * time.Minute), Role: domain.RoleMe},
 	}
 	b.Issues[0].CommentTotal = 4
 	m := New(1, nil)
@@ -226,7 +226,7 @@ func TestDetailShowsLatestCommentsNewestFirst(t *testing.T) {
 	if strings.Contains(out, "first") || !strings.Contains(out, "1 older comment(s) not shown") {
 		t.Error("expected only 3 latest comments plus an 'older' note")
 	}
-	for _, want := range []string{"Alex Backend · 5m ago", "Sam Internal · 3h ago", "Pat Client · 2d ago", "Latest comments (4)"} {
+	for _, want := range []string{"Alex Backend (me) · 5m ago", "Sam Internal (INT) · 3h ago", "Pat Client (PO) · 2d ago", "Latest comments (4)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -401,5 +401,96 @@ func TestListScrollsWithCursor(t *testing.T) {
 	out := ansi.Strip(m.list.view())
 	if !strings.Contains(out, "DEMO-20") || strings.Contains(out, "DEMO-1 ") {
 		t.Errorf("list did not scroll to cursor:\n%s", out)
+	}
+}
+
+// attentionBoard: D-1 waits on me (PO replied), D-2 is mine and stale,
+// D-3 is someone else's, D-4 is mine and I replied last.
+func attentionBoard(now time.Time) Board {
+	day := 24 * time.Hour
+	return Board{
+		Me:        "me",
+		StaleDays: 5,
+		Columns:   []domain.Column{{Name: "Actief", StatusIDs: []string{"2"}}},
+		Issues: []domain.Issue{
+			{Key: "D-1", StatusID: "2", StatusCategory: domain.CategoryInProgress, AssigneeID: "me", Assignee: "Me",
+				Comments: []domain.Comment{{Role: domain.RolePO, Created: now.Add(-2 * day)}}},
+			{Key: "D-2", StatusID: "2", StatusCategory: domain.CategoryInProgress, AssigneeID: "me", Assignee: "Me",
+				StatusChanged: now.Add(-6 * day)},
+			{Key: "D-3", StatusID: "2", StatusCategory: domain.CategoryInProgress, AssigneeID: "other", Assignee: "Other",
+				Comments: []domain.Comment{{Role: domain.RoleInternal, Created: now.Add(-3 * time.Hour)}}},
+			{Key: "D-4", StatusID: "2", StatusCategory: domain.CategoryInProgress, AssigneeID: "me", Assignee: "Me",
+				Comments: []domain.Comment{{Role: domain.RoleMe, Created: now.Add(-day)}}},
+		},
+		Total: 4,
+	}
+}
+
+func loadedAttention(t *testing.T) Model {
+	t.Helper()
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	m := New(1, nil)
+	m.now = func() time.Time { return now }
+	return send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30}, loadedMsg{board: attentionBoard(now)})
+}
+
+func TestSignalsAndMarkers(t *testing.T) {
+	m := loadedAttention(t)
+	want := map[string]struct {
+		signal string
+		needed bool
+	}{
+		"D-1": {"PO 2d", true},
+		"D-2": {"⏳6d", true},
+		"D-3": {"INT 3h", false},
+		"D-4": {"me 1d", false},
+	}
+	for _, r := range m.list.rows {
+		if r.header {
+			continue
+		}
+		w := want[r.issue.Key]
+		if r.signal != w.signal || r.needed != w.needed {
+			t.Errorf("%s: signal=%q needed=%v, want %q %v", r.issue.Key, r.signal, r.needed, w.signal, w.needed)
+		}
+	}
+	out := ansi.Strip(m.list.view())
+	if !strings.Contains(out, "! D-1") || strings.Contains(out, "! D-3") {
+		t.Errorf("needed marker wrong:\n%s", out)
+	}
+}
+
+func TestNeededFilter(t *testing.T) {
+	m := send(t, loadedAttention(t), press("a"))
+	if got, want := rowsText(m), []string{"# Actief (2)", "D-1", "D-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
+	}
+	if !strings.Contains(ansi.Strip(m.title()), "digest (needs me)") {
+		t.Errorf("title = %q", ansi.Strip(m.title()))
+	}
+	m = send(t, m, press("a"))
+	if len(rowsText(m)) != 5 {
+		t.Errorf("filter did not toggle off: %q", rowsText(m))
+	}
+}
+
+func TestDetailExplainsAttention(t *testing.T) {
+	m := send(t, loadedAttention(t), press("down"), press("enter"))
+	out := ansi.Strip(m.content())
+	if !strings.Contains(out, "! waiting on you: PO commented last") {
+		t.Errorf("detail missing reason:\n%s", out)
+	}
+	m = send(t, m, press("tab"), press("down"))
+	if out := ansi.Strip(m.content()); !strings.Contains(out, "no status change for 6d") || !strings.Contains(out, "in this status 6d") {
+		t.Errorf("stale reason missing:\n%s", out)
+	}
+}
+
+func TestEmptyListMessage(t *testing.T) {
+	b := attentionBoard(time.Now())
+	b.Issues = b.Issues[2:3] // only someone else's issue
+	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 120, Height: 20}, loadedMsg{board: b}, press("a"))
+	if !strings.Contains(ansi.Strip(m.content()), "nothing to show") {
+		t.Error("empty filtered list shows no message")
 	}
 }

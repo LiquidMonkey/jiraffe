@@ -74,6 +74,9 @@ func TestIssues(t *testing.T) {
 	if c := first.Comments[0]; c.AuthorID != "acc-po" || c.AuthorName != "Pat Client" || c.Body != "Any update?" || c.Created.IsZero() {
 		t.Errorf("comment[0] = %+v", c)
 	}
+	if first.AssigneeID != "acc-me" || first.StatusChanged.IsZero() || first.Comments[0].AuthorType != "atlassian" {
+		t.Errorf("assigneeID=%q statusChanged=%v authorType=%q", first.AssigneeID, first.StatusChanged, first.Comments[0].AuthorType)
+	}
 	if first.Parent != "DEMO-10 Search revamp" {
 		t.Errorf("parent = %q", first.Parent)
 	}
@@ -250,5 +253,29 @@ func TestIssuesStopsOnEmptyPage(t *testing.T) {
 	})
 	if _, err := c.Issues(context.Background(), Scope{BoardID: 1}); err != nil || calls != 1 {
 		t.Errorf("calls=%d err=%v, want one call and no error", calls, err)
+	}
+}
+
+func TestMyselfAndUser(t *testing.T) {
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rest/api/2/myself":
+			w.Write([]byte(`{"accountId":"me-1","accountType":"atlassian"}`))
+		case "/rest/api/2/user":
+			if r.URL.Query().Get("accountId") != "u-1" || r.URL.Query().Get("expand") != "groups" {
+				t.Errorf("query = %v", r.URL.Query())
+			}
+			w.Write([]byte(`{"accountId":"u-1","accountType":"atlassian","groups":{"size":2,"items":[{"name":"flink-backend"},{"name":"jira-software-users"}]}}`))
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+	})
+	ctx := context.Background()
+	if id, err := c.Myself(ctx); err != nil || id != "me-1" {
+		t.Errorf("Myself = %q, %v", id, err)
+	}
+	u, err := c.User(ctx, "u-1")
+	if err != nil || u.AccountType != "atlassian" || len(u.Groups) != 2 || u.Groups[0] != "flink-backend" {
+		t.Errorf("User = %+v, %v", u, err)
 	}
 }

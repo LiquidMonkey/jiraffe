@@ -29,17 +29,23 @@ type commentState struct {
 }
 
 // renderDetail renders one issue for a pane of the given width.
-func renderDetail(is domain.Issue, cs commentState, width int, now time.Time) string {
+func renderDetail(is domain.Issue, a domain.Attention, cs commentState, width int, now time.Time) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	var b strings.Builder
 
 	b.WriteString(wrap.Render(detailKeyStyle.Render(is.Key) + "  " + is.Summary))
 	b.WriteString("\n")
+	if a.Needed {
+		b.WriteString(wrap.Render(neededStyle.Render("! waiting on you: "+neededReason(a))) + "\n")
+	}
 	assignee := is.Assignee
 	if assignee == "" {
 		assignee = "unassigned"
 	}
 	meta := fmt.Sprintf("%s · %s · updated %s", is.Status, assignee, relTime(now, is.Updated))
+	if !is.StatusChanged.IsZero() {
+		meta += fmt.Sprintf(" · in this status %s", shortAge(a.InStatus))
+	}
 	b.WriteString(wrap.Render(detailMetaStyle.Render(meta)))
 	b.WriteString("\n\n")
 
@@ -74,7 +80,7 @@ func renderDetail(is domain.Issue, cs commentState, width int, now time.Time) st
 	for i := len(comments) - 1; i >= 0 && shown < latestComments; i-- {
 		c := comments[i]
 		b.WriteString("\n")
-		b.WriteString(wrap.Render(commentHeadStyle.Render(c.AuthorName) + detailMetaStyle.Render(" · "+relTime(now, c.Created))))
+		b.WriteString(wrap.Render(commentHeadStyle.Render(c.AuthorName) + detailMetaStyle.Render(" ("+c.Role.Label()+") · "+relTime(now, c.Created))))
 		b.WriteString("\n")
 		b.WriteString(wrap.Render(domain.PlainText(c.Body)))
 		b.WriteString("\n")
@@ -104,4 +110,16 @@ func relTime(now, t time.Time) string {
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 	}
 	return t.Format("2006-01-02")
+}
+
+// neededReason explains why an issue waits on me.
+func neededReason(a domain.Attention) string {
+	var why []string
+	if a.HasComment && a.LastBy != domain.RoleMe {
+		why = append(why, a.LastBy.Label()+" commented last")
+	}
+	if a.Stale {
+		why = append(why, "no status change for "+shortAge(a.InStatus))
+	}
+	return strings.Join(why, ", ")
 }

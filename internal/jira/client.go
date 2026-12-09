@@ -23,7 +23,7 @@ import (
 const pageSize = 50
 
 // issueFields limits the payload to the fields jiraffe uses.
-const issueFields = "summary,status,assignee,updated,description,comment,parent,epic"
+const issueFields = "summary,status,assignee,updated,description,comment,parent,epic,statuscategorychangedate"
 
 // ErrUnauthorized is returned when Jira rejects the credentials.
 var ErrUnauthorized = errors.New("jira rejected the credentials (HTTP 401): check JIRA_EMAIL and JIRA_API_TOKEN")
@@ -170,6 +170,37 @@ func (c *Client) Comments(ctx context.Context, issueKey string) ([]domain.Commen
 	comments := commentsToDomain(page.Comments)
 	slices.Reverse(comments) // newest-first from the API, oldest-first for callers
 	return comments, nil
+}
+
+// Myself returns the accountId of the authenticated user.
+func (c *Client) Myself(ctx context.Context) (string, error) {
+	var u userDTO
+	if err := c.getJSON(ctx, "/rest/api/2/myself", &u); err != nil {
+		return "", fmt.Errorf("current user: %w", err)
+	}
+	return u.AccountID, nil
+}
+
+// User describes a Jira user for role classification.
+type User struct {
+	AccountType string
+	Groups      []string
+}
+
+// User looks up a user's account type and group names.
+func (c *Client) User(ctx context.Context, accountID string) (User, error) {
+	q := url.Values{}
+	q.Set("accountId", accountID)
+	q.Set("expand", "groups")
+	var u userDTO
+	if err := c.getJSON(ctx, "/rest/api/2/user?"+q.Encode(), &u); err != nil {
+		return User{}, fmt.Errorf("user %s: %w", accountID, err)
+	}
+	out := User{AccountType: u.AccountType}
+	for _, g := range u.Groups.Items {
+		out.Groups = append(out.Groups, g.Name)
+	}
+	return out, nil
 }
 
 // getJSON performs an authenticated GET and decodes the JSON body into out.

@@ -29,11 +29,13 @@ type issueDTO struct {
 			} `json:"statusCategory"`
 		} `json:"status"`
 		Assignee *struct {
+			AccountID   string `json:"accountId"`
 			DisplayName string `json:"displayName"`
 		} `json:"assignee"`
-		Updated     string `json:"updated"`
-		Description string `json:"description"`
-		Parent      *struct {
+		StatusCategoryChangeDate string `json:"statuscategorychangedate"`
+		Updated                  string `json:"updated"`
+		Description              string `json:"description"`
+		Parent                   *struct {
 			Key    string `json:"key"`
 			Fields struct {
 				Summary string `json:"summary"`
@@ -56,6 +58,7 @@ type issueDTO struct {
 type commentDTO struct {
 	Author struct {
 		AccountID   string `json:"accountId"`
+		AccountType string `json:"accountType"`
 		DisplayName string `json:"displayName"`
 	} `json:"author"`
 	Body    string `json:"body"`
@@ -72,6 +75,7 @@ func (d commentDTO) toDomain() domain.Comment {
 	return domain.Comment{
 		AuthorID:   d.Author.AccountID,
 		AuthorName: d.Author.DisplayName,
+		AuthorType: d.Author.AccountType,
 		Body:       d.Body,
 		Created:    parseTime(d.Created),
 	}
@@ -105,7 +109,9 @@ func (d issueDTO) toDomain() domain.Issue {
 	}
 	if d.Fields.Assignee != nil {
 		issue.Assignee = d.Fields.Assignee.DisplayName
+		issue.AssigneeID = d.Fields.Assignee.AccountID
 	}
+	issue.StatusChanged = parseTime(d.Fields.StatusCategoryChangeDate)
 	issue.Updated = parseTime(d.Fields.Updated)
 	issue.Description = d.Fields.Description
 	issue.Parent = d.parentName()
@@ -166,4 +172,15 @@ func (d boardConfigDTO) toDomain() []domain.Column {
 		cols = append(cols, col)
 	}
 	return cols
+}
+
+// userDTO is GET /rest/api/2/user?expand=groups and /rest/api/2/myself.
+type userDTO struct {
+	AccountID   string `json:"accountId"`
+	AccountType string `json:"accountType"`
+	Groups      struct {
+		Items []struct {
+			Name string `json:"name"`
+		} `json:"items"`
+	} `json:"groups"`
 }

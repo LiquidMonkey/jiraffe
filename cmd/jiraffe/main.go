@@ -4,7 +4,8 @@
 //
 //	jiraffe [--plain [--all]] <board-id>
 //
-// Requires JIRA_URL, JIRA_EMAIL and JIRA_API_TOKEN in the environment.
+// Requires JIRA_API_TOKEN in the environment. JIRA_URL and JIRA_EMAIL come
+// from the environment or ~/.config/jiraffe/config.yaml.
 package main
 
 import (
@@ -16,10 +17,12 @@ import (
 	"os"
 	"strconv"
 	"text/tabwriter"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/LiquidMonkey/jiraffe/internal/config"
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
@@ -52,13 +55,13 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		return fmt.Errorf("board id must be a positive number, got %q", fs.Arg(0))
 	}
 
-	cfg, err := config.Load(getenv)
+	cfg, err := config.Load(getenv, os.ReadFile)
 	if err != nil {
 		return err
 	}
 	client := jira.New(cfg.BaseURL, cfg.Email, cfg.Token, nil)
 
-	src := newSource(client, boardID)
+	src := newSource(client, boardID, cfg)
 	if *plain {
 		return printPlain(context.Background(), src, *all, stdout)
 	}
@@ -72,14 +75,20 @@ func printPlain(ctx context.Context, src *source, includeDone bool, out io.Write
 		return err
 	}
 
+	now := time.Now()
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(tw, "KEY\tSTATUS\tASSIGNEE\tSUMMARY")
+	fmt.Fprintln(tw, "!\tKEY\tSTATUS\tSIGNAL\tASSIGNEE\tSUMMARY")
 	for _, is := range b.Issues {
+		a := domain.Assess(is, b.Me, b.StaleDays, now)
+		needed := ""
+		if a.Needed {
+			needed = "!"
+		}
 		assignee := is.Assignee
 		if assignee == "" {
 			assignee = "-"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", is.Key, is.Status, assignee, is.Summary)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", needed, is.Key, is.Status, ui.SignalText(a, now), assignee, is.Summary)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

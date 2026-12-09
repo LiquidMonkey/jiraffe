@@ -13,6 +13,7 @@ type keyMap struct {
 	Fold   key.Binding
 	Group  key.Binding
 	View   key.Binding
+	Needed key.Binding
 	Close  key.Binding
 	Switch key.Binding
 	Help   key.Binding
@@ -38,6 +39,10 @@ func newKeyMap(nav table.KeyMap) keyMap {
 			key.WithKeys("v"),
 			key.WithHelp("v", "digest/all"),
 		),
+		Needed: key.NewBinding(
+			key.WithKeys("a"),
+			key.WithHelp("a", "needs me"),
+		),
 		Close: key.NewBinding(
 			key.WithKeys("esc"),
 			key.WithHelp("esc", "close details"),
@@ -61,7 +66,7 @@ func newKeyMap(nav table.KeyMap) keyMap {
 
 // ShortHelp implements help.KeyMap.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Open, k.Close, k.Switch, k.Group, k.View, k.Help, k.Quit}
+	return []key.Binding{k.Open, k.Close, k.Switch, k.Needed, k.Group, k.View, k.Help, k.Quit}
 }
 
 // FullHelp implements help.KeyMap.
@@ -70,6 +75,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 		{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown},
 		{k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom},
 		{k.Open, k.Close, k.Switch, k.Fold},
-		{k.Group, k.View, k.Help, k.Quit},
+		{k.Needed, k.Group, k.View},
+		{k.Help, k.Quit},
 	}
 }

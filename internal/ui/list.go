@@ -17,6 +17,7 @@ import (
 const (
 	keyWidth      = 10
 	statusWidth   = 14
+	signalWidth   = 12
 	assigneeWidth = 18
 	minSummary    = 10
 	// rowIndent indents issue rows under their group header.
@@ -27,6 +28,7 @@ var (
 	columnHeadStyle = lipgloss.NewStyle().Faint(true)
 	groupStyle      = lipgloss.NewStyle().Bold(true)
 	cursorStyle     = lipgloss.NewStyle().Reverse(true)
+	neededStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Yellow)
 	blurCursorStyle = lipgloss.NewStyle().Underline(true)
 )
 
@@ -37,6 +39,8 @@ type row struct {
 	count     int    // headers: issues in the group
 	collapsed bool   // headers: group folded
 	issue     domain.Issue
+	signal    string // issues: attention summary, e.g. "PO 2d ⏳6d"
+	needed    bool   // issues: waiting on me
 }
 
 // listModel is a scrolling list of grouped issues with a cursor.
@@ -161,7 +165,7 @@ func (l *listModel) cursorToGroup(group string) {
 }
 
 func (l listModel) summaryWidth() int {
-	fixed := rowIndent + keyWidth + statusWidth + assigneeWidth + 4 // 4 gaps
+	fixed := rowIndent + keyWidth + statusWidth + signalWidth + assigneeWidth + 4 // 4 gaps
 	return max(minSummary, l.width-fixed)
 }
 
@@ -169,8 +173,11 @@ func (l listModel) summaryWidth() int {
 // list's height so panes beside it line up.
 func (l listModel) view() string {
 	lines := make([]string, 0, l.height)
-	head := strings.Repeat(" ", rowIndent) + cells("Key", "Status", "Assignee", "Summary", l.summaryWidth())
+	head := strings.Repeat(" ", rowIndent) + cells("Key", "Status", "Signal", "Assignee", "Summary", l.summaryWidth())
 	lines = append(lines, columnHeadStyle.Render(fit(head, l.width)))
+	if len(l.rows) == 0 {
+		lines = append(lines, columnHeadStyle.Render("  nothing to show"))
+	}
 
 	end := min(len(l.rows), l.offset+l.visibleRows())
 	for i := l.offset; i < end; i++ {
@@ -196,7 +203,11 @@ func (l listModel) renderRow(r row, selected bool) string {
 		if assignee == "" {
 			assignee = "–"
 		}
-		line = fit(strings.Repeat(" ", rowIndent)+cells(is.Key, is.Status, assignee, is.Summary, l.summaryWidth()), l.width)
+		marker := strings.Repeat(" ", rowIndent)
+		if r.needed {
+			marker = neededStyle.Render("!") + " "
+		}
+		line = fit(marker+cells(is.Key, is.Status, r.signal, assignee, is.Summary, l.summaryWidth()), l.width)
 	}
 	if !selected {
 		return line
@@ -207,9 +218,10 @@ func (l listModel) renderRow(r row, selected bool) string {
 	return blurCursorStyle.Render(ansi.Strip(line))
 }
 
-// cells lays out the four columns with single-space gaps.
-func cells(k, status, assignee, summary string, summaryWidth int) string {
-	return fit(k, keyWidth) + " " + fit(status, statusWidth) + " " + fit(assignee, assigneeWidth) + " " + fit(summary, summaryWidth)
+// cells lays out the five columns with single-space gaps.
+func cells(k, status, signal, assignee, summary string, summaryWidth int) string {
+	return fit(k, keyWidth) + " " + fit(status, statusWidth) + " " + fit(signal, signalWidth) + " " +
+		fit(assignee, assigneeWidth) + " " + fit(summary, summaryWidth)
 }
 
 // fit truncates s to width w (adding "…") and pads it with spaces to w.
@@ -224,8 +236,9 @@ func fit(s string, w int) string {
 	return s
 }
 
-// buildRows turns groups into list rows. isCollapsed decides per group.
-func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool) []row {
+// buildRows turns groups into list rows. isCollapsed decides per group;
+// attn gives each issue's signal text and whether it waits on me.
+func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool, attn func(domain.Issue) (string, bool)) []row {
 	var rows []row
 	for _, g := range groups {
 		folded := isCollapsed(g)
@@ -234,7 +247,8 @@ func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool) []row
 			continue
 		}
 		for _, is := range g.Issues {
-			rows = append(rows, row{group: g.Name, issue: is})
+			signal, needed := attn(is)
+			rows = append(rows, row{group: g.Name, issue: is, signal: signal, needed: needed})
 		}
 	}
 	return rows

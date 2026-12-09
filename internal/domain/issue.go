@@ -26,8 +26,12 @@ type Issue struct {
 	// subtask, the epic of a story. Empty when the issue has none.
 	Parent string
 	// Assignee is the display name, empty when unassigned.
-	Assignee string
-	Updated  time.Time
+	Assignee   string
+	AssigneeID string // Jira accountId, empty when unassigned
+	Updated    time.Time
+	// StatusChanged is when the status category last changed, i.e. since
+	// when the issue is to do / in progress / done. Zero when unknown.
+	StatusChanged time.Time
 	// Description is raw Jira wiki markup; render it with PlainText.
 	Description string
 	// Comments holds the comments Jira embedded in the board payload, oldest
@@ -40,8 +44,13 @@ type Issue struct {
 type Comment struct {
 	AuthorID   string // Jira accountId
 	AuthorName string
-	Body       string // raw Jira wiki markup
-	Created    time.Time
+	// AuthorType is Jira's accountType: "atlassian" for people, "app" for
+	// bots and automation, "customer" for service-desk customers.
+	AuthorType string
+	// Role is filled in after lookup; RoleUnknown until then.
+	Role    Role
+	Body    string // raw Jira wiki markup
+	Created time.Time
 }
 
 // CommentsTruncated reports whether Jira left comments out of the payload.
