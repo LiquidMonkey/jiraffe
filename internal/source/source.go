@@ -1,4 +1,7 @@
-package main
+// Package source loads a board for the UI: it scopes the fetch (active
+// sprint or whole board), completes truncated comment lists and resolves
+// commenter roles.
+package source
 
 import (
 	"context"
@@ -10,10 +13,10 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
 
-// source adapts the Jira client to ui.Source for one board. Board metadata
+// Source adapts the Jira client to ui.Source for one board. Board metadata
 // (type, active sprint, columns, my account) and commenter roles are fetched
 // once and reused on reloads.
-type source struct {
+type Source struct {
 	client    *jira.Client
 	boardID   int
 	staleDays int
@@ -30,8 +33,9 @@ type boardMeta struct {
 	columns []domain.Column
 }
 
-func newSource(client *jira.Client, boardID int, cfg config.Config) *source {
-	return &source{
+// New returns a Source for one board.
+func New(client *jira.Client, boardID int, cfg config.Config) *Source {
+	return &Source{
 		client:    client,
 		boardID:   boardID,
 		staleDays: cfg.StaleDays,
@@ -46,7 +50,7 @@ func newSource(client *jira.Client, boardID int, cfg config.Config) *source {
 // Board fetches the issues for the chosen view. Scrum boards are scoped to
 // the active sprint, like Jira's own board view; kanban boards show the
 // whole board. Comment roles are resolved so attention can be assessed.
-func (s *source) Board(ctx context.Context, includeDone bool) (ui.Board, error) {
+func (s *Source) Board(ctx context.Context, includeDone bool) (ui.Board, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -77,7 +81,7 @@ func (s *source) Board(ctx context.Context, includeDone bool) (ui.Board, error) 
 
 // completeComments replaces a truncated comment list with the newest
 // comments, so "who commented last" is never based on a partial list.
-func (s *source) completeComments(ctx context.Context, is *domain.Issue) error {
+func (s *Source) completeComments(ctx context.Context, is *domain.Issue) error {
 	if !is.CommentsTruncated() {
 		return nil
 	}
@@ -89,35 +93,39 @@ func (s *source) completeComments(ctx context.Context, is *domain.Issue) error {
 	return nil
 }
 
-// resolveRoles sets each comment's Role, looking up every author once. A
-// failed lookup (e.g. a deleted user) leaves RoleUnknown, which still counts
-// as "someone else commented". The caller holds s.mu.
-func (s *source) resolveRoles(ctx context.Context, comments []domain.Comment) {
+// resolveRoles sets each comment's Role, looking up every author once per
+// session. A failed lookup (e.g. a deleted user or a network glitch) gives
+// RoleUnknown, which still counts as "someone else commented", and is not
+// cached, so the next load retries it. The caller holds s.mu.
+func (s *Source) resolveRoles(ctx context.Context, comments []domain.Comment) {
 	for i := range comments {
 		c := &comments[i]
 		role, ok := s.roles[c.AuthorID]
 		if !ok {
-			role = s.lookupRole(ctx, c.AuthorID, c.AuthorType)
-			s.roles[c.AuthorID] = role
+			role, ok = s.lookupRole(ctx, c.AuthorID, c.AuthorType)
+			if ok {
+				s.roles[c.AuthorID] = role
+			}
 		}
 		c.Role = role
 	}
 }
 
-func (s *source) lookupRole(ctx context.Context, accountID, accountType string) domain.Role {
-	// Me and bots need no group lookup.
-	if r := s.rules.Classify(accountID, accountType, nil); r == domain.RoleMe || r == domain.RoleBot {
-		return r
+// lookupRole classifies one author; ok is false when the lookup failed.
+func (s *Source) lookupRole(ctx context.Context, accountID, accountType string) (domain.Role, bool) {
+	// Me and bots are known without asking Jira for groups.
+	if accountID == s.rules.MyAccountID || accountType == "app" {
+		return s.rules.Classify(accountID, accountType, nil), true
 	}
 	u, err := s.client.User(ctx, accountID)
 	if err != nil {
-		return domain.RoleUnknown
+		return domain.RoleUnknown, false
 	}
-	return s.rules.Classify(accountID, u.AccountType, u.Groups)
+	return s.rules.Classify(accountID, u.AccountType, u.Groups), true
 }
 
 // metadata loads board info once. The caller holds s.mu.
-func (s *source) metadata(ctx context.Context) (*boardMeta, error) {
+func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 	if s.meta != nil {
 		return s.meta, nil
 	}

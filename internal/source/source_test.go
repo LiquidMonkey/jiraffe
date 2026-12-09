@@ -1,0 +1,193 @@
+package source
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/LiquidMonkey/jiraffe/internal/config"
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
+	"github.com/LiquidMonkey/jiraffe/internal/jira"
+)
+
+// fakeJira serves the endpoints Source uses and counts calls per path.
+type fakeJira struct {
+	t         *testing.T
+	boardType string
+	// userFails makes the user lookup for these accountIds fail once.
+	userFails map[string]bool
+
+	mu    sync.Mutex
+	calls map[string]int
+}
+
+var groups = map[string]string{
+	"col":    `["flink-backend","jira-software-users"]`,
+	"po":     `["flink-product-owner","confluence-users"]`,
+	"client": `["jira-software-users"]`,
+}
+
+const comment = `{"author":{"accountId":%q,"accountType":%q,"displayName":%q},"body":"x","created":"2026-12-0%dT10:00:00.000+0100"}`
+
+func (f *fakeJira) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	f.mu.Lock()
+	f.calls[r.URL.Path]++
+	f.mu.Unlock()
+
+	switch p := r.URL.Path; {
+	case p == "/rest/api/2/myself":
+		fmt.Fprint(w, `{"accountId":"me"}`)
+	case p == "/rest/agile/1.0/board/7":
+		fmt.Fprintf(w, `{"name":"Demo","type":%q}`, f.boardType)
+	case p == "/rest/agile/1.0/board/7/sprint":
+		fmt.Fprint(w, `{"values":[{"id":9,"name":"Sprint 9"}]}`)
+	case p == "/rest/agile/1.0/board/7/configuration":
+		fmt.Fprint(w, `{"columnConfig":{"columns":[{"name":"Actief","statuses":[{"id":"3"}]}]}}`)
+	case p == "/rest/agile/1.0/board/7/sprint/9/issue", p == "/rest/agile/1.0/board/7/issue":
+		embedded := fmt.Sprintf(comment, "col", "atlassian", "Colleague", 1)
+		fmt.Fprintf(w, `{"total":1,"issues":[{"key":"A-1","fields":{"summary":"s","status":{"id":"3","name":"Actief","statusCategory":{"key":"indeterminate"}},
+			"comment":{"total":25,"comments":[%s]}}}]}`, embedded)
+	case p == "/rest/api/2/issue/A-1/comment":
+		// Newest first, as requested with orderBy=-created.
+		fmt.Fprintf(w, `{"total":25,"comments":[%s,%s,%s,%s,%s]}`,
+			fmt.Sprintf(comment, "bot", "app", "Automation", 6),
+			fmt.Sprintf(comment, "client", "atlassian", "Client", 5),
+			fmt.Sprintf(comment, "po", "atlassian", "Product Owner", 4),
+			fmt.Sprintf(comment, "col", "atlassian", "Colleague", 3),
+			fmt.Sprintf(comment, "me", "atlassian", "Me", 2))
+	case p == "/rest/api/2/user":
+		id := r.URL.Query().Get("accountId")
+		f.mu.Lock()
+		fail := f.userFails[id]
+		delete(f.userFails, id)
+		f.mu.Unlock()
+		if fail {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		g, ok := groups[id]
+		if !ok {
+			f.t.Errorf("unexpected user lookup for %q", id)
+			g = "[]"
+		}
+		var items []string
+		for _, name := range strings.Split(strings.Trim(g, "[]"), ",") {
+			items = append(items, fmt.Sprintf(`{"name":%s}`, name))
+		}
+		fmt.Fprintf(w, `{"accountId":%q,"accountType":"atlassian","groups":{"items":[%s]}}`, id, strings.Join(items, ","))
+	default:
+		f.t.Errorf("unexpected request %s", r.URL)
+		w.WriteHeader(http.StatusNotFound)
+	}
+}
+
+func (f *fakeJira) count(path string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.calls[path]
+}
+
+func newTestSource(t *testing.T, boardType string, userFails ...string) (*Source, *fakeJira) {
+	t.Helper()
+	f := &fakeJira{t: t, boardType: boardType, calls: map[string]int{}, userFails: map[string]bool{}}
+	for _, id := range userFails {
+		f.userFails[id] = true
+	}
+	srv := httptest.NewServer(f)
+	t.Cleanup(srv.Close)
+	cfg := config.Config{
+		POGroups:              config.DefaultPOGroups,
+		InternalGroupPrefixes: config.DefaultInternalGroupPrefixes,
+		StaleDays:             5,
+	}
+	return New(jira.New(srv.URL, "me@example.com", "tok", srv.Client()), 7, cfg), f
+}
+
+func roles(is domain.Issue) string {
+	var out []string
+	for _, c := range is.Comments {
+		out = append(out, c.AuthorName+"="+c.Role.Label())
+	}
+	return strings.Join(out, " ")
+}
+
+func TestScrumBoardScopedToActiveSprint(t *testing.T) {
+	s, f := newTestSource(t, "scrum")
+	b, err := s.Board(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Name != "Demo" || b.Sprint != "Sprint 9" || b.Me != "me" || b.StaleDays != 5 || len(b.Columns) != 1 {
+		t.Errorf("board = %+v", b)
+	}
+	if f.count("/rest/agile/1.0/board/7/sprint/9/issue") != 1 || f.count("/rest/agile/1.0/board/7/issue") != 0 {
+		t.Error("scrum board not scoped to the active sprint")
+	}
+}
+
+func TestKanbanBoardHasNoSprint(t *testing.T) {
+	s, f := newTestSource(t, "kanban")
+	b, err := s.Board(context.Background(), true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Sprint != "" || f.count("/rest/agile/1.0/board/7/sprint") != 0 || f.count("/rest/agile/1.0/board/7/issue") != 1 {
+		t.Errorf("kanban: sprint=%q sprint calls=%d", b.Sprint, f.count("/rest/agile/1.0/board/7/sprint"))
+	}
+}
+
+func TestTruncatedCommentsCompletedAndRolesResolved(t *testing.T) {
+	s, f := newTestSource(t, "scrum")
+	b, err := s.Board(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	is := b.Issues[0]
+	want := "Me=me Colleague=INT Product Owner=PO Client=PO Automation=bot"
+	if got := roles(is); got != want {
+		t.Errorf("roles = %q\nwant    %q", got, want)
+	}
+	if f.count("/rest/api/2/issue/A-1/comment") != 1 {
+		t.Error("truncated comments were not completed")
+	}
+}
+
+func TestMetadataAndRolesCachedAcrossLoads(t *testing.T) {
+	s, f := newTestSource(t, "scrum")
+	for range 2 {
+		if _, err := s.Board(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range []string{"/rest/api/2/myself", "/rest/agile/1.0/board/7", "/rest/agile/1.0/board/7/sprint", "/rest/agile/1.0/board/7/configuration"} {
+		if n := f.count(p); n != 1 {
+			t.Errorf("%s fetched %d times, want 1", p, n)
+		}
+	}
+	// One lookup per human author who is not me: col, po, client.
+	if n := f.count("/rest/api/2/user"); n != 3 {
+		t.Errorf("user lookups = %d, want 3 (me and bots need none)", n)
+	}
+}
+
+func TestFailedLookupRetriedOnNextLoad(t *testing.T) {
+	s, _ := newTestSource(t, "scrum", "po")
+	b, err := s.Board(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := roles(b.Issues[0]); !strings.Contains(got, "Product Owner=?") {
+		t.Errorf("failed lookup should give ?, got %q", got)
+	}
+	b, err = s.Board(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := roles(b.Issues[0]); !strings.Contains(got, "Product Owner=PO") {
+		t.Errorf("failed lookup was cached, got %q", got)
+	}
+}

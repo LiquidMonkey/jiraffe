@@ -26,6 +26,7 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/config"
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
+	"github.com/LiquidMonkey/jiraffe/internal/source"
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
 
@@ -63,7 +64,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	client := jira.New(cfg.BaseURL, cfg.Email, cfg.Token, nil)
 
-	src := newSource(client, boardID, cfg)
+	src := source.New(client, boardID, cfg)
 	if *plain {
 		return printPlain(context.Background(), src, *all, stdout)
 	}
@@ -75,7 +76,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	return err
 }
 
-func printPlain(ctx context.Context, src *source, includeDone bool, out io.Writer) error {
+func printPlain(ctx context.Context, src *source.Source, includeDone bool, out io.Writer) error {
 	b, err := src.Board(ctx, includeDone)
 	if err != nil {
 		return err
