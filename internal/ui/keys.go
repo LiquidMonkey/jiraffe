@@ -16,6 +16,8 @@ type keyMap struct {
 	Needed key.Binding
 	// OpenBrowser opens the issue in the browser; Open shows details.
 	OpenBrowser key.Binding
+	// Attachment opens attachment 1-9 of the selected issue.
+	Attachment  key.Binding
 	Refresh     key.Binding
 	Search      key.Binding
 	ClearSearch key.Binding
@@ -51,6 +53,10 @@ func newKeyMap(nav table.KeyMap) keyMap {
 		OpenBrowser: key.NewBinding(
 			key.WithKeys("o"),
 			key.WithHelp("o", "open in browser"),
+		),
+		Attachment: key.NewBinding(
+			key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"),
+			key.WithHelp("1-9", "open attachment"),
 		),
 		Refresh: key.NewBinding(
 			key.WithKeys("r"),
@@ -96,7 +102,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 		{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown},
 		{k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom},
 		{k.Open, k.Close, k.Switch, k.Fold},
-		{k.OpenBrowser, k.Search, k.Refresh},
+		{k.OpenBrowser, k.Attachment, k.Search, k.Refresh},
 		{k.Needed, k.Group, k.View},
 		{k.Help, k.Quit},
 	}

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -78,6 +79,10 @@ func TestIssues(t *testing.T) {
 	}
 	if first.AssigneeID != "acc-me" || first.StatusChanged.IsZero() || first.Comments[0].AuthorType != "atlassian" {
 		t.Errorf("assigneeID=%q statusChanged=%v authorType=%q", first.AssigneeID, first.StatusChanged, first.Comments[0].AuthorType)
+	}
+	wantAtt := []domain.Attachment{{ID: "10057", Filename: "screenshot menu.png", MimeType: "image/png", Size: 54718}}
+	if !reflect.DeepEqual(first.Attachments, wantAtt) {
+		t.Errorf("attachments = %+v, want %+v (non-numeric id dropped)", first.Attachments, wantAtt)
 	}
 	if first.Parent != "DEMO-10 Search revamp" {
 		t.Errorf("parent = %q", first.Parent)

@@ -43,12 +43,26 @@ func renderDetail(is domain.Issue, a domain.Attention, width int, now time.Time)
 
 	b.WriteString(detailSectionStyle.Render("Description"))
 	b.WriteString("\n")
-	desc := domain.PlainText(is.Description)
+	desc := numberImages(domain.PlainText(is.Description), is.Attachments)
 	if desc == "" {
 		desc = detailMetaStyle.Render("No description.")
 	}
 	b.WriteString(wrap.Render(desc))
 	b.WriteString("\n\n")
+
+	if len(is.Attachments) > 0 {
+		b.WriteString(detailSectionStyle.Render(fmt.Sprintf("Attachments (%d)", len(is.Attachments))))
+		b.WriteString("\n")
+		for i, a := range is.Attachments {
+			num := "  "
+			if i < maxAttachmentKeys {
+				num = fmt.Sprintf("%d ", i+1)
+			}
+			b.WriteString(wrap.Render(detailKeyStyle.Render(num) + a.Filename + detailMetaStyle.Render(" · "+humanSize(a.Size))))
+			b.WriteString("\n")
+		}
+		b.WriteString(detailMetaStyle.Render("Press a number to open it in the browser.") + "\n\n")
+	}
 
 	// The source completes truncated lists with the newest comments, so
 	// is.Comments ends with the latest ones; CommentTotal counts them all.
@@ -74,6 +88,33 @@ func renderDetail(is domain.Issue, a domain.Attention, width int, now time.Time)
 		b.WriteString("\n" + detailMetaStyle.Render(fmt.Sprintf("%d older comment(s) not shown", older)) + "\n")
 	}
 	return b.String()
+}
+
+// maxAttachmentKeys is how many attachments the number keys can open.
+const maxAttachmentKeys = 9
+
+// numberImages adds the attachment number to "[image: name]" placeholders
+// whose name matches an attachment, so the description says which key
+// opens the image.
+func numberImages(text string, atts []domain.Attachment) string {
+	for i, a := range atts {
+		if i >= maxAttachmentKeys {
+			break
+		}
+		text = strings.ReplaceAll(text, "[image: "+a.Filename+"]", fmt.Sprintf("[image %d: %s]", i+1, a.Filename))
+	}
+	return text
+}
+
+// humanSize formats a byte count as B, KB or MB.
+func humanSize(n int64) string {
+	switch {
+	case n < 1024:
+		return fmt.Sprintf("%d B", n)
+	case n < 1024*1024:
+		return fmt.Sprintf("%d KB", n/1024)
+	}
+	return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
 }
 
 // relTime formats t relative to now: "just now", "5m ago", "3h ago",

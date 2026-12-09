@@ -40,6 +40,7 @@ func TestClientSanitizesEverything(t *testing.T) {
 				"status":{"id":"1","name":"st` + e + `","statusCategory":{"key":"new"}},
 				"assignee":{"accountId":"a","displayName":"as` + e + `"},
 				"parent":{"key":"P-1","fields":{"summary":"p` + e + `"}},
+				"attachment":[{"id":"1","filename":"f` + e + `","mimeType":"m` + e + `"}],
 				"comment":{"total":1,"comments":[{"author":{"accountId":"x","displayName":"au` + e + `"},"body":"b` + e + `"}]}}}]}`))
 		case strings.HasSuffix(r.URL.Path, "/comment"):
 			w.Write([]byte(`{"total":1,"comments":[{"author":{"displayName":"au` + e + `"},"body":"b` + e + `"}]}`))
@@ -62,7 +63,8 @@ func TestClientSanitizesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	is := res.Issues[0]
-	got = append(got, is.Key, is.Summary, is.Description, is.Status, is.Assignee, is.Parent, is.Comments[0].AuthorName, is.Comments[0].Body)
+	got = append(got, is.Key, is.Summary, is.Description, is.Status, is.Assignee, is.Parent, is.Comments[0].AuthorName, is.Comments[0].Body,
+		is.Attachments[0].Filename, is.Attachments[0].MimeType)
 	comments, _ := c.Comments(ctx, "A-1")
 	got = append(got, comments[0].AuthorName, comments[0].Body)
 	cols, _ := c.Columns(ctx, 1)

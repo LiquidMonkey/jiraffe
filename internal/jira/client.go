@@ -23,7 +23,7 @@ import (
 const pageSize = 50
 
 // issueFields limits the payload to the fields jiraffe uses.
-const issueFields = "summary,status,assignee,updated,description,comment,parent,epic,statuscategorychangedate"
+const issueFields = "summary,status,assignee,updated,description,comment,parent,epic,statuscategorychangedate,attachment"
 
 // ErrUnauthorized is returned when Jira rejects the credentials.
 var ErrUnauthorized = errors.New("jira rejected the credentials (HTTP 401): check JIRA_EMAIL and JIRA_API_TOKEN")

@@ -52,7 +52,48 @@ type issueDTO struct {
 			Total    int          `json:"total"`
 			Comments []commentDTO `json:"comments"`
 		} `json:"comment"`
+		Attachment []attachmentDTO `json:"attachment"`
 	} `json:"fields"`
+}
+
+// attachmentDTO is one entry of the attachment field. Its content and
+// thumbnail URLs are ignored: jiraffe builds the URL from the configured
+// site and the id, so Jira data cannot point the browser elsewhere.
+type attachmentDTO struct {
+	ID       string `json:"id"`
+	Filename string `json:"filename"`
+	MimeType string `json:"mimeType"`
+	Size     int64  `json:"size"`
+}
+
+// attachmentsToDomain converts attachments, dropping any whose id is not a
+// plain number.
+func attachmentsToDomain(dtos []attachmentDTO) []domain.Attachment {
+	var out []domain.Attachment
+	for _, d := range dtos {
+		if !isDigits(d.ID) {
+			continue
+		}
+		out = append(out, domain.Attachment{
+			ID:       d.ID,
+			Filename: sanitize(d.Filename),
+			MimeType: sanitize(d.MimeType),
+			Size:     d.Size,
+		})
+	}
+	return out
+}
+
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 type commentDTO struct {
@@ -117,6 +158,7 @@ func (d issueDTO) toDomain() domain.Issue {
 	issue.Parent = d.parentName()
 	issue.Comments = commentsToDomain(d.Fields.Comment.Comments)
 	issue.CommentTotal = d.Fields.Comment.Total
+	issue.Attachments = attachmentsToDomain(d.Fields.Attachment)
 	return issue
 }
 

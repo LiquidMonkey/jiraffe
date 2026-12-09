@@ -69,9 +69,16 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		return printPlain(context.Background(), src, *all, stdout)
 	}
 	opener := browser.Opener{Configured: cfg.Browser, Env: browser.SystemEnv()}
-	opts := ui.Options{Open: func(issueKey string) error {
-		return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
-	}}
+	opts := ui.Options{
+		Open: func(issueKey string) error {
+			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
+		},
+		// The browser's own Jira login authorizes the download, so the
+		// API token never leaves jiraffe.
+		OpenAttachment: func(a domain.Attachment) error {
+			return opener.Open(jira.AttachmentURL(cfg.BaseURL, a))
+		},
+	}
 	_, err = tea.NewProgram(ui.New(boardID, src, opts)).Run()
 	return err
 }

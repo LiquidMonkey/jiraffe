@@ -547,6 +547,69 @@ func TestOpenInBrowser(t *testing.T) {
 	}
 }
 
+func attachmentBoard() Board {
+	return Board{Total: 1, Issues: []domain.Issue{{
+		Key:         "D-1",
+		Summary:     "Menu",
+		Status:      "Nog doen",
+		Description: "See !menu.png|thumbnail! and !other.png!",
+		Attachments: []domain.Attachment{
+			{ID: "10057", Filename: "menu.png", MimeType: "image/png", Size: 54718},
+			{ID: "10058", Filename: "spec.pdf", MimeType: "application/pdf", Size: 3 << 20},
+		},
+	}}}
+}
+
+func TestOpenAttachment(t *testing.T) {
+	var opened domain.Attachment
+	m := New(1, fakeSource{}, Options{OpenAttachment: func(a domain.Attachment) error { opened = a; return nil }})
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}, loadedMsg{board: attachmentBoard()}, press("down"))
+
+	tm, cmd := m.Update(press("2"))
+	if cmd == nil {
+		t.Fatal("2 started no command")
+	}
+	m = send(t, tm, cmd())
+	if opened.ID != "10058" || !strings.Contains(ansi.Strip(m.title()), "opened spec.pdf in the browser") {
+		t.Errorf("opened=%+v title=%q", opened, ansi.Strip(m.title()))
+	}
+
+	tm, cmd = m.Update(press("3"))
+	if cmd != nil {
+		t.Error("3 should open nothing: the issue has 2 attachments")
+	}
+	if got := tm.(Model).status; got != "D-1 has no attachment 3" {
+		t.Errorf("status = %q", got)
+	}
+}
+
+func TestAttachmentKeysDisabledWithoutOpener(t *testing.T) {
+	m := send(t, New(1, fakeSource{}, Options{}), tea.WindowSizeMsg{Width: 100, Height: 30}, loadedMsg{board: attachmentBoard()}, press("down"))
+	if _, cmd := m.Update(press("1")); cmd != nil {
+		t.Error("1 should do nothing without an attachment opener")
+	}
+}
+
+func TestDetailListsAttachments(t *testing.T) {
+	is := attachmentBoard().Issues[0]
+	got := ansi.Strip(renderDetail(is, domain.Attention{}, 80, time.Now()))
+	for _, want := range []string{
+		"See [image 1: menu.png] and [image: other.png]",
+		"Attachments (2)",
+		"1 menu.png · 53 KB",
+		"2 spec.pdf · 3.0 MB",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("detail lacks %q:\n%s", want, got)
+		}
+	}
+
+	is.Attachments = nil
+	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, 80, time.Now())), "Attachments") {
+		t.Error("attachments section shown for an issue without attachments")
+	}
+}
+
 func TestOpenDisabledWithoutOpener(t *testing.T) {
 	m := send(t, loadedDigest(t), press("down"))
 	if _, cmd := m.Update(press("o")); cmd != nil {

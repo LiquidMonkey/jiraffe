@@ -38,6 +38,18 @@ type Issue struct {
 	// first. CommentTotal can be larger when Jira truncated the list.
 	Comments     []Comment
 	CommentTotal int
+	// Attachments are the issue's files, in the order Jira lists them.
+	Attachments []Attachment
+}
+
+// Attachment is a file attached to an issue.
+type Attachment struct {
+	// ID is Jira's numeric attachment id; the Jira client drops attachments
+	// whose id is not all digits, so it is safe to put in a URL path.
+	ID       string
+	Filename string
+	MimeType string
+	Size     int64 // bytes
 }
 
 // Comment is one comment on an issue.

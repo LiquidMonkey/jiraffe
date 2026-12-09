@@ -93,6 +93,7 @@ show the whole board.
 | `a` | show only issues that need me |
 | `/` | filter by key, summary, status, assignee or parent |
 | `o` | open the issue in the browser |
+| `1`–`9` | open attachment 1–9 of the issue in the browser |
 | `r` | refresh from Jira |
 | `?` | all keys |
 | `q` | quit |
@@ -121,6 +122,15 @@ the URL), then:
   browser.
 - **macOS:** `open`.
 - **Linux:** `xdg-open`.
+
+### Attachments
+
+The detail pane lists an issue's attachments with a number, and images in
+the description show that number (`[image 1: menu.png]`). Press the number
+to open the file in your browser: PNG, JPEG, WebP and BMP images are shown
+at full size, other files (PDF, GIF, …) are downloaded. The browser's own
+Jira login is used, so the API token never leaves jiraffe. jiraffe does not
+draw images in the terminal.
 
 ## Develop
 

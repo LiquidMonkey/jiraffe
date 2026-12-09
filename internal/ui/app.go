@@ -3,6 +3,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -36,6 +37,9 @@ type Board struct {
 type Options struct {
 	// Open opens an issue in the browser; nil disables the o key.
 	Open func(issueKey string) error
+	// OpenAttachment opens an attachment in the browser; nil disables the
+	// 1-9 keys.
+	OpenAttachment func(a domain.Attachment) error
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
@@ -68,7 +72,7 @@ type (
 	}
 	loadFailedMsg struct{ err error }
 	openedMsg     struct {
-		key string
+		key string // what was opened: an issue key or a filename
 		err error
 	}
 )
@@ -144,6 +148,7 @@ func New(boardID int, source Source, opts Options) Model {
 	search.Placeholder = "filter by key, summary, assignee, parent"
 	keys := newKeyMap(list.keys)
 	keys.OpenBrowser.SetEnabled(opts.Open != nil)
+	keys.Attachment.SetEnabled(opts.OpenAttachment != nil)
 	return Model{
 		boardID: boardID,
 		source:  source,
@@ -261,6 +266,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		open := m.opts.Open
 		return m, func() tea.Msg { return openedMsg{key: is.Key, err: open(is.Key)} }
+	case key.Matches(msg, m.keys.Attachment):
+		return m.openAttachment(int(msg.String()[0] - '1'))
 	case key.Matches(msg, m.keys.Needed):
 		m.neededOnly = !m.neededOnly
 		m.rebuild()
@@ -393,6 +400,21 @@ func (m *Model) toggleFold(group string) {
 }
 
 // selected returns the issue under the cursor.
+// openAttachment opens attachment n (0-based) of the selected issue.
+func (m Model) openAttachment(n int) (tea.Model, tea.Cmd) {
+	is, ok := m.selected()
+	if !ok {
+		return m, nil
+	}
+	if n >= len(is.Attachments) {
+		m.status = fmt.Sprintf("%s has no attachment %d", is.Key, n+1)
+		return m, nil
+	}
+	a := is.Attachments[n]
+	open := m.opts.OpenAttachment
+	return m, func() tea.Msg { return openedMsg{key: a.Filename, err: open(a)} }
+}
+
 func (m Model) selected() (domain.Issue, bool) {
 	return m.list.selectedIssue()
 }
