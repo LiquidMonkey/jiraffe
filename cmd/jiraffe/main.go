@@ -17,8 +17,11 @@ import (
 	"strconv"
 	"text/tabwriter"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/LiquidMonkey/jiraffe/internal/config"
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
+	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
 
 func main() {
@@ -54,8 +57,22 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	client := jira.New(cfg.BaseURL, cfg.Email, cfg.Token, nil)
 
-	_ = plain // the TUI arrives in Task 2; until then output is always plain
-	return printPlain(context.Background(), client, boardID, stdout)
+	if *plain {
+		return printPlain(context.Background(), client, boardID, stdout)
+	}
+	return runTUI(client, boardID)
+}
+
+func runTUI(client *jira.Client, boardID int) error {
+	load := func(ctx context.Context) (ui.Board, error) {
+		res, err := client.BoardIssues(ctx, boardID)
+		if err != nil {
+			return ui.Board{}, err
+		}
+		return ui.Board{Issues: res.Issues, Total: res.Total}, nil
+	}
+	_, err := tea.NewProgram(ui.New(boardID, load)).Run()
+	return err
 }
 
 func printPlain(ctx context.Context, client *jira.Client, boardID int, out io.Writer) error {
