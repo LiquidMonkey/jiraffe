@@ -23,6 +23,11 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
   goes through the sanitizer in `internal/jira` before it reaches the terminal. New
   fields need the same treatment and a test.
 - HTTP client follows same-origin redirects only and caps response size. Keep both.
+- **Never trust URLs from Jira.** Build browser URLs from the configured site plus a
+  validated id (see `jira.AttachmentURL`; attachments with non-numeric ids are dropped).
+- **Browser opens, jiraffe doesn't download.** Attachments open in the browser, which uses
+  its own Jira login, so the token never leaves jiraffe. No inline images in the TUI
+  (Windows Terminal only does Sixel, and Bubble Tea's line renderer breaks on it).
 - No personal or client data in commits: fixtures in `internal/jira/testdata` use fake
   names, keys and URLs. Commits use the GitHub no-reply address (set in repo git config).
 
@@ -38,8 +43,22 @@ govulncheck ./...
 ```
 
 `staticcheck` and `govulncheck` live in `~/go/bin` (may not be on `PATH`).
+
+After a change the user should try, run `go install ./cmd/jiraffe`. The user runs the
+installed binary in `~/go/bin/jiraffe`, not `go run`, so without the install they see
+the old version.
 Manual check against a real board needs `JIRA_API_TOKEN` injected via
 `pass-cli run --env-file .env`; use `--plain` for non-interactive output.
+
+## Jira API gotchas
+
+- `/rest/api/2/attachment/content/{id}` (and `/secure/attachment/…`) always redirect with
+  `dl=true` / `Content-Disposition: attachment`, so browsers download. For images use
+  `/rest/api/2/attachment/thumbnail/{id}?width=10000&height=10000`: inline, original size.
+- Agile board endpoints return v2 fields: description and comments are wiki markup,
+  not ADF. Render with `domain.PlainText`.
+- Jira Cloud hides other users' email addresses; roles come from group membership.
+- Check a new field's real shape with one `curl` GET before writing the DTO.
 
 ## Conventions
 
