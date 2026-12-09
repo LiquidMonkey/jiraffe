@@ -60,10 +60,8 @@ func press(s string) tea.KeyPressMsg {
 
 // fakeSource is an in-memory Source.
 type fakeSource struct {
-	board       Board
-	err         error
-	comments    []domain.Comment
-	commentsErr error
+	board Board
+	err   error
 }
 
 func (f fakeSource) Board(_ context.Context, includeDone bool) (Board, error) {
@@ -77,9 +75,6 @@ func (f fakeSource) Board(_ context.Context, includeDone bool) (Board, error) {
 	b.Issues = domain.Digest(b.Issues)
 	b.Total = len(b.Issues)
 	return b, nil
-}
-func (f fakeSource) Comments(context.Context, string) ([]domain.Comment, error) {
-	return f.comments, f.commentsErr
 }
 
 func TestFetchBoardProducesMessages(t *testing.T) {
@@ -230,36 +225,6 @@ func TestDetailShowsLatestCommentsNewestFirst(t *testing.T) {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}
-	}
-}
-
-func TestTruncatedCommentsFetchedLazily(t *testing.T) {
-	b := testBoard(1)
-	b.Issues[0].Comments = []domain.Comment{{AuthorName: "Pat Client", Body: "embedded"}}
-	b.Issues[0].CommentTotal = 5
-	src := fakeSource{board: b, comments: []domain.Comment{{AuthorName: "Sam Internal", Body: "fetched later"}}}
-
-	var tm tea.Model = send(t, New(1, src, Options{}), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"))
-	tm, cmd := tm.Update(press("enter"))
-	if cmd == nil {
-		t.Fatal("opening a truncated issue started no fetch")
-	}
-	if !strings.Contains(ansi.Strip(tm.(Model).content()), "loading comments") {
-		t.Error("no loading indicator while fetching comments")
-	}
-	m := send(t, tm, cmd())
-	if out := ansi.Strip(m.content()); !strings.Contains(out, "fetched later") || strings.Contains(out, "loading comments") {
-		t.Errorf("fetched comments not shown:\n%s", out)
-	}
-}
-
-func TestCommentFetchErrorShown(t *testing.T) {
-	b := testBoard(1)
-	b.Issues[0].CommentTotal = 2
-	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"), press("enter"),
-		commentsMsg{key: "DEMO-1", err: errors.New("HTTP 500")})
-	if !strings.Contains(ansi.Strip(m.content()), "could not load all comments: HTTP 500") {
-		t.Error("comment fetch error not shown")
 	}
 }
 
@@ -589,13 +554,12 @@ func TestOpenDisabledWithoutOpener(t *testing.T) {
 	}
 }
 
-func TestRefreshReloadsAndDropsComments(t *testing.T) {
+func TestRefreshReloads(t *testing.T) {
 	m := loadedDigest(t)
-	m.comments["D-1"] = commentState{comments: []domain.Comment{{Body: "old"}}}
 	tm, cmd := m.Update(press("r"))
 	m = tm.(Model)
-	if m.state != stateLoading || cmd == nil || len(m.comments) != 0 {
-		t.Fatalf("r: state=%v cmd=%v comments=%d", m.state, cmd != nil, len(m.comments))
+	if m.state != stateLoading || cmd == nil {
+		t.Fatalf("r: state=%v cmd=%v", m.state, cmd != nil)
 	}
 	m = send(t, m, m.fetchBoard()())
 	if m.state != stateReady || m.showAll {

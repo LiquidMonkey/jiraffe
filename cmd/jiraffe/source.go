@@ -75,18 +75,6 @@ func (s *source) Board(ctx context.Context, includeDone bool) (ui.Board, error) 
 	}, nil
 }
 
-// Comments returns an issue's newest comments with roles resolved.
-func (s *source) Comments(ctx context.Context, issueKey string) ([]domain.Comment, error) {
-	comments, err := s.client.Comments(ctx, issueKey)
-	if err != nil {
-		return nil, err
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.resolveRoles(ctx, comments)
-	return comments, nil
-}
-
 // completeComments replaces a truncated comment list with the newest
 // comments, so "who commented last" is never based on a partial list.
 func (s *source) completeComments(ctx context.Context, is *domain.Issue) error {

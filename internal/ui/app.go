@@ -45,8 +45,6 @@ type Options struct {
 type Source interface {
 	// Board fetches the board's issues: open ones only unless includeDone.
 	Board(ctx context.Context, includeDone bool) (Board, error)
-	// Comments returns an issue's newest comments, oldest first.
-	Comments(ctx context.Context, issueKey string) ([]domain.Comment, error)
 }
 
 type state int
@@ -71,12 +69,7 @@ type (
 		includeDone bool
 	}
 	loadFailedMsg struct{ err error }
-	commentsMsg   struct {
-		key      string
-		comments []domain.Comment
-		err      error
-	}
-	openedMsg struct {
+	openedMsg     struct {
 		key string
 		err error
 	}
@@ -137,7 +130,6 @@ type Model struct {
 	detailOpen bool
 	focus      pane
 	shownKey   string // issue currently rendered in the detail pane
-	comments   map[string]commentState
 
 	keys    keyMap
 	spinner spinner.Model
@@ -155,19 +147,18 @@ func New(boardID int, source Source, opts Options) Model {
 	keys := newKeyMap(list.keys)
 	keys.OpenBrowser.SetEnabled(opts.Open != nil)
 	return Model{
-		boardID:  boardID,
-		source:   source,
-		opts:     opts,
-		search:   search,
-		now:      time.Now,
-		folded:   map[string]bool{},
-		attn:     map[string]domain.Attention{},
-		comments: map[string]commentState{},
-		keys:     keys,
-		spinner:  spinner.New(spinner.WithSpinner(spinner.Dot)),
-		list:     list,
-		detail:   viewport.New(),
-		help:     help.New(),
+		boardID: boardID,
+		source:  source,
+		opts:    opts,
+		search:  search,
+		now:     time.Now,
+		folded:  map[string]bool{},
+		attn:    map[string]domain.Attention{},
+		keys:    keys,
+		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
+		list:    list,
+		detail:  viewport.New(),
+		help:    help.New(),
 	}
 }
 
@@ -187,13 +178,6 @@ func (m Model) fetchBoard() tea.Cmd {
 	}
 }
 
-func (m Model) fetchComments(issueKey string) tea.Cmd {
-	return func() tea.Msg {
-		c, err := m.source.Comments(context.Background(), issueKey)
-		return commentsMsg{key: issueKey, comments: c, err: err}
-	}
-}
-
 // Update handles one message.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
@@ -209,20 +193,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.assess()
 		m.rebuild()
 		m.layout()
-		return m, m.syncDetail()
+		m.syncDetail()
+		return m, nil
 
 	case loadFailedMsg:
 		m.state = stateFailed
 		m.err = msg.err
-		return m, nil
-
-	case commentsMsg:
-		cs := commentState{comments: msg.comments, err: msg.err}
-		if msg.err != nil {
-			cs.comments = nil
-		}
-		m.comments[msg.key] = cs
-		m.renderDetail(false)
 		return m, nil
 
 	case openedMsg:
@@ -278,7 +254,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.ClearSearch) && m.query != "" && !m.detailOpen:
 		m.query = ""
 		m.rebuild()
-		return m, m.syncDetail()
+		m.syncDetail()
+		return m, nil
 	case key.Matches(msg, m.keys.OpenBrowser):
 		is, ok := m.selected()
 		if !ok {
@@ -289,11 +266,13 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Needed):
 		m.neededOnly = !m.neededOnly
 		m.rebuild()
-		return m, m.syncDetail()
+		m.syncDetail()
+		return m, nil
 	case key.Matches(msg, m.keys.Group):
 		m.groupBy = m.groupBy.Next()
 		m.rebuild()
-		return m, m.syncDetail()
+		m.syncDetail()
+		return m, nil
 	case key.Matches(msg, m.keys.Close):
 		m.detailOpen = false
 		m.focus = paneList
@@ -317,28 +296,26 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, m.keys.Fold) || (key.Matches(msg, m.keys.Open) && r.header):
 		m.toggleFold(r.group)
-		return m, m.syncDetail()
+		m.syncDetail()
+		return m, nil
 	case key.Matches(msg, m.keys.Open):
 		m.detailOpen = true
 		m.focus = paneDetail
-		// Sync before layout: layout re-renders the shown issue, which would
-		// make syncDetail think nothing changed and skip the comment fetch.
-		cmd := m.syncDetail()
-		m.layout()
-		return m, cmd
+		m.layout() // sizes the pane and renders the selected issue
+		m.detail.GotoTop()
+		return m, nil
 	}
 
 	if m.list.update(msg) {
-		return m, m.syncDetail()
+		m.syncDetail()
+		return m, nil
 	}
 	return m, nil
 }
 
-// reload fetches the board again for the current view, dropping cached
-// comments so the refresh is complete.
+// reload fetches the board again for the current view.
 func (m Model) reload() (tea.Model, tea.Cmd) {
 	m.state = stateLoading
-	m.comments = map[string]commentState{}
 	m.shownKey = ""
 	return m, tea.Batch(m.spinner.Tick, m.fetchBoard())
 }
@@ -357,13 +334,15 @@ func (m Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.search.Blur()
 		m.layout()
 		m.rebuild()
-		return m, m.syncDetail()
+		m.syncDetail()
+		return m, nil
 	}
 	var cmd tea.Cmd
 	m.search, cmd = m.search.Update(msg)
 	m.query = strings.TrimSpace(m.search.Value())
 	m.rebuild()
-	return m, tea.Batch(cmd, m.syncDetail())
+	m.syncDetail()
+	return m, cmd
 }
 
 // matchesQuery reports whether an issue contains every word of the query in
@@ -486,26 +465,15 @@ func (m Model) split() bool {
 	return m.detailOpen && m.width >= splitMinWidth
 }
 
-// syncDetail renders the selected issue into the detail pane when it changed
-// and starts fetching its comments when Jira truncated them.
-func (m *Model) syncDetail() tea.Cmd {
+// syncDetail renders the selected issue into the detail pane when the
+// selection changed.
+func (m *Model) syncDetail() {
 	if !m.detailOpen {
-		return nil
+		return
 	}
-	is, ok := m.selected()
-	if !ok || is.Key == m.shownKey {
-		return nil
+	if is, ok := m.selected(); ok && is.Key != m.shownKey {
+		m.renderDetail(true)
 	}
-	m.renderDetail(true)
-
-	cs, seen := m.comments[is.Key]
-	if !is.CommentsTruncated() || seen {
-		return nil
-	}
-	cs.loading = true
-	m.comments[is.Key] = cs
-	m.renderDetail(false)
-	return m.fetchComments(is.Key)
 }
 
 // renderDetail redraws the detail pane for the selected issue, optionally
@@ -516,7 +484,7 @@ func (m *Model) renderDetail(toTop bool) {
 		return
 	}
 	m.shownKey = is.Key
-	m.detail.SetContent(renderDetail(is, m.attn[is.Key], m.comments[is.Key], m.detail.Width(), m.now()))
+	m.detail.SetContent(renderDetail(is, m.attn[is.Key], m.detail.Width(), m.now()))
 	if toTop {
 		m.detail.GotoTop()
 	}

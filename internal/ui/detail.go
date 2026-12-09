@@ -20,16 +20,8 @@ var (
 	commentHeadStyle   = lipgloss.NewStyle().Bold(true)
 )
 
-// commentState is what the detail pane knows about an issue's comments
-// beyond the board payload.
-type commentState struct {
-	comments []domain.Comment // full list once fetched, oldest first
-	loading  bool
-	err      error
-}
-
 // renderDetail renders one issue for a pane of the given width.
-func renderDetail(is domain.Issue, a domain.Attention, cs commentState, width int, now time.Time) string {
+func renderDetail(is domain.Issue, a domain.Attention, width int, now time.Time) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	var b strings.Builder
 
@@ -58,21 +50,13 @@ func renderDetail(is domain.Issue, a domain.Attention, cs commentState, width in
 	b.WriteString(wrap.Render(desc))
 	b.WriteString("\n\n")
 
+	// The source completes truncated lists with the newest comments, so
+	// is.Comments ends with the latest ones; CommentTotal counts them all.
 	comments := is.Comments
-	total := is.CommentTotal
-	if cs.comments != nil {
-		comments = cs.comments
-		total = max(total, len(cs.comments))
-	}
+	total := max(is.CommentTotal, len(comments))
 	b.WriteString(detailSectionStyle.Render(fmt.Sprintf("Latest comments (%d)", total)))
 	b.WriteString("\n")
-	switch {
-	case cs.loading:
-		b.WriteString(detailMetaStyle.Render("loading comments…") + "\n")
-	case cs.err != nil:
-		b.WriteString(wrap.Render(detailMetaStyle.Render("could not load all comments: "+cs.err.Error())) + "\n")
-	}
-	if len(comments) == 0 && !cs.loading {
+	if len(comments) == 0 {
 		b.WriteString(detailMetaStyle.Render("No comments.") + "\n")
 	}
 
