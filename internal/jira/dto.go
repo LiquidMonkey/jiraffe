@@ -22,6 +22,7 @@ type issueDTO struct {
 	Fields struct {
 		Summary string `json:"summary"`
 		Status  struct {
+			ID             string `json:"id"`
 			Name           string `json:"name"`
 			StatusCategory struct {
 				Key string `json:"key"`
@@ -32,7 +33,20 @@ type issueDTO struct {
 		} `json:"assignee"`
 		Updated     string `json:"updated"`
 		Description string `json:"description"`
-		Comment     struct {
+		Parent      *struct {
+			Key    string `json:"key"`
+			Fields struct {
+				Summary string `json:"summary"`
+			} `json:"fields"`
+		} `json:"parent"`
+		// Epic is the legacy epic link, still set on some company-managed
+		// projects next to (or instead of) parent.
+		Epic *struct {
+			Key     string `json:"key"`
+			Name    string `json:"name"`
+			Summary string `json:"summary"`
+		} `json:"epic"`
+		Comment struct {
 			Total    int          `json:"total"`
 			Comments []commentDTO `json:"comments"`
 		} `json:"comment"`
@@ -86,6 +100,7 @@ func (d issueDTO) toDomain() domain.Issue {
 		Key:            d.Key,
 		Summary:        d.Fields.Summary,
 		Status:         d.Fields.Status.Name,
+		StatusID:       d.Fields.Status.ID,
 		StatusCategory: domain.StatusCategory(d.Fields.Status.StatusCategory.Key),
 	}
 	if d.Fields.Assignee != nil {
@@ -93,7 +108,62 @@ func (d issueDTO) toDomain() domain.Issue {
 	}
 	issue.Updated = parseTime(d.Fields.Updated)
 	issue.Description = d.Fields.Description
+	issue.Parent = d.parentName()
 	issue.Comments = commentsToDomain(d.Fields.Comment.Comments)
 	issue.CommentTotal = d.Fields.Comment.Total
 	return issue
+}
+
+// parentName prefers the parent issue (story of a subtask, epic of a story)
+// and falls back to the legacy epic link.
+func (d issueDTO) parentName() string {
+	if p := d.Fields.Parent; p != nil && p.Key != "" {
+		return p.Key + " " + p.Fields.Summary
+	}
+	if e := d.Fields.Epic; e != nil && e.Key != "" {
+		name := e.Summary
+		if name == "" {
+			name = e.Name
+		}
+		return e.Key + " " + name
+	}
+	return ""
+}
+
+// boardDTO is GET /rest/agile/1.0/board/{id}.
+type boardDTO struct {
+	Name string `json:"name"`
+	Type string `json:"type"` // scrum, kanban or simple
+}
+
+// sprintPage is GET /rest/agile/1.0/board/{id}/sprint.
+type sprintPage struct {
+	Values []struct {
+		ID   int    `json:"id"`
+		Name string `json:"name"`
+	} `json:"values"`
+}
+
+// boardConfigDTO is GET /rest/agile/1.0/board/{id}/configuration.
+type boardConfigDTO struct {
+	ColumnConfig struct {
+		Columns []struct {
+			Name     string `json:"name"`
+			Statuses []struct {
+				ID string `json:"id"`
+			} `json:"statuses"`
+		} `json:"columns"`
+	} `json:"columnConfig"`
+}
+
+func (d boardConfigDTO) toDomain() []domain.Column {
+	cols := make([]domain.Column, 0, len(d.ColumnConfig.Columns))
+	for _, c := range d.ColumnConfig.Columns {
+		col := domain.Column{Name: c.Name}
+		for _, st := range c.Statuses {
+			col.StatusIDs = append(col.StatusIDs, st.ID)
+		}
+		cols = append(cols, col)
+	}
+	return cols
 }

@@ -20,7 +20,11 @@ type Issue struct {
 	Key            string
 	Summary        string
 	Status         string
+	StatusID       string
 	StatusCategory StatusCategory
+	// Parent names the parent issue ("KEY Summary"): the story of a
+	// subtask, the epic of a story. Empty when the issue has none.
+	Parent string
 	// Assignee is the display name, empty when unassigned.
 	Assignee string
 	Updated  time.Time

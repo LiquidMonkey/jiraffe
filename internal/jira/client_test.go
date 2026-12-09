@@ -20,7 +20,7 @@ func newTestServer(t *testing.T, handler http.HandlerFunc) *Client {
 	return New(srv.URL, "me@example.com", "secret-token", srv.Client())
 }
 
-func TestBoardIssues(t *testing.T) {
+func TestIssues(t *testing.T) {
 	fixture, err := os.ReadFile("testdata/board_issues.json")
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +33,9 @@ func TestBoardIssues(t *testing.T) {
 		if got := r.URL.Query().Get("fields"); got != issueFields {
 			t.Errorf("fields = %q, want %q", got, issueFields)
 		}
+		if got := r.URL.Query().Get("jql"); got != openJQL {
+			t.Errorf("jql = %q, want %q", got, openJQL)
+		}
 		user, pass, ok := r.BasicAuth()
 		if !ok || user != "me@example.com" || pass != "secret-token" {
 			t.Errorf("basic auth = %q/%q/%v", user, pass, ok)
@@ -40,7 +43,7 @@ func TestBoardIssues(t *testing.T) {
 		w.Write(fixture)
 	})
 
-	got, err := c.BoardIssues(context.Background(), 128)
+	got, err := c.Issues(context.Background(), Scope{BoardID: 128})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,11 +56,12 @@ func TestBoardIssues(t *testing.T) {
 		Key:            "DEMO-1",
 		Summary:        "Upgrade search module",
 		Status:         "Actief",
+		StatusID:       "3",
 		StatusCategory: domain.CategoryInProgress,
 		Assignee:       "Alex Backend",
 		Updated:        time.Date(2026, 12, 1, 9, 15, 0, 0, time.UTC),
 	}
-	if first.Key != want.Key || first.Summary != want.Summary || first.Status != want.Status ||
+	if first.Key != want.Key || first.Summary != want.Summary || first.Status != want.Status || first.StatusID != want.StatusID ||
 		first.StatusCategory != want.StatusCategory || first.Assignee != want.Assignee || !first.Updated.Equal(want.Updated) {
 		t.Errorf("issue[0] = %+v\nwant      %+v", first, want)
 	}
@@ -69,6 +73,15 @@ func TestBoardIssues(t *testing.T) {
 	}
 	if c := first.Comments[0]; c.AuthorID != "acc-po" || c.AuthorName != "Pat Client" || c.Body != "Any update?" || c.Created.IsZero() {
 		t.Errorf("comment[0] = %+v", c)
+	}
+	if first.Parent != "DEMO-10 Search revamp" {
+		t.Errorf("parent = %q", first.Parent)
+	}
+	if got.Issues[1].Parent != "DEMO-20 Menu work" {
+		t.Errorf("legacy epic parent = %q", got.Issues[1].Parent)
+	}
+	if got.Issues[2].Parent != "" {
+		t.Errorf("issue without parent = %q", got.Issues[2].Parent)
 	}
 	if got.Issues[1].CommentsTruncated() {
 		t.Error("issue without comments reported as truncated")
@@ -86,7 +99,7 @@ func TestBoardIssuesUnauthorized(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	})
 
-	_, err := c.BoardIssues(context.Background(), 1)
+	_, err := c.Issues(context.Background(), Scope{BoardID: 1})
 	if !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("err = %v, want ErrUnauthorized", err)
 	}
@@ -101,7 +114,7 @@ func TestBoardIssuesJiraError(t *testing.T) {
 		w.Write([]byte(`{"errorMessages":["The requested board cannot be viewed because it either does not exist or you do not have permission to view it."]}`))
 	})
 
-	_, err := c.BoardIssues(context.Background(), 999)
+	_, err := c.Issues(context.Background(), Scope{BoardID: 999})
 	if err == nil || !strings.Contains(err.Error(), "HTTP 404") || !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("err = %v, want HTTP 404 with Jira message", err)
 	}
@@ -128,5 +141,114 @@ func TestComments(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].Body != "Any update?" || got[1].Body != "Done, please test." {
 		t.Errorf("comments not oldest-first: %+v", got)
+	}
+}
+
+func TestIssuesScope(t *testing.T) {
+	tests := []struct {
+		name     string
+		scope    Scope
+		wantPath string
+		wantJQL  string
+	}{
+		{"kanban digest", Scope{BoardID: 5}, "/rest/agile/1.0/board/5/issue", openJQL},
+		{"kanban all", Scope{BoardID: 5, IncludeDone: true}, "/rest/agile/1.0/board/5/issue", ""},
+		{"sprint digest", Scope{BoardID: 5, SprintID: 77}, "/rest/agile/1.0/board/5/sprint/77/issue", openJQL},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != tt.wantPath {
+					t.Errorf("path = %q, want %q", r.URL.Path, tt.wantPath)
+				}
+				if got := r.URL.Query().Get("jql"); got != tt.wantJQL {
+					t.Errorf("jql = %q, want %q", got, tt.wantJQL)
+				}
+				w.Write([]byte(`{"total":0,"issues":[]}`))
+			})
+			if _, err := c.Issues(context.Background(), tt.scope); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestBoardSprintColumns(t *testing.T) {
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/rest/agile/1.0/board/7":
+			w.Write([]byte(`{"id":7,"name":"Demo Backlog","type":"scrum"}`))
+		case "/rest/agile/1.0/board/7/sprint":
+			if r.URL.Query().Get("state") != "active" {
+				t.Errorf("sprint state = %q", r.URL.Query().Get("state"))
+			}
+			w.Write([]byte(`{"values":[{"id":42,"name":"Sprint 9","state":"active"}]}`))
+		case "/rest/agile/1.0/board/7/configuration":
+			w.Write([]byte(`{"columnConfig":{"columns":[{"name":"Backlog","statuses":[]},{"name":"Actief","statuses":[{"id":"3"},{"id":"10204"}]}]}}`))
+		default:
+			t.Errorf("unexpected path %q", r.URL.Path)
+		}
+	})
+	ctx := context.Background()
+
+	info, err := c.Board(ctx, 7)
+	if err != nil || info.Name != "Demo Backlog" || !info.Scrum {
+		t.Errorf("Board = %+v, %v", info, err)
+	}
+	sp, ok, err := c.ActiveSprint(ctx, 7)
+	if err != nil || !ok || sp.ID != 42 || sp.Name != "Sprint 9" {
+		t.Errorf("ActiveSprint = %+v, %v, %v", sp, ok, err)
+	}
+	cols, err := c.Columns(ctx, 7)
+	if err != nil || len(cols) != 2 || cols[1].Name != "Actief" || len(cols[1].StatusIDs) != 2 || cols[1].StatusIDs[1] != "10204" {
+		t.Errorf("Columns = %+v, %v", cols, err)
+	}
+}
+
+func TestNoActiveSprint(t *testing.T) {
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"values":[]}`))
+	})
+	if _, ok, err := c.ActiveSprint(context.Background(), 7); ok || err != nil {
+		t.Errorf("ok=%v err=%v, want no sprint and no error", ok, err)
+	}
+}
+
+func TestIssuesPaginates(t *testing.T) {
+	var starts []string
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		start := r.URL.Query().Get("startAt")
+		starts = append(starts, start)
+		switch start {
+		case "0":
+			w.Write([]byte(`{"startAt":0,"total":3,"issues":[{"key":"P-1"},{"key":"P-2"}]}`))
+		case "2":
+			w.Write([]byte(`{"startAt":2,"total":3,"issues":[{"key":"P-3"}]}`))
+		default:
+			t.Errorf("unexpected startAt %q", start)
+			w.Write([]byte(`{"total":3,"issues":[]}`))
+		}
+	})
+
+	got, err := c.Issues(context.Background(), Scope{BoardID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Issues) != 3 || got.Issues[2].Key != "P-3" || got.Total != 3 {
+		t.Errorf("got %d issues (total %d), want all 3", len(got.Issues), got.Total)
+	}
+	if strings.Join(starts, ",") != "0,2" {
+		t.Errorf("startAt sequence = %v, want 0,2", starts)
+	}
+}
+
+func TestIssuesStopsOnEmptyPage(t *testing.T) {
+	calls := 0
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.Write([]byte(`{"total":10,"issues":[]}`))
+	})
+	if _, err := c.Issues(context.Background(), Scope{BoardID: 1}); err != nil || calls != 1 {
+		t.Errorf("calls=%d err=%v, want one call and no error", calls, err)
 	}
 }

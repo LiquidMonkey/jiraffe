@@ -5,23 +5,38 @@ import (
 	"charm.land/bubbles/v2/table"
 )
 
-// keyMap holds jiraffe's own bindings plus the table's navigation bindings,
+// keyMap holds jiraffe's own bindings plus the list's navigation bindings,
 // so the help footer can show both.
 type keyMap struct {
 	nav    table.KeyMap
 	Open   key.Binding
+	Fold   key.Binding
+	Group  key.Binding
+	View   key.Binding
 	Close  key.Binding
 	Switch key.Binding
 	Help   key.Binding
 	Quit   key.Binding
 }
 
-func newKeyMap() keyMap {
+func newKeyMap(nav table.KeyMap) keyMap {
 	return keyMap{
-		nav: table.DefaultKeyMap(),
+		nav: nav,
 		Open: key.NewBinding(
 			key.WithKeys("enter"),
 			key.WithHelp("enter", "details"),
+		),
+		Fold: key.NewBinding(
+			key.WithKeys("space"),
+			key.WithHelp("space", "fold group"),
+		),
+		Group: key.NewBinding(
+			key.WithKeys("g"),
+			key.WithHelp("g", "group by"),
+		),
+		View: key.NewBinding(
+			key.WithKeys("v"),
+			key.WithHelp("v", "digest/all"),
 		),
 		Close: key.NewBinding(
 			key.WithKeys("esc"),
@@ -46,7 +61,7 @@ func newKeyMap() keyMap {
 
 // ShortHelp implements help.KeyMap.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.nav.LineUp, k.nav.LineDown, k.Open, k.Close, k.Switch, k.Help, k.Quit}
+	return []key.Binding{k.Open, k.Close, k.Switch, k.Group, k.View, k.Help, k.Quit}
 }
 
 // FullHelp implements help.KeyMap.
@@ -54,7 +69,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 	return [][]key.Binding{
 		{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown},
 		{k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom},
-		{k.Open, k.Close, k.Switch},
-		{k.Help, k.Quit},
+		{k.Open, k.Close, k.Switch, k.Fold},
+		{k.Group, k.View, k.Help, k.Quit},
 	}
 }

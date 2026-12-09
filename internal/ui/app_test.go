@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -48,6 +49,8 @@ func press(s string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "tab":
 		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "space":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	}
@@ -63,7 +66,18 @@ type fakeSource struct {
 	commentsErr error
 }
 
-func (f fakeSource) Board(context.Context) (Board, error) { return f.board, f.err }
+func (f fakeSource) Board(_ context.Context, includeDone bool) (Board, error) {
+	if f.err != nil {
+		return Board{}, f.err
+	}
+	if includeDone {
+		return f.board, nil
+	}
+	b := f.board
+	b.Issues = domain.Digest(b.Issues)
+	b.Total = len(b.Issues)
+	return b, nil
+}
 func (f fakeSource) Comments(context.Context, string) ([]domain.Comment, error) {
 	return f.comments, f.commentsErr
 }
@@ -88,7 +102,7 @@ func TestLoadingThenReady(t *testing.T) {
 
 	m = send(t, m, loadedMsg{board: testBoard(3)})
 	out := ansi.Strip(m.content())
-	for _, want := range []string{"board 128 · 3 issues", "DEMO-1", "DEMO-3", "Alex Backend", "quit"} {
+	for _, want := range []string{"board 128 · digest · by column · 3 issues", "DEMO-1", "DEMO-3", "Alex Backend", "quit"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ready view missing %q", want)
 		}
@@ -121,7 +135,7 @@ func TestViewFitsTerminal(t *testing.T) {
 				case "fullhelp":
 					msgs = append(msgs, press("?"))
 				case "detail":
-					msgs = append(msgs, press("enter"))
+					msgs = append(msgs, press("down"), press("enter"))
 				}
 				out := send(t, New(1, nil), msgs...).content()
 				if h := lipgloss.Height(out); h > size.Height {
@@ -137,7 +151,7 @@ func TestViewFitsTerminal(t *testing.T) {
 
 func TestNavigationMovesCursor(t *testing.T) {
 	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 100, Height: 20}, loadedMsg{board: testBoard(5)}, press("down"), press("j"))
-	if got := m.table.Cursor(); got != 2 {
+	if got := m.list.cursor; got != 2 {
 		t.Errorf("cursor = %d, want 2", got)
 	}
 }
@@ -156,7 +170,7 @@ func TestQuitKeys(t *testing.T) {
 
 func TestDetailPaneOpenSwitchClose(t *testing.T) {
 	src := fakeSource{board: testBoard(5)}
-	m := send(t, New(1, src), tea.WindowSizeMsg{Width: 160, Height: 30}, loadedMsg{board: src.board}, press("down"), press("enter"))
+	m := send(t, New(1, src), tea.WindowSizeMsg{Width: 160, Height: 30}, loadedMsg{board: src.board}, press("down"), press("down"), press("enter"))
 	out := ansi.Strip(m.content())
 	if !m.split() || m.focus != paneDetail {
 		t.Fatalf("split=%v focus=%v, want split with detail focus", m.split(), m.focus)
@@ -183,7 +197,7 @@ func TestDetailPaneOpenSwitchClose(t *testing.T) {
 }
 
 func TestDetailFullScreenWhenNarrow(t *testing.T) {
-	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 80, Height: 30}, loadedMsg{board: testBoard(3)}, press("enter"))
+	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 80, Height: 30}, loadedMsg{board: testBoard(3)}, press("down"), press("enter"))
 	out := ansi.Strip(m.content())
 	if m.split() || !strings.Contains(out, "Description") || strings.Contains(out, "Assignee") {
 		t.Errorf("want full-screen detail without the table, got:\n%s", out)
@@ -202,7 +216,7 @@ func TestDetailShowsLatestCommentsNewestFirst(t *testing.T) {
 	b.Issues[0].CommentTotal = 4
 	m := New(1, nil)
 	m.now = func() time.Time { return now }
-	m = send(t, m, tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("enter"))
+	m = send(t, m, tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"), press("enter"))
 	out := ansi.Strip(m.content())
 
 	iDeployed, iReviewed, iUpdate := strings.Index(out, "deployed"), strings.Index(out, "reviewed"), strings.Index(out, "Any update?")
@@ -225,7 +239,7 @@ func TestTruncatedCommentsFetchedLazily(t *testing.T) {
 	b.Issues[0].CommentTotal = 5
 	src := fakeSource{board: b, comments: []domain.Comment{{AuthorName: "Sam Internal", Body: "fetched later"}}}
 
-	var tm tea.Model = send(t, New(1, src), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b})
+	var tm tea.Model = send(t, New(1, src), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"))
 	tm, cmd := tm.Update(press("enter"))
 	if cmd == nil {
 		t.Fatal("opening a truncated issue started no fetch")
@@ -242,7 +256,7 @@ func TestTruncatedCommentsFetchedLazily(t *testing.T) {
 func TestCommentFetchErrorShown(t *testing.T) {
 	b := testBoard(1)
 	b.Issues[0].CommentTotal = 2
-	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("enter"),
+	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"), press("enter"),
 		commentsMsg{key: "DEMO-1", err: errors.New("HTTP 500")})
 	if !strings.Contains(ansi.Strip(m.content()), "could not load all comments: HTTP 500") {
 		t.Error("comment fetch error not shown")
@@ -265,5 +279,127 @@ func TestRelTime(t *testing.T) {
 	}
 	if got := relTime(now, time.Time{}); got != "unknown" {
 		t.Errorf("zero time = %q", got)
+	}
+}
+
+// groupedBoard has two columns, two parents and a done issue.
+func groupedBoard() Board {
+	return Board{
+		Name: "Demo Backlog",
+		Columns: []domain.Column{
+			{Name: "Nog doen", StatusIDs: []string{"1"}},
+			{Name: "Actief", StatusIDs: []string{"2"}},
+			{Name: "Gereed", StatusIDs: []string{"3"}},
+		},
+		Issues: []domain.Issue{
+			{Key: "D-1", Summary: "todo one", StatusID: "1", StatusCategory: domain.CategoryToDo, Assignee: "Sam", Parent: "D-10 Story B"},
+			{Key: "D-2", Summary: "active one", StatusID: "2", StatusCategory: domain.CategoryInProgress, Assignee: "Alex", Parent: "D-9 Story A"},
+			{Key: "D-3", Summary: "done one", StatusID: "3", StatusCategory: domain.CategoryDone, Assignee: "Alex", Parent: "D-9 Story A"},
+		},
+		Total: 3,
+	}
+}
+
+// rowsText lists the visible rows: "# Group (n)" / "> Group (n)" for open /
+// folded headers, the issue key otherwise.
+func rowsText(m Model) []string {
+	var out []string
+	for _, r := range m.list.rows {
+		switch {
+		case r.header && r.collapsed:
+			out = append(out, fmt.Sprintf("> %s (%d)", r.group, r.count))
+		case r.header:
+			out = append(out, fmt.Sprintf("# %s (%d)", r.group, r.count))
+		default:
+			out = append(out, r.issue.Key)
+		}
+	}
+	return out
+}
+
+func loadedDigest(t *testing.T) Model {
+	t.Helper()
+	src := fakeSource{board: groupedBoard()}
+	m := New(1, src)
+	b, _ := src.Board(context.Background(), false)
+	return send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}, loadedMsg{board: b})
+}
+
+func TestDigestGroupedByColumn(t *testing.T) {
+	m := loadedDigest(t)
+	want := []string{"# Nog doen (1)", "D-1", "# Actief (1)", "D-2"}
+	if got := rowsText(m); !reflect.DeepEqual(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
+	}
+	if title := ansi.Strip(m.title()); !strings.Contains(title, "Demo Backlog · digest · by column · 2 issues") {
+		t.Errorf("title = %q", title)
+	}
+}
+
+func TestGroupKeyCyclesGrouping(t *testing.T) {
+	m := send(t, loadedDigest(t), press("g"))
+	if got, want := rowsText(m), []string{"# D-10 Story B (1)", "D-1", "# D-9 Story A (1)", "D-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("by parent rows = %q, want %q", got, want)
+	}
+	m = send(t, m, press("g"))
+	if got, want := rowsText(m), []string{"# Alex (1)", "D-2", "# Sam (1)", "D-1"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("by assignee rows = %q, want %q", got, want)
+	}
+	if !strings.Contains(ansi.Strip(m.title()), "by assignee") {
+		t.Errorf("title = %q", ansi.Strip(m.title()))
+	}
+}
+
+func TestRegroupKeepsSelectedIssue(t *testing.T) {
+	m := send(t, loadedDigest(t), press("down"), press("down"), press("down")) // D-2
+	m = send(t, m, press("g"), press("g"))
+	if is, ok := m.selected(); !ok || is.Key != "D-2" {
+		t.Errorf("selected = %v %v, want D-2", is.Key, ok)
+	}
+}
+
+func TestSpaceAndEnterFoldGroups(t *testing.T) {
+	m := send(t, loadedDigest(t), press("down"), press("space")) // fold from an issue row
+	if got, want := rowsText(m), []string{"> Nog doen (1)", "# Actief (1)", "D-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("after fold rows = %q, want %q", got, want)
+	}
+	if r, _ := m.list.current(); !r.header || r.group != "Nog doen" {
+		t.Errorf("cursor not on folded header: %+v", r)
+	}
+	m = send(t, m, press("enter")) // enter on a header unfolds
+	if got := rowsText(m); got[0] != "# Nog doen (1)" || m.detailOpen {
+		t.Errorf("enter on header: rows=%q detailOpen=%v", got, m.detailOpen)
+	}
+}
+
+func TestViewToggleFetchesAllCards(t *testing.T) {
+	m := loadedDigest(t)
+	tm, cmd := m.Update(press("v"))
+	m = tm.(Model)
+	if m.state != stateLoading || cmd == nil {
+		t.Fatalf("v did not start a reload: state=%v", m.state)
+	}
+	m = send(t, m, m.fetchBoard()())
+	if !m.showAll || !m.loadedAll {
+		t.Fatal("all-cards board not loaded")
+	}
+	// The all-done Gereed group starts folded.
+	want := []string{"# Nog doen (1)", "D-1", "# Actief (1)", "D-2", "> Gereed (1)"}
+	if got := rowsText(m); !reflect.DeepEqual(got, want) {
+		t.Errorf("all-cards rows = %q, want %q", got, want)
+	}
+	if !strings.Contains(ansi.Strip(m.title()), "all cards") {
+		t.Errorf("title = %q", ansi.Strip(m.title()))
+	}
+}
+
+func TestListScrollsWithCursor(t *testing.T) {
+	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 100, Height: 12}, loadedMsg{board: testBoard(30)})
+	for range 20 {
+		m = send(t, m, press("down"))
+	}
+	out := ansi.Strip(m.list.view())
+	if !strings.Contains(out, "DEMO-20") || strings.Contains(out, "DEMO-1 ") {
+		t.Errorf("list did not scroll to cursor:\n%s", out)
 	}
 }

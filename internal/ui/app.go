@@ -4,12 +4,12 @@ package ui
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
-	"charm.land/bubbles/v2/table"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -19,16 +19,21 @@ import (
 
 // Board is what the UI needs from a fetch.
 type Board struct {
-	Issues []domain.Issue
-	// Total is the board's issue count; larger than len(Issues) when not
-	// every page was fetched.
+	Name string
+	// Sprint is the active sprint's name on scrum boards, else empty.
+	Sprint  string
+	Columns []domain.Column
+	Issues  []domain.Issue
+	// Total is the number of issues in scope; larger than len(Issues) when
+	// not every page was fetched.
 	Total int
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
 // client and tests can supply canned data.
 type Source interface {
-	Board(ctx context.Context) (Board, error)
+	// Board fetches the board's issues: open ones only unless includeDone.
+	Board(ctx context.Context, includeDone bool) (Board, error)
 	// Comments returns an issue's newest comments, oldest first.
 	Comments(ctx context.Context, issueKey string) ([]domain.Comment, error)
 }
@@ -50,7 +55,10 @@ const (
 
 // Messages produced by commands.
 type (
-	loadedMsg     struct{ board Board }
+	loadedMsg struct {
+		board       Board
+		includeDone bool
+	}
 	loadFailedMsg struct{ err error }
 	commentsMsg   struct {
 		key      string
@@ -67,7 +75,7 @@ const (
 	// side by side; narrower terminals show the detail full-screen.
 	splitMinWidth = 110
 	// listShare is the list's share of the width in split mode, in percent.
-	listShare = 45
+	listShare = 50
 )
 
 var (
@@ -85,6 +93,15 @@ type Model struct {
 	err   error
 	board Board
 
+	// showAll includes finished issues (the "all cards" view); false is the
+	// digest. loadedAll records which of the two the current board holds.
+	showAll   bool
+	loadedAll bool
+	groupBy   domain.GroupBy
+	// folded holds explicit fold toggles per "<grouping>:<group>"; groups
+	// without an entry use the default (fold when all issues are done).
+	folded map[string]bool
+
 	width, height int
 
 	detailOpen bool
@@ -94,21 +111,23 @@ type Model struct {
 
 	keys    keyMap
 	spinner spinner.Model
-	table   table.Model
+	list    listModel
 	detail  viewport.Model
 	help    help.Model
 }
 
 // New returns the root model for one board.
 func New(boardID int, source Source) Model {
+	list := newList()
 	return Model{
 		boardID:  boardID,
 		source:   source,
 		now:      time.Now,
+		folded:   map[string]bool{},
 		comments: map[string]commentState{},
-		keys:     newKeyMap(),
+		keys:     newKeyMap(list.keys),
 		spinner:  spinner.New(spinner.WithSpinner(spinner.Dot)),
-		table:    table.New(table.WithFocused(true)),
+		list:     list,
 		detail:   viewport.New(),
 		help:     help.New(),
 	}
@@ -120,12 +139,13 @@ func (m Model) Init() tea.Cmd {
 }
 
 func (m Model) fetchBoard() tea.Cmd {
+	includeDone := m.showAll
 	return func() tea.Msg {
-		b, err := m.source.Board(context.Background())
+		b, err := m.source.Board(context.Background(), includeDone)
 		if err != nil {
 			return loadFailedMsg{err: err}
 		}
-		return loadedMsg{board: b}
+		return loadedMsg{board: b, includeDone: includeDone}
 	}
 }
 
@@ -147,8 +167,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case loadedMsg:
 		m.state = stateReady
 		m.board = msg.board
-		m.table.SetRows(rows(msg.board.Issues))
-		return m, nil
+		m.loadedAll = msg.includeDone
+		m.rebuild()
+		m.layout()
+		return m, m.syncDetail()
 
 	case loadFailedMsg:
 		m.state = stateFailed
@@ -188,19 +210,19 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.layout() // full help is taller, so the panes must shrink
 		return m, nil
 	}
-	if m.state != stateReady || len(m.board.Issues) == 0 {
+	if m.state != stateReady {
 		return m, nil
 	}
 
 	switch {
-	case key.Matches(msg, m.keys.Open) && m.focus == paneList:
-		m.detailOpen = true
-		m.focus = paneDetail
-		// Sync before layout: layout re-renders the shown issue, which would
-		// make syncDetail think nothing changed and skip the comment fetch.
-		cmd := m.syncDetail()
-		m.layout()
-		return m, cmd
+	case key.Matches(msg, m.keys.View):
+		m.showAll = !m.showAll
+		m.state = stateLoading
+		return m, tea.Batch(m.spinner.Tick, m.fetchBoard())
+	case key.Matches(msg, m.keys.Group):
+		m.groupBy = m.groupBy.Next()
+		m.rebuild()
+		return m, m.syncDetail()
 	case key.Matches(msg, m.keys.Close):
 		m.detailOpen = false
 		m.focus = paneList
@@ -212,22 +234,85 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
-	var cmd tea.Cmd
 	if m.focus == paneDetail {
+		var cmd tea.Cmd
 		m.detail, cmd = m.detail.Update(msg)
 		return m, cmd
 	}
-	m.table, cmd = m.table.Update(msg)
-	return m, tea.Batch(cmd, m.syncDetail())
+
+	r, ok := m.list.current()
+	switch {
+	case !ok:
+		return m, nil
+	case key.Matches(msg, m.keys.Fold) || (key.Matches(msg, m.keys.Open) && r.header):
+		m.toggleFold(r.group)
+		return m, m.syncDetail()
+	case key.Matches(msg, m.keys.Open):
+		m.detailOpen = true
+		m.focus = paneDetail
+		// Sync before layout: layout re-renders the shown issue, which would
+		// make syncDetail think nothing changed and skip the comment fetch.
+		cmd := m.syncDetail()
+		m.layout()
+		return m, cmd
+	}
+
+	if m.list.update(msg) {
+		return m, m.syncDetail()
+	}
+	return m, nil
+}
+
+// visibleIssues applies the current view to the loaded board.
+func (m Model) visibleIssues() []domain.Issue {
+	if m.showAll {
+		return m.board.Issues
+	}
+	// The digest fetch already excludes done issues; filtering again keeps
+	// the view right while an all-cards board is still loaded.
+	return domain.Digest(m.board.Issues)
+}
+
+// rebuild regroups the visible issues into list rows.
+func (m *Model) rebuild() {
+	groups := domain.GroupIssues(m.visibleIssues(), m.groupBy, m.board.Columns)
+	m.list.setRows(buildRows(groups, m.isFolded))
+}
+
+func (m Model) foldKey(group string) string {
+	return m.groupBy.String() + ":" + group
+}
+
+// isFolded reports whether a group is folded: an explicit toggle wins,
+// otherwise groups holding only finished issues start folded.
+func (m Model) isFolded(g domain.Group) bool {
+	if f, ok := m.folded[m.foldKey(g.Name)]; ok {
+		return f
+	}
+	for _, is := range g.Issues {
+		if is.StatusCategory != domain.CategoryDone {
+			return false
+		}
+	}
+	return len(g.Issues) > 0
+}
+
+func (m *Model) toggleFold(group string) {
+	folded := false
+	for _, r := range m.list.rows {
+		if r.header && r.group == group {
+			folded = r.collapsed
+			break
+		}
+	}
+	m.folded[m.foldKey(group)] = !folded
+	m.rebuild()
+	m.list.cursorToGroup(group)
 }
 
 // selected returns the issue under the cursor.
 func (m Model) selected() (domain.Issue, bool) {
-	i := m.table.Cursor()
-	if i < 0 || i >= len(m.board.Issues) {
-		return domain.Issue{}, false
-	}
-	return m.board.Issues[i], true
+	return m.list.selectedIssue()
 }
 
 // split reports whether list and detail are shown side by side.
@@ -289,14 +374,8 @@ func (m *Model) layout() {
 		detailWidth = m.width - listWidth - 2
 	}
 
-	m.table.SetColumns(columns(listWidth))
-	m.table.SetWidth(listWidth)
-	m.table.SetHeight(bodyHeight)
-	if m.focus == paneList {
-		m.table.Focus()
-	} else {
-		m.table.Blur()
-	}
+	m.list.setSize(listWidth, bodyHeight)
+	m.list.focused = m.focus == paneList
 
 	m.detail.SetWidth(detailWidth)
 	m.detail.SetHeight(bodyHeight)
@@ -310,33 +389,54 @@ func (m *Model) layout() {
 func (m Model) View() tea.View {
 	v := tea.NewView(m.content())
 	v.AltScreen = true
-	v.WindowTitle = fmt.Sprintf("jiraffe · board %d", m.boardID)
+	v.WindowTitle = "jiraffe · " + m.boardName()
 	return v
 }
 
-func (m Model) content() string {
-	title := titleStyle.Render(fmt.Sprintf("jiraffe · board %d", m.boardID))
+func (m Model) boardName() string {
+	if m.board.Name != "" {
+		return m.board.Name
+	}
+	return fmt.Sprintf("board %d", m.boardID)
+}
 
+func (m Model) content() string {
 	switch m.state {
 	case stateLoading:
-		return fmt.Sprintf("%s\n\n%s loading issues…\n", title, m.spinner.View())
+		return fmt.Sprintf("%s\n\n%s loading issues…\n", titleStyle.Render("jiraffe · "+m.boardName()), m.spinner.View())
 	case stateFailed:
-		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\nPress q to quit.\n", title, m.err)
+		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\nPress q to quit.\n", titleStyle.Render("jiraffe · "+m.boardName()), m.err)
 	}
+	return fmt.Sprintf("%s\n\n%s\n%s", m.title(), m.body(), m.help.View(m.keys))
+}
 
-	count := fmt.Sprintf("%d issues", len(m.board.Issues))
-	if m.board.Total > len(m.board.Issues) {
-		count = fmt.Sprintf("%d of %d issues", len(m.board.Issues), m.board.Total)
+// title is the top line: board, sprint, view, grouping and counts.
+func (m Model) title() string {
+	parts := []string{titleStyle.Render("jiraffe · " + m.boardName())}
+	if m.board.Sprint != "" {
+		parts = append(parts, m.board.Sprint)
 	}
-	return fmt.Sprintf("%s · %s\n\n%s\n%s", title, count, m.body(), m.help.View(m.keys))
+	view := "digest"
+	if m.showAll {
+		view = "all cards"
+	}
+	parts = append(parts, view, "by "+m.groupBy.String())
+
+	n := len(m.visibleIssues())
+	count := fmt.Sprintf("%d issues", n)
+	if m.board.Total > len(m.board.Issues) {
+		count = fmt.Sprintf("%d of %d issues", n, m.board.Total)
+	}
+	parts = append(parts, count)
+	return fit(strings.Join(parts, " · "), m.width)
 }
 
 func (m Model) body() string {
 	switch {
 	case m.split():
-		return lipgloss.JoinHorizontal(lipgloss.Top, m.table.View(), borderStyle.Render(m.detail.View()))
+		return lipgloss.JoinHorizontal(lipgloss.Top, m.list.view(), borderStyle.Render(m.detail.View()))
 	case m.detailOpen:
 		return m.detail.View()
 	}
-	return m.table.View()
+	return m.list.view()
 }

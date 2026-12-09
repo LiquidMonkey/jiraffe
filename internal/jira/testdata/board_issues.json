@@ -12,7 +12,8 @@
           "name": "Actief",
           "statusCategory": {
             "key": "indeterminate"
-          }
+          },
+          "id": "3"
         },
         "assignee": {
           "displayName": "Alex Backend"
@@ -33,6 +34,16 @@
               "created": "2026-12-02T09:00:00.000+0100"
             }
           ]
+        },
+        "parent": {
+          "key": "DEMO-10",
+          "fields": {
+            "summary": "Search revamp",
+            "issuetype": {
+              "name": "Epic",
+              "hierarchyLevel": 1
+            }
+          }
         }
       }
     },
@@ -44,7 +55,8 @@
           "name": "Nog doen",
           "statusCategory": {
             "key": "new"
-          }
+          },
+          "id": "10000"
         },
         "assignee": null,
         "updated": "2026-11-20T08:00:00.000+0100",
@@ -53,6 +65,11 @@
           "maxResults": 0,
           "total": 0,
           "comments": []
+        },
+        "epic": {
+          "key": "DEMO-20",
+          "name": "Menus",
+          "summary": "Menu work"
         }
       }
     },
@@ -64,7 +81,8 @@
           "name": "Gereed",
           "statusCategory": {
             "key": "done"
-          }
+          },
+          "id": "10001"
         },
         "assignee": {
           "displayName": "Sam Internal"

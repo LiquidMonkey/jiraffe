@@ -1,7 +1,14 @@
 package ui
 
 import (
+	"fmt"
+	"strings"
+
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/table"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
@@ -12,31 +19,223 @@ const (
 	statusWidth   = 14
 	assigneeWidth = 18
 	minSummary    = 10
-	// cellPadding is the horizontal padding the default table style puts
-	// around every cell (1 left + 1 right).
-	cellPadding = 2
+	// rowIndent indents issue rows under their group header.
+	rowIndent = 2
 )
 
-// columns returns the table columns sized for a terminal of the given width.
-func columns(width int) []table.Column {
-	fixed := keyWidth + statusWidth + assigneeWidth + 4*cellPadding
-	return []table.Column{
-		{Title: "Key", Width: keyWidth},
-		{Title: "Status", Width: statusWidth},
-		{Title: "Assignee", Width: assigneeWidth},
-		{Title: "Summary", Width: max(minSummary, width-fixed)},
+var (
+	columnHeadStyle = lipgloss.NewStyle().Faint(true)
+	groupStyle      = lipgloss.NewStyle().Bold(true)
+	cursorStyle     = lipgloss.NewStyle().Reverse(true)
+	blurCursorStyle = lipgloss.NewStyle().Underline(true)
+)
+
+// row is one line of the list: a group header or an issue.
+type row struct {
+	header    bool
+	group     string // group name, set on headers and issues
+	count     int    // headers: issues in the group
+	collapsed bool   // headers: group folded
+	issue     domain.Issue
+}
+
+// listModel is a scrolling list of grouped issues with a cursor.
+type listModel struct {
+	rows          []row
+	cursor        int
+	offset        int // first visible row
+	width, height int // height includes the column header line
+	focused       bool
+	keys          table.KeyMap
+}
+
+func newList() listModel {
+	km := table.DefaultKeyMap()
+	// space folds groups; keep it out of page-down.
+	km.PageDown.SetKeys("f", "pgdown")
+	return listModel{keys: km, focused: true}
+}
+
+// setRows replaces the rows, keeping the cursor on the same issue or group
+// header when it is still present.
+func (l *listModel) setRows(rows []row) {
+	var prev row
+	hadPrev := l.cursor >= 0 && l.cursor < len(l.rows)
+	if hadPrev {
+		prev = l.rows[l.cursor]
+	}
+	l.rows = rows
+	l.cursor = 0
+	if hadPrev {
+		for i, r := range rows {
+			// Issues match by key alone: regrouping moves them between groups.
+			if r.header == prev.header && (r.header && r.group == prev.group || !r.header && r.issue.Key == prev.issue.Key) {
+				l.cursor = i
+				break
+			}
+		}
+	}
+	l.clamp()
+}
+
+func (l *listModel) setSize(width, height int) {
+	l.width, l.height = width, height
+	l.clamp()
+}
+
+// visibleRows is how many rows fit below the column header line.
+func (l listModel) visibleRows() int {
+	return max(1, l.height-1)
+}
+
+// clamp keeps the cursor in range and on screen.
+func (l *listModel) clamp() {
+	l.cursor = min(max(l.cursor, 0), max(len(l.rows)-1, 0))
+	vis := l.visibleRows()
+	if l.cursor < l.offset {
+		l.offset = l.cursor
+	}
+	if l.cursor >= l.offset+vis {
+		l.offset = l.cursor - vis + 1
+	}
+	l.offset = min(max(l.offset, 0), max(len(l.rows)-vis, 0))
+}
+
+func (l *listModel) move(n int) {
+	l.cursor += n
+	l.clamp()
+}
+
+// update handles navigation keys; it reports whether the key was used.
+func (l *listModel) update(msg tea.KeyPressMsg) bool {
+	vis := l.visibleRows()
+	switch {
+	case key.Matches(msg, l.keys.LineUp):
+		l.move(-1)
+	case key.Matches(msg, l.keys.LineDown):
+		l.move(1)
+	case key.Matches(msg, l.keys.PageUp):
+		l.move(-vis)
+	case key.Matches(msg, l.keys.PageDown):
+		l.move(vis)
+	case key.Matches(msg, l.keys.HalfPageUp):
+		l.move(-vis / 2)
+	case key.Matches(msg, l.keys.HalfPageDown):
+		l.move(vis / 2)
+	case key.Matches(msg, l.keys.GotoTop):
+		l.move(-len(l.rows))
+	case key.Matches(msg, l.keys.GotoBottom):
+		l.move(len(l.rows))
+	default:
+		return false
+	}
+	return true
+}
+
+// current returns the row under the cursor.
+func (l listModel) current() (row, bool) {
+	if l.cursor < 0 || l.cursor >= len(l.rows) {
+		return row{}, false
+	}
+	return l.rows[l.cursor], true
+}
+
+// selectedIssue returns the issue under the cursor, if the cursor is on one.
+func (l listModel) selectedIssue() (domain.Issue, bool) {
+	r, ok := l.current()
+	if !ok || r.header {
+		return domain.Issue{}, false
+	}
+	return r.issue, true
+}
+
+// cursorToGroup moves the cursor to the header of the named group.
+func (l *listModel) cursorToGroup(group string) {
+	for i, r := range l.rows {
+		if r.header && r.group == group {
+			l.cursor = i
+			l.clamp()
+			return
+		}
 	}
 }
 
-// rows converts issues to table rows. The table truncates long cells itself.
-func rows(issues []domain.Issue) []table.Row {
-	out := make([]table.Row, 0, len(issues))
-	for _, is := range issues {
+func (l listModel) summaryWidth() int {
+	fixed := rowIndent + keyWidth + statusWidth + assigneeWidth + 4 // 4 gaps
+	return max(minSummary, l.width-fixed)
+}
+
+// view renders the column header line and the visible rows, padded to the
+// list's height so panes beside it line up.
+func (l listModel) view() string {
+	lines := make([]string, 0, l.height)
+	head := strings.Repeat(" ", rowIndent) + cells("Key", "Status", "Assignee", "Summary", l.summaryWidth())
+	lines = append(lines, columnHeadStyle.Render(fit(head, l.width)))
+
+	end := min(len(l.rows), l.offset+l.visibleRows())
+	for i := l.offset; i < end; i++ {
+		lines = append(lines, l.renderRow(l.rows[i], i == l.cursor))
+	}
+	for len(lines) < l.height {
+		lines = append(lines, "")
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (l listModel) renderRow(r row, selected bool) string {
+	var line string
+	if r.header {
+		arrow := "▾"
+		if r.collapsed {
+			arrow = "▸"
+		}
+		line = groupStyle.Render(fit(fmt.Sprintf("%s %s (%d)", arrow, r.group, r.count), l.width))
+	} else {
+		is := r.issue
 		assignee := is.Assignee
 		if assignee == "" {
 			assignee = "–"
 		}
-		out = append(out, table.Row{is.Key, is.Status, assignee, is.Summary})
+		line = fit(strings.Repeat(" ", rowIndent)+cells(is.Key, is.Status, assignee, is.Summary, l.summaryWidth()), l.width)
 	}
-	return out
+	if !selected {
+		return line
+	}
+	if l.focused {
+		return cursorStyle.Render(ansi.Strip(line))
+	}
+	return blurCursorStyle.Render(ansi.Strip(line))
+}
+
+// cells lays out the four columns with single-space gaps.
+func cells(k, status, assignee, summary string, summaryWidth int) string {
+	return fit(k, keyWidth) + " " + fit(status, statusWidth) + " " + fit(assignee, assigneeWidth) + " " + fit(summary, summaryWidth)
+}
+
+// fit truncates s to width w (adding "…") and pads it with spaces to w.
+func fit(s string, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	s = ansi.Truncate(s, w, "…")
+	if pad := w - ansi.StringWidth(s); pad > 0 {
+		s += strings.Repeat(" ", pad)
+	}
+	return s
+}
+
+// buildRows turns groups into list rows. isCollapsed decides per group.
+func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool) []row {
+	var rows []row
+	for _, g := range groups {
+		folded := isCollapsed(g)
+		rows = append(rows, row{header: true, group: g.Name, count: len(g.Issues), collapsed: folded})
+		if folded {
+			continue
+		}
+		for _, is := range g.Issues {
+			rows = append(rows, row{group: g.Name, issue: is})
+		}
+	}
+	return rows
 }

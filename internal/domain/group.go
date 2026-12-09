@@ -1,0 +1,134 @@
+package domain
+
+import (
+	"slices"
+	"strings"
+)
+
+// Column is one board column and the statuses mapped onto it.
+type Column struct {
+	Name      string
+	StatusIDs []string
+}
+
+// GroupBy selects how issues are grouped.
+type GroupBy int
+
+const (
+	ByColumn GroupBy = iota
+	ByParent
+	ByAssignee
+)
+
+// String names the grouping for display.
+func (g GroupBy) String() string {
+	switch g {
+	case ByParent:
+		return "parent"
+	case ByAssignee:
+		return "assignee"
+	}
+	return "column"
+}
+
+// Next cycles column → parent → assignee → column.
+func (g GroupBy) Next() GroupBy {
+	return (g + 1) % 3
+}
+
+// Fallback group names for issues without a value.
+const (
+	GroupOther      = "Other"
+	GroupNoParent   = "No parent"
+	GroupUnassigned = "Unassigned"
+)
+
+// Group is a named run of issues.
+type Group struct {
+	Name   string
+	Issues []Issue
+}
+
+// Digest drops finished issues; the digest view only shows open work.
+func Digest(issues []Issue) []Issue {
+	return slices.DeleteFunc(slices.Clone(issues), func(i Issue) bool {
+		return i.StatusCategory == CategoryDone
+	})
+}
+
+// GroupIssues groups issues, keeping their input (board rank) order inside
+// each group and leaving out empty groups.
+//
+//   - ByColumn follows the board's column order; issues whose status is on
+//     no column go to a trailing "Other" group.
+//   - ByParent and ByAssignee sort groups by name, with "No parent" and
+//     "Unassigned" last.
+func GroupIssues(issues []Issue, by GroupBy, columns []Column) []Group {
+	switch by {
+	case ByParent:
+		return groupByName(issues, GroupNoParent, func(i Issue) string { return i.Parent })
+	case ByAssignee:
+		return groupByName(issues, GroupUnassigned, func(i Issue) string { return i.Assignee })
+	}
+	return groupByColumn(issues, columns)
+}
+
+func groupByColumn(issues []Issue, columns []Column) []Group {
+	colOf := map[string]int{}
+	for ci, c := range columns {
+		for _, id := range c.StatusIDs {
+			colOf[id] = ci
+		}
+	}
+
+	buckets := make([][]Issue, len(columns)+1) // last bucket = Other
+	for _, is := range issues {
+		ci, ok := colOf[is.StatusID]
+		if !ok {
+			ci = len(columns)
+		}
+		buckets[ci] = append(buckets[ci], is)
+	}
+
+	var groups []Group
+	for ci, b := range buckets {
+		if len(b) == 0 {
+			continue
+		}
+		name := GroupOther
+		if ci < len(columns) {
+			name = columns[ci].Name
+		}
+		groups = append(groups, Group{Name: name, Issues: b})
+	}
+	return groups
+}
+
+func groupByName(issues []Issue, fallback string, nameOf func(Issue) string) []Group {
+	index := map[string]int{}
+	var groups []Group
+	for _, is := range issues {
+		name := nameOf(is)
+		if name == "" {
+			name = fallback
+		}
+		gi, ok := index[name]
+		if !ok {
+			gi = len(groups)
+			index[name] = gi
+			groups = append(groups, Group{Name: name})
+		}
+		groups[gi].Issues = append(groups[gi].Issues, is)
+	}
+
+	slices.SortStableFunc(groups, func(a, b Group) int {
+		if (a.Name == fallback) != (b.Name == fallback) {
+			if a.Name == fallback {
+				return 1
+			}
+			return -1
+		}
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	return groups
+}

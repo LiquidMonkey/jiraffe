@@ -19,11 +19,11 @@ import (
 )
 
 // pageSize is the number of issues requested per call. Jira caps it at 50
-// for the agile endpoints.
+// for the agile endpoints; Issues pages through larger scopes.
 const pageSize = 50
 
 // issueFields limits the payload to the fields jiraffe uses.
-const issueFields = "summary,status,assignee,updated,description,comment"
+const issueFields = "summary,status,assignee,updated,description,comment,parent,epic"
 
 // ErrUnauthorized is returned when Jira rejects the credentials.
 var ErrUnauthorized = errors.New("jira rejected the credentials (HTTP 401): check JIRA_EMAIL and JIRA_API_TOKEN")
@@ -52,28 +52,104 @@ func New(baseURL, email, token string, httpClient *http.Client) *Client {
 // BoardIssues is the result of fetching a board's issues.
 type BoardIssues struct {
 	Issues []domain.Issue
-	// Total is how many issues the board holds; it exceeds len(Issues) when
-	// more pages exist (pagination lands in a later task).
+	// Total is how many issues match the scope; it exceeds len(Issues) only
+	// when the maxIssues cap was hit.
 	Total int
 }
 
-// BoardIssues fetches the first page of issues on a board.
-func (c *Client) BoardIssues(ctx context.Context, boardID int) (BoardIssues, error) {
-	q := url.Values{}
-	q.Set("maxResults", strconv.Itoa(pageSize))
-	q.Set("fields", issueFields)
-	path := fmt.Sprintf("/rest/agile/1.0/board/%d/issue?%s", boardID, q.Encode())
+// Scope selects which issues Issues fetches.
+type Scope struct {
+	BoardID int
+	// SprintID limits the fetch to one sprint (scrum boards); 0 means the
+	// whole board.
+	SprintID int
+	// IncludeDone also returns issues whose status category is done.
+	IncludeDone bool
+}
 
-	var page issuePage
-	if err := c.getJSON(ctx, path, &page); err != nil {
-		return BoardIssues{}, fmt.Errorf("board %d: %w", boardID, err)
+// openJQL filters out finished work server-side, so large boards stay cheap.
+const openJQL = "statusCategory != Done"
+
+// maxIssues caps a fetch so a huge board cannot stall the UI; BoardIssues
+// reports the real total, so the UI can say what is missing.
+const maxIssues = 1000
+
+// Issues fetches every issue in scope (up to maxIssues), in board rank
+// order, following Jira's pagination.
+func (c *Client) Issues(ctx context.Context, s Scope) (BoardIssues, error) {
+	base := fmt.Sprintf("/rest/agile/1.0/board/%d/issue", s.BoardID)
+	if s.SprintID != 0 {
+		base = fmt.Sprintf("/rest/agile/1.0/board/%d/sprint/%d/issue", s.BoardID, s.SprintID)
 	}
 
-	issues := make([]domain.Issue, 0, len(page.Issues))
-	for _, dto := range page.Issues {
-		issues = append(issues, dto.toDomain())
+	var out BoardIssues
+	for {
+		q := url.Values{}
+		q.Set("startAt", strconv.Itoa(len(out.Issues)))
+		q.Set("maxResults", strconv.Itoa(pageSize))
+		q.Set("fields", issueFields)
+		if !s.IncludeDone {
+			q.Set("jql", openJQL)
+		}
+
+		var page issuePage
+		if err := c.getJSON(ctx, base+"?"+q.Encode(), &page); err != nil {
+			return BoardIssues{}, fmt.Errorf("board %d: %w", s.BoardID, err)
+		}
+		for _, dto := range page.Issues {
+			out.Issues = append(out.Issues, dto.toDomain())
+		}
+		out.Total = page.Total
+
+		// An empty page guards against a total that never gets reached.
+		if len(page.Issues) == 0 || len(out.Issues) >= page.Total || len(out.Issues) >= maxIssues {
+			return out, nil
+		}
 	}
-	return BoardIssues{Issues: issues, Total: page.Total}, nil
+}
+
+// BoardInfo describes a board.
+type BoardInfo struct {
+	Name string
+	// Scrum is true for scrum boards, which work in sprints.
+	Scrum bool
+}
+
+// Board fetches a board's name and type.
+func (c *Client) Board(ctx context.Context, boardID int) (BoardInfo, error) {
+	var b boardDTO
+	if err := c.getJSON(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d", boardID), &b); err != nil {
+		return BoardInfo{}, fmt.Errorf("board %d: %w", boardID, err)
+	}
+	return BoardInfo{Name: b.Name, Scrum: b.Type == "scrum"}, nil
+}
+
+// Sprint identifies a sprint.
+type Sprint struct {
+	ID   int
+	Name string
+}
+
+// ActiveSprint returns the board's active sprint; ok is false when none is
+// active. Only call it for scrum boards: Jira rejects it for kanban.
+func (c *Client) ActiveSprint(ctx context.Context, boardID int) (sprint Sprint, ok bool, err error) {
+	var page sprintPage
+	if err := c.getJSON(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d/sprint?state=active", boardID), &page); err != nil {
+		return Sprint{}, false, fmt.Errorf("active sprint of board %d: %w", boardID, err)
+	}
+	if len(page.Values) == 0 {
+		return Sprint{}, false, nil
+	}
+	return Sprint{ID: page.Values[0].ID, Name: page.Values[0].Name}, true, nil
+}
+
+// Columns returns the board's columns in display order.
+func (c *Client) Columns(ctx context.Context, boardID int) ([]domain.Column, error) {
+	var cfg boardConfigDTO
+	if err := c.getJSON(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d/configuration", boardID), &cfg); err != nil {
+		return nil, fmt.Errorf("columns of board %d: %w", boardID, err)
+	}
+	return cfg.toDomain(), nil
 }
 
 // commentLimit is how many of the newest comments Comments fetches.

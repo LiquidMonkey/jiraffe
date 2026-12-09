@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	jiraffe [--plain] <board-id>
+//	jiraffe [--plain [--all]] <board-id>
 //
 // Requires JIRA_URL, JIRA_EMAIL and JIRA_API_TOKEN in the environment.
 package main
@@ -20,7 +20,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/LiquidMonkey/jiraffe/internal/config"
-	"github.com/LiquidMonkey/jiraffe/internal/domain"
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
@@ -36,10 +35,11 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("jiraffe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: jiraffe [--plain] <board-id>")
+		fmt.Fprintln(fs.Output(), "usage: jiraffe [--plain [--all]] <board-id>")
 		fs.PrintDefaults()
 	}
 	plain := fs.Bool("plain", false, "print issues as a plain table instead of starting the TUI")
+	all := fs.Bool("all", false, "with --plain: include finished issues")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
@@ -58,45 +58,23 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	client := jira.New(cfg.BaseURL, cfg.Email, cfg.Token, nil)
 
+	src := newSource(client, boardID)
 	if *plain {
-		return printPlain(context.Background(), client, boardID, stdout)
+		return printPlain(context.Background(), src, *all, stdout)
 	}
-	return runTUI(client, boardID)
-}
-
-func runTUI(client *jira.Client, boardID int) error {
-	src := source{client: client, boardID: boardID}
-	_, err := tea.NewProgram(ui.New(boardID, src)).Run()
+	_, err = tea.NewProgram(ui.New(boardID, src)).Run()
 	return err
 }
 
-// source adapts the Jira client to ui.Source for one board.
-type source struct {
-	client  *jira.Client
-	boardID int
-}
-
-func (s source) Board(ctx context.Context) (ui.Board, error) {
-	res, err := s.client.BoardIssues(ctx, s.boardID)
-	if err != nil {
-		return ui.Board{}, err
-	}
-	return ui.Board{Issues: res.Issues, Total: res.Total}, nil
-}
-
-func (s source) Comments(ctx context.Context, issueKey string) ([]domain.Comment, error) {
-	return s.client.Comments(ctx, issueKey)
-}
-
-func printPlain(ctx context.Context, client *jira.Client, boardID int, out io.Writer) error {
-	res, err := client.BoardIssues(ctx, boardID)
+func printPlain(ctx context.Context, src *source, includeDone bool, out io.Writer) error {
+	b, err := src.Board(ctx, includeDone)
 	if err != nil {
 		return err
 	}
 
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "KEY\tSTATUS\tASSIGNEE\tSUMMARY")
-	for _, is := range res.Issues {
+	for _, is := range b.Issues {
 		assignee := is.Assignee
 		if assignee == "" {
 			assignee = "-"
@@ -106,8 +84,8 @@ func printPlain(ctx context.Context, client *jira.Client, boardID int, out io.Wr
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	if res.Total > len(res.Issues) {
-		fmt.Fprintf(out, "\nshowing %d of %d issues (pagination not implemented yet)\n", len(res.Issues), res.Total)
+	if b.Total > len(b.Issues) {
+		fmt.Fprintf(out, "\nshowing the first %d of %d issues\n", len(b.Issues), b.Total)
 	}
 	return nil
 }
