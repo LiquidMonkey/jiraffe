@@ -3,8 +3,6 @@ package ui
 
 import (
 	"context"
-	"fmt"
-	"strings"
 	"time"
 
 	"charm.land/bubbles/v2/help"
@@ -320,43 +318,6 @@ func (m Model) reload() (tea.Model, tea.Cmd) {
 	return m, tea.Batch(m.spinner.Tick, m.fetchBoard())
 }
 
-// handleSearchKey edits the search text; the list filters as you type.
-// enter keeps the filter, esc clears it, ctrl+c still quits.
-func (m Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "ctrl+c":
-		return m, tea.Quit
-	case "esc":
-		m.query = ""
-		fallthrough
-	case "enter":
-		m.searching = false
-		m.search.Blur()
-		m.layout()
-		m.rebuild()
-		m.syncDetail()
-		return m, nil
-	}
-	var cmd tea.Cmd
-	m.search, cmd = m.search.Update(msg)
-	m.query = strings.TrimSpace(m.search.Value())
-	m.rebuild()
-	m.syncDetail()
-	return m, cmd
-}
-
-// matchesQuery reports whether an issue contains every word of the query in
-// its key, summary, status, assignee or parent, ignoring case.
-func matchesQuery(is domain.Issue, query string) bool {
-	hay := strings.ToLower(strings.Join([]string{is.Key, is.Summary, is.Status, is.Assignee, is.Parent}, " "))
-	for _, word := range strings.Fields(strings.ToLower(query)) {
-		if !strings.Contains(hay, word) {
-			return false
-		}
-	}
-	return true
-}
-
 // visibleIssues applies the current view and filter to the loaded board.
 func (m Model) visibleIssues() []domain.Issue {
 	issues := m.board.Issues
@@ -400,30 +361,6 @@ func (m *Model) rebuild() {
 	}))
 }
 
-// SignalText summarises attention for the list, e.g. "PO 2d ⏳6d": who
-// commented last and how long ago, plus the days in status when stale.
-func SignalText(a domain.Attention, now time.Time) string {
-	var parts []string
-	if a.HasComment {
-		parts = append(parts, a.LastBy.Label()+" "+shortAge(now.Sub(a.LastAt)))
-	}
-	if a.Stale {
-		parts = append(parts, fmt.Sprintf("⏳%dd", int(a.InStatus.Hours()/24)))
-	}
-	return strings.Join(parts, " ")
-}
-
-// shortAge formats a duration as "5m", "3h" or "2d".
-func shortAge(d time.Duration) string {
-	switch {
-	case d < time.Hour:
-		return fmt.Sprintf("%dm", max(int(d.Minutes()), 0))
-	case d < 24*time.Hour:
-		return fmt.Sprintf("%dh", int(d.Hours()))
-	}
-	return fmt.Sprintf("%dd", int(d.Hours()/24))
-}
-
 func (m Model) foldKey(group string) string {
 	return m.groupBy.String() + ":" + group
 }
@@ -463,132 +400,4 @@ func (m Model) selected() (domain.Issue, bool) {
 // split reports whether list and detail are shown side by side.
 func (m Model) split() bool {
 	return m.detailOpen && m.width >= splitMinWidth
-}
-
-// syncDetail renders the selected issue into the detail pane when the
-// selection changed.
-func (m *Model) syncDetail() {
-	if !m.detailOpen {
-		return
-	}
-	if is, ok := m.selected(); ok && is.Key != m.shownKey {
-		m.renderDetail(true)
-	}
-}
-
-// renderDetail redraws the detail pane for the selected issue, optionally
-// scrolling back to the top.
-func (m *Model) renderDetail(toTop bool) {
-	is, ok := m.selected()
-	if !ok {
-		return
-	}
-	m.shownKey = is.Key
-	m.detail.SetContent(renderDetail(is, m.attn[is.Key], m.detail.Width(), m.now()))
-	if toTop {
-		m.detail.GotoTop()
-	}
-}
-
-// layout sizes every component to the terminal and current mode.
-func (m *Model) layout() {
-	m.keys.Close.SetEnabled(m.detailOpen)
-	m.keys.Switch.SetEnabled(m.split())
-	m.keys.Open.SetEnabled(!m.detailOpen || m.focus == paneList)
-	m.help.SetWidth(m.width)
-	m.search.SetWidth(max(10, m.width-2))
-
-	helpLines := lipgloss.Height(m.footer())
-	bodyHeight := max(1, m.height-chromeHeight-helpLines+1)
-
-	listWidth := m.width
-	detailWidth := m.width
-	if m.split() {
-		listWidth = m.width * listShare / 100
-		// The border and its padding take two columns.
-		detailWidth = m.width - listWidth - 2
-	}
-
-	m.list.setSize(listWidth, bodyHeight)
-	m.list.focused = m.focus == paneList
-
-	m.detail.SetWidth(detailWidth)
-	m.detail.SetHeight(bodyHeight)
-	if m.detailOpen {
-		// Width changed, so the text must be re-wrapped.
-		m.renderDetail(false)
-	}
-}
-
-// View renders the whole screen.
-func (m Model) View() tea.View {
-	v := tea.NewView(m.content())
-	v.AltScreen = true
-	v.WindowTitle = "jiraffe · " + m.boardName()
-	return v
-}
-
-func (m Model) boardName() string {
-	if m.board.Name != "" {
-		return m.board.Name
-	}
-	return fmt.Sprintf("board %d", m.boardID)
-}
-
-func (m Model) content() string {
-	switch m.state {
-	case stateLoading:
-		return fmt.Sprintf("%s\n\n%s loading issues…\n", titleStyle.Render("jiraffe · "+m.boardName()), m.spinner.View())
-	case stateFailed:
-		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\nPress q to quit.\n", titleStyle.Render("jiraffe · "+m.boardName()), m.err)
-	}
-	return fmt.Sprintf("%s\n\n%s\n%s", m.title(), m.body(), m.footer())
-}
-
-// footer is the search input while searching, else the key help.
-func (m Model) footer() string {
-	if m.searching {
-		return m.search.View()
-	}
-	return m.help.View(m.keys)
-}
-
-// title is the top line: board, sprint, view, grouping and counts.
-func (m Model) title() string {
-	parts := []string{titleStyle.Render("jiraffe · " + m.boardName())}
-	if m.board.Sprint != "" {
-		parts = append(parts, m.board.Sprint)
-	}
-	view := "digest"
-	if m.showAll {
-		view = "all cards"
-	}
-	if m.neededOnly {
-		view += " (needs me)"
-	}
-	parts = append(parts, view, "by "+m.groupBy.String())
-	if m.query != "" {
-		parts = append(parts, fmt.Sprintf("filter %q", m.query))
-	}
-
-	n := len(m.visibleIssues())
-	count := fmt.Sprintf("%d issues", n)
-	if m.board.Total > len(m.board.Issues) {
-		count = fmt.Sprintf("%d of %d issues", n, m.board.Total)
-	}
-	parts = append(parts, count)
-	if m.status != "" {
-		parts = append(parts, statusStyle.Render(m.status))
-	}
-	return fit(strings.Join(parts, " · "), m.width)
-}
-
-func (m Model) body() string {
-	switch {
-	case m.split():
-		return lipgloss.JoinHorizontal(lipgloss.Top, m.list.view(), borderStyle.Render(m.detail.View()))
-	case m.detailOpen:
-		return m.detail.View()
-	}
-	return m.list.view()
 }

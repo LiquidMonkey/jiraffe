@@ -577,3 +577,15 @@ func TestListOffsetNeverLeavesBlankTail(t *testing.T) {
 		t.Errorf("offset = %d, want <= %d", got, maxOffset)
 	}
 }
+
+func TestDetailShowsGroupOnHeader(t *testing.T) {
+	m := send(t, loadedDigest(t), tea.WindowSizeMsg{Width: 160, Height: 30}, press("down"), press("enter"), press("tab"))
+	if !strings.Contains(ansi.Strip(m.content()), "D-1  todo one") {
+		t.Fatal("detail did not show D-1")
+	}
+	m = send(t, m, press("up")) // onto the "Nog doen" header
+	out := ansi.Strip(m.content())
+	if strings.Contains(out, "D-1  todo one") || !strings.Contains(out, "1 issue(s) · open") {
+		t.Errorf("header should replace the stale issue with a group summary:\n%s", out)
+	}
+}

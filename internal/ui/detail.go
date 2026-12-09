@@ -107,3 +107,56 @@ func neededReason(a domain.Attention) string {
 	}
 	return strings.Join(why, ", ")
 }
+
+// detailKey identifies what the detail pane should show for the cursor:
+// an issue key, or "group:<name>" on a group header.
+func (m Model) detailKey() string {
+	r, ok := m.list.current()
+	switch {
+	case !ok:
+		return ""
+	case r.header:
+		return "group:" + r.group
+	}
+	return r.issue.Key
+}
+
+// syncDetail re-renders the detail pane when the cursor moved to another
+// issue or group.
+func (m *Model) syncDetail() {
+	if m.detailOpen && m.detailKey() != m.shownKey {
+		m.renderDetail(true)
+	}
+}
+
+// renderDetail redraws the detail pane for the row under the cursor,
+// optionally scrolling back to the top.
+func (m *Model) renderDetail(toTop bool) {
+	r, ok := m.list.current()
+	if !ok {
+		m.shownKey = ""
+		m.detail.SetContent(detailMetaStyle.Render("Nothing selected."))
+		return
+	}
+	m.shownKey = m.detailKey()
+	if r.header {
+		m.detail.SetContent(renderGroupDetail(r, m.detail.Width()))
+	} else {
+		m.detail.SetContent(renderDetail(r.issue, m.attn[r.issue.Key], m.detail.Width(), m.now()))
+	}
+	if toTop {
+		m.detail.GotoTop()
+	}
+}
+
+// renderGroupDetail is shown while the cursor is on a group header.
+func renderGroupDetail(r row, width int) string {
+	wrap := lipgloss.NewStyle().Width(max(10, width))
+	state := "open"
+	if r.collapsed {
+		state = "folded"
+	}
+	return wrap.Render(detailKeyStyle.Render(r.group)) + "\n" +
+		wrap.Render(detailMetaStyle.Render(fmt.Sprintf("%d issue(s) · %s", r.count, state))) + "\n\n" +
+		detailMetaStyle.Render("Move to an issue to see its details; enter or space folds the group.") + "\n"
+}
