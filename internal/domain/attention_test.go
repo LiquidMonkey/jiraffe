@@ -53,6 +53,10 @@ func TestAssess(t *testing.T) {
 			Comments: []Comment{c(RolePO, day)}}, RolePO, false, false},
 		{"my active issue stale", Issue{AssigneeID: "me", StatusCategory: CategoryInProgress,
 			StatusChanged: ago(6 * day)}, RoleUnknown, true, true},
+		{"someone else's stale issue is not mine", Issue{AssigneeID: "other", StatusCategory: CategoryInProgress,
+			StatusChanged: ago(9 * day)}, RoleUnknown, true, false},
+		{"unassigned stale issue is not mine", Issue{StatusCategory: CategoryInProgress,
+			StatusChanged: ago(9 * day)}, RoleUnknown, true, false},
 		{"just under the stale threshold", Issue{AssigneeID: "me", StatusCategory: CategoryInProgress,
 			StatusChanged: ago(5*day - time.Hour)}, RoleUnknown, false, false},
 		{"to-do issues never stale", Issue{AssigneeID: "me", StatusCategory: CategoryToDo,
@@ -77,5 +81,14 @@ func TestAssessInStatus(t *testing.T) {
 	a := Assess(Issue{StatusChanged: now.Add(-50 * time.Hour)}, "me", 5, now)
 	if a.InStatus != 50*time.Hour {
 		t.Errorf("InStatus = %v", a.InStatus)
+	}
+}
+
+func TestAssessFutureStatusDateClampsToZero(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	// Clock skew between Jira and this machine must not give negative ages.
+	a := Assess(Issue{StatusChanged: now.Add(time.Hour)}, "me", 5, now)
+	if a.InStatus != 0 {
+		t.Errorf("InStatus = %v, want 0", a.InStatus)
 	}
 }

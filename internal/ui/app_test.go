@@ -566,3 +566,14 @@ func TestRefreshReloads(t *testing.T) {
 		t.Errorf("after refresh: state=%v showAll=%v (view must not change)", m.state, m.showAll)
 	}
 }
+
+func TestListOffsetNeverLeavesBlankTail(t *testing.T) {
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 100, Height: 12}, loadedMsg{board: testBoard(30)})
+	m = send(t, m, press("G")) // bottom: scrolls far down
+	// Grow the terminal: the list must pull rows back into view rather
+	// than keep the old offset and leave the end of the pane empty.
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})
+	if got, maxOffset := m.list.offset, max(len(m.list.rows)-m.list.visibleRows(), 0); got > maxOffset {
+		t.Errorf("offset = %d, want <= %d", got, maxOffset)
+	}
+}
