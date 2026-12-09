@@ -83,19 +83,19 @@ func (f fakeSource) Comments(context.Context, string) ([]domain.Comment, error) 
 }
 
 func TestFetchBoardProducesMessages(t *testing.T) {
-	ok := New(1, fakeSource{board: testBoard(2)})
+	ok := New(1, fakeSource{board: testBoard(2)}, Options{})
 	if msg, isLoaded := ok.fetchBoard()().(loadedMsg); !isLoaded || len(msg.board.Issues) != 2 {
 		t.Fatalf("fetchBoard() = %#v, want loadedMsg with 2 issues", msg)
 	}
 
-	failing := New(1, fakeSource{err: errors.New("boom")})
+	failing := New(1, fakeSource{err: errors.New("boom")}, Options{})
 	if _, isFailed := failing.fetchBoard()().(loadFailedMsg); !isFailed {
 		t.Fatal("fetchBoard() on error did not return loadFailedMsg")
 	}
 }
 
 func TestLoadingThenReady(t *testing.T) {
-	m := send(t, New(128, nil), tea.WindowSizeMsg{Width: 100, Height: 20})
+	m := send(t, New(128, nil, Options{}), tea.WindowSizeMsg{Width: 100, Height: 20})
 	if !strings.Contains(m.content(), "loading issues") {
 		t.Fatalf("loading view = %q", m.content())
 	}
@@ -112,14 +112,14 @@ func TestLoadingThenReady(t *testing.T) {
 func TestPartialBoardShowsTotal(t *testing.T) {
 	b := testBoard(2)
 	b.Total = 80
-	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 100, Height: 20}, loadedMsg{board: b})
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 100, Height: 20}, loadedMsg{board: b})
 	if !strings.Contains(m.content(), "2 of 80 issues") {
 		t.Errorf("view = %q", m.content())
 	}
 }
 
 func TestLoadFailedShowsError(t *testing.T) {
-	m := send(t, New(1, nil), loadFailedMsg{err: errors.New("HTTP 401")})
+	m := send(t, New(1, nil, Options{}), loadFailedMsg{err: errors.New("HTTP 401")})
 	if !strings.Contains(m.content(), "HTTP 401") {
 		t.Errorf("view = %q", m.content())
 	}
@@ -137,7 +137,7 @@ func TestViewFitsTerminal(t *testing.T) {
 				case "detail":
 					msgs = append(msgs, press("down"), press("enter"))
 				}
-				out := send(t, New(1, nil), msgs...).content()
+				out := send(t, New(1, nil, Options{}), msgs...).content()
 				if h := lipgloss.Height(out); h > size.Height {
 					t.Errorf("view is %d lines, terminal is %d", h, size.Height)
 				}
@@ -150,7 +150,7 @@ func TestViewFitsTerminal(t *testing.T) {
 }
 
 func TestNavigationMovesCursor(t *testing.T) {
-	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 100, Height: 20}, loadedMsg{board: testBoard(5)}, press("down"), press("j"))
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 100, Height: 20}, loadedMsg{board: testBoard(5)}, press("down"), press("j"))
 	if got := m.list.cursor; got != 2 {
 		t.Errorf("cursor = %d, want 2", got)
 	}
@@ -158,7 +158,7 @@ func TestNavigationMovesCursor(t *testing.T) {
 
 func TestQuitKeys(t *testing.T) {
 	for _, k := range []string{"q", "ctrl+c"} {
-		_, cmd := New(1, nil).Update(press(k))
+		_, cmd := New(1, nil, Options{}).Update(press(k))
 		if cmd == nil {
 			t.Fatalf("%s: no command", k)
 		}
@@ -170,7 +170,7 @@ func TestQuitKeys(t *testing.T) {
 
 func TestDetailPaneOpenSwitchClose(t *testing.T) {
 	src := fakeSource{board: testBoard(5)}
-	m := send(t, New(1, src), tea.WindowSizeMsg{Width: 160, Height: 30}, loadedMsg{board: src.board}, press("down"), press("down"), press("enter"))
+	m := send(t, New(1, src, Options{}), tea.WindowSizeMsg{Width: 160, Height: 30}, loadedMsg{board: src.board}, press("down"), press("down"), press("enter"))
 	out := ansi.Strip(m.content())
 	if !m.split() || m.focus != paneDetail {
 		t.Fatalf("split=%v focus=%v, want split with detail focus", m.split(), m.focus)
@@ -197,7 +197,7 @@ func TestDetailPaneOpenSwitchClose(t *testing.T) {
 }
 
 func TestDetailFullScreenWhenNarrow(t *testing.T) {
-	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 80, Height: 30}, loadedMsg{board: testBoard(3)}, press("down"), press("enter"))
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 80, Height: 30}, loadedMsg{board: testBoard(3)}, press("down"), press("enter"))
 	out := ansi.Strip(m.content())
 	if m.split() || !strings.Contains(out, "Description") || strings.Contains(out, "Assignee") {
 		t.Errorf("want full-screen detail without the table, got:\n%s", out)
@@ -214,7 +214,7 @@ func TestDetailShowsLatestCommentsNewestFirst(t *testing.T) {
 		{AuthorName: "Alex Backend", Body: "deployed", Created: now.Add(-5 * time.Minute), Role: domain.RoleMe},
 	}
 	b.Issues[0].CommentTotal = 4
-	m := New(1, nil)
+	m := New(1, nil, Options{})
 	m.now = func() time.Time { return now }
 	m = send(t, m, tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"), press("enter"))
 	out := ansi.Strip(m.content())
@@ -239,7 +239,7 @@ func TestTruncatedCommentsFetchedLazily(t *testing.T) {
 	b.Issues[0].CommentTotal = 5
 	src := fakeSource{board: b, comments: []domain.Comment{{AuthorName: "Sam Internal", Body: "fetched later"}}}
 
-	var tm tea.Model = send(t, New(1, src), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"))
+	var tm tea.Model = send(t, New(1, src, Options{}), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"))
 	tm, cmd := tm.Update(press("enter"))
 	if cmd == nil {
 		t.Fatal("opening a truncated issue started no fetch")
@@ -256,7 +256,7 @@ func TestTruncatedCommentsFetchedLazily(t *testing.T) {
 func TestCommentFetchErrorShown(t *testing.T) {
 	b := testBoard(1)
 	b.Issues[0].CommentTotal = 2
-	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"), press("enter"),
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"), press("enter"),
 		commentsMsg{key: "DEMO-1", err: errors.New("HTTP 500")})
 	if !strings.Contains(ansi.Strip(m.content()), "could not load all comments: HTTP 500") {
 		t.Error("comment fetch error not shown")
@@ -320,7 +320,7 @@ func rowsText(m Model) []string {
 func loadedDigest(t *testing.T) Model {
 	t.Helper()
 	src := fakeSource{board: groupedBoard()}
-	m := New(1, src)
+	m := New(1, src, Options{})
 	b, _ := src.Board(context.Background(), false)
 	return send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}, loadedMsg{board: b})
 }
@@ -394,7 +394,7 @@ func TestViewToggleFetchesAllCards(t *testing.T) {
 }
 
 func TestListScrollsWithCursor(t *testing.T) {
-	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 100, Height: 12}, loadedMsg{board: testBoard(30)})
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 100, Height: 12}, loadedMsg{board: testBoard(30)})
 	for range 20 {
 		m = send(t, m, press("down"))
 	}
@@ -429,7 +429,7 @@ func attentionBoard(now time.Time) Board {
 func loadedAttention(t *testing.T) Model {
 	t.Helper()
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	m := New(1, nil)
+	m := New(1, nil, Options{})
 	m.now = func() time.Time { return now }
 	return send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30}, loadedMsg{board: attentionBoard(now)})
 }
@@ -489,8 +489,116 @@ func TestDetailExplainsAttention(t *testing.T) {
 func TestEmptyListMessage(t *testing.T) {
 	b := attentionBoard(time.Now())
 	b.Issues = b.Issues[2:3] // only someone else's issue
-	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 120, Height: 20}, loadedMsg{board: b}, press("a"))
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 120, Height: 20}, loadedMsg{board: b}, press("a"))
 	if !strings.Contains(ansi.Strip(m.content()), "nothing to show") {
 		t.Error("empty filtered list shows no message")
+	}
+}
+
+func typeText(t *testing.T, m Model, text string) Model {
+	t.Helper()
+	for _, r := range text {
+		m = send(t, m, tea.KeyPressMsg{Code: r, Text: string(r)})
+	}
+	return m
+}
+
+func TestSearchFiltersAsYouType(t *testing.T) {
+	m := send(t, loadedDigest(t), press("/"))
+	if !m.searching {
+		t.Fatal("/ did not start searching")
+	}
+	m = typeText(t, m, "d-9") // matches D-2 by its parent "D-9 Story A"
+	if got, want := rowsText(m), []string{"# Actief (1)", "D-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("rows = %q, want %q", got, want)
+	}
+	if out := ansi.Strip(m.content()); !strings.Contains(out, "/d-9") {
+		t.Errorf("search input not shown:\n%s", out)
+	}
+
+	// q is text while searching, not quit.
+	m2, cmd := m.Update(press("q"))
+	if cmd != nil {
+		if _, quit := cmd().(tea.QuitMsg); quit {
+			t.Fatal("q quit while searching")
+		}
+	}
+
+	m = send(t, m2, press("enter"))
+	if m.searching || !strings.Contains(ansi.Strip(m.title()), `filter "d-9q"`) {
+		t.Errorf("enter should keep the filter; searching=%v title=%q", m.searching, ansi.Strip(m.title()))
+	}
+	m = send(t, m, press("esc"))
+	if m.query != "" || len(rowsText(m)) != 4 {
+		t.Errorf("esc did not clear the filter: query=%q rows=%q", m.query, rowsText(m))
+	}
+}
+
+func TestSearchEscCancels(t *testing.T) {
+	m := typeText(t, send(t, loadedDigest(t), press("/")), "nomatch")
+	if !strings.Contains(ansi.Strip(m.content()), "nothing to show") {
+		t.Error("no-match filter should show the empty message")
+	}
+	m = send(t, m, press("esc"))
+	if m.searching || m.query != "" || len(rowsText(m)) != 4 {
+		t.Errorf("esc while typing did not cancel: searching=%v query=%q", m.searching, m.query)
+	}
+}
+
+func TestMatchesQuery(t *testing.T) {
+	is := domain.Issue{Key: "GOUD-12", Summary: "Events op website", Assignee: "Sam", Parent: "GOUD-1 Livegang", Status: "Actief"}
+	for q, want := range map[string]bool{
+		"goud-12": true, "events website": true, "livegang": true, "sam actief": true, "events nope": false,
+	} {
+		if got := matchesQuery(is, q); got != want {
+			t.Errorf("matchesQuery(%q) = %v, want %v", q, got, want)
+		}
+	}
+}
+
+func TestOpenInBrowser(t *testing.T) {
+	var opened string
+	src := fakeSource{board: groupedBoard()}
+	m := New(1, src, Options{Open: func(k string) error { opened = k; return nil }})
+	b, _ := src.Board(context.Background(), false)
+	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}, loadedMsg{board: b}, press("down"))
+
+	tm, cmd := m.Update(press("o"))
+	if cmd == nil {
+		t.Fatal("o started no command")
+	}
+	m = send(t, tm, cmd())
+	if opened != "D-1" || !strings.Contains(ansi.Strip(m.title()), "opened D-1 in the browser") {
+		t.Errorf("opened=%q title=%q", opened, ansi.Strip(m.title()))
+	}
+
+	m = send(t, m, openedMsg{key: "D-1", err: errors.New("no browser")})
+	if !strings.Contains(ansi.Strip(m.title()), "could not open the browser: no browser") {
+		t.Errorf("error not shown: %q", ansi.Strip(m.title()))
+	}
+	m = send(t, m, press("down"))
+	if m.status != "" {
+		t.Error("status should clear on the next key")
+	}
+}
+
+func TestOpenDisabledWithoutOpener(t *testing.T) {
+	m := send(t, loadedDigest(t), press("down"))
+	if _, cmd := m.Update(press("o")); cmd != nil {
+		t.Error("o should do nothing without an opener")
+	}
+}
+
+func TestRefreshReloadsAndDropsComments(t *testing.T) {
+	m := loadedDigest(t)
+	m.comments["D-1"] = commentState{comments: []domain.Comment{{Body: "old"}}}
+	tm, cmd := m.Update(press("r"))
+	m = tm.(Model)
+	if m.state != stateLoading || cmd == nil || len(m.comments) != 0 {
+		t.Fatalf("r: state=%v cmd=%v comments=%d", m.state, cmd != nil, len(m.comments))
+	}
+	m = send(t, m, m.fetchBoard()())
+	if m.state != stateReady || m.showAll {
+		t.Errorf("after refresh: state=%v showAll=%v (view must not change)", m.state, m.showAll)
 	}
 }

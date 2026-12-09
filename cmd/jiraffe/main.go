@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"strconv"
 	"text/tabwriter"
@@ -21,6 +22,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/LiquidMonkey/jiraffe/internal/browser"
 	"github.com/LiquidMonkey/jiraffe/internal/config"
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
@@ -65,7 +67,11 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	if *plain {
 		return printPlain(context.Background(), src, *all, stdout)
 	}
-	_, err = tea.NewProgram(ui.New(boardID, src)).Run()
+	opener := browser.Opener{Configured: cfg.Browser, Env: browser.SystemEnv()}
+	opts := ui.Options{Open: func(issueKey string) error {
+		return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
+	}}
+	_, err = tea.NewProgram(ui.New(boardID, src, opts)).Run()
 	return err
 }
 

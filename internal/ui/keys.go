@@ -14,10 +14,15 @@ type keyMap struct {
 	Group  key.Binding
 	View   key.Binding
 	Needed key.Binding
-	Close  key.Binding
-	Switch key.Binding
-	Help   key.Binding
-	Quit   key.Binding
+	// OpenBrowser opens the issue in the browser; Open shows details.
+	OpenBrowser key.Binding
+	Refresh     key.Binding
+	Search      key.Binding
+	ClearSearch key.Binding
+	Close       key.Binding
+	Switch      key.Binding
+	Help        key.Binding
+	Quit        key.Binding
 }
 
 func newKeyMap(nav table.KeyMap) keyMap {
@@ -43,6 +48,22 @@ func newKeyMap(nav table.KeyMap) keyMap {
 			key.WithKeys("a"),
 			key.WithHelp("a", "needs me"),
 		),
+		OpenBrowser: key.NewBinding(
+			key.WithKeys("o"),
+			key.WithHelp("o", "open in browser"),
+		),
+		Refresh: key.NewBinding(
+			key.WithKeys("r"),
+			key.WithHelp("r", "refresh"),
+		),
+		Search: key.NewBinding(
+			key.WithKeys("/"),
+			key.WithHelp("/", "filter"),
+		),
+		ClearSearch: key.NewBinding(
+			key.WithKeys("esc"),
+			key.WithHelp("esc", "clear filter"),
+		),
 		Close: key.NewBinding(
 			key.WithKeys("esc"),
 			key.WithHelp("esc", "close details"),
@@ -66,7 +87,7 @@ func newKeyMap(nav table.KeyMap) keyMap {
 
 // ShortHelp implements help.KeyMap.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Open, k.Close, k.Switch, k.Needed, k.Group, k.View, k.Help, k.Quit}
+	return []key.Binding{k.Open, k.Close, k.OpenBrowser, k.Search, k.Needed, k.Group, k.View, k.Help, k.Quit}
 }
 
 // FullHelp implements help.KeyMap.
@@ -75,6 +96,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 		{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown},
 		{k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom},
 		{k.Open, k.Close, k.Switch, k.Fold},
+		{k.OpenBrowser, k.Search, k.Refresh},
 		{k.Needed, k.Group, k.View},
 		{k.Help, k.Quit},
 	}

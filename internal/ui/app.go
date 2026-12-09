@@ -10,6 +10,7 @@ import (
 	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
+	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -31,6 +32,12 @@ type Board struct {
 	// attention signals.
 	Me        string
 	StaleDays int
+}
+
+// Options are optional capabilities supplied by the caller.
+type Options struct {
+	// Open opens an issue in the browser; nil disables the o key.
+	Open func(issueKey string) error
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
@@ -69,6 +76,10 @@ type (
 		comments []domain.Comment
 		err      error
 	}
+	openedMsg struct {
+		key string
+		err error
+	}
 )
 
 const (
@@ -84,6 +95,7 @@ const (
 
 var (
 	titleStyle  = lipgloss.NewStyle().Bold(true)
+	statusStyle = lipgloss.NewStyle().Italic(true)
 	borderStyle = lipgloss.NewStyle().Border(lipgloss.NormalBorder(), false, false, false, true).PaddingLeft(1)
 )
 
@@ -91,7 +103,11 @@ var (
 type Model struct {
 	boardID int
 	source  Source
+	opts    Options
 	now     func() time.Time
+
+	// status is a one-off message for the title line, e.g. "opened X".
+	status string
 
 	state state
 	err   error
@@ -110,6 +126,12 @@ type Model struct {
 	// without an entry use the default (fold when all issues are done).
 	folded map[string]bool
 
+	// searching is true while the search input has focus; query is the
+	// active text filter (kept after the input closes).
+	searching bool
+	search    textinput.Model
+	query     string
+
 	width, height int
 
 	detailOpen bool
@@ -125,16 +147,23 @@ type Model struct {
 }
 
 // New returns the root model for one board.
-func New(boardID int, source Source) Model {
+func New(boardID int, source Source, opts Options) Model {
 	list := newList()
+	search := textinput.New()
+	search.Prompt = "/"
+	search.Placeholder = "filter by key, summary, assignee, parent"
+	keys := newKeyMap(list.keys)
+	keys.OpenBrowser.SetEnabled(opts.Open != nil)
 	return Model{
 		boardID:  boardID,
 		source:   source,
+		opts:     opts,
+		search:   search,
 		now:      time.Now,
 		folded:   map[string]bool{},
 		attn:     map[string]domain.Attention{},
 		comments: map[string]commentState{},
-		keys:     newKeyMap(list.keys),
+		keys:     keys,
 		spinner:  spinner.New(spinner.WithSpinner(spinner.Dot)),
 		list:     list,
 		detail:   viewport.New(),
@@ -196,6 +225,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.renderDetail(false)
 		return m, nil
 
+	case openedMsg:
+		m.status = "opened " + msg.key + " in the browser"
+		if msg.err != nil {
+			m.status = "could not open the browser: " + msg.err.Error()
+		}
+		return m, nil
+
 	case spinner.TickMsg:
 		// Stop ticking once loading ends, so an idle UI uses no CPU.
 		if m.state != stateLoading {
@@ -212,6 +248,10 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.status = ""
+	if m.searching {
+		return m.handleSearchKey(msg)
+	}
 	switch {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
@@ -227,8 +267,25 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.View):
 		m.showAll = !m.showAll
-		m.state = stateLoading
-		return m, tea.Batch(m.spinner.Tick, m.fetchBoard())
+		return m.reload()
+	case key.Matches(msg, m.keys.Refresh):
+		return m.reload()
+	case key.Matches(msg, m.keys.Search):
+		m.searching = true
+		m.search.SetValue(m.query)
+		m.layout()
+		return m, m.search.Focus()
+	case key.Matches(msg, m.keys.ClearSearch) && m.query != "" && !m.detailOpen:
+		m.query = ""
+		m.rebuild()
+		return m, m.syncDetail()
+	case key.Matches(msg, m.keys.OpenBrowser):
+		is, ok := m.selected()
+		if !ok {
+			return m, nil
+		}
+		open := m.opts.Open
+		return m, func() tea.Msg { return openedMsg{key: is.Key, err: open(is.Key)} }
 	case key.Matches(msg, m.keys.Needed):
 		m.neededOnly = !m.neededOnly
 		m.rebuild()
@@ -277,6 +334,50 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// reload fetches the board again for the current view, dropping cached
+// comments so the refresh is complete.
+func (m Model) reload() (tea.Model, tea.Cmd) {
+	m.state = stateLoading
+	m.comments = map[string]commentState{}
+	m.shownKey = ""
+	return m, tea.Batch(m.spinner.Tick, m.fetchBoard())
+}
+
+// handleSearchKey edits the search text; the list filters as you type.
+// enter keeps the filter, esc clears it, ctrl+c still quits.
+func (m Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "ctrl+c":
+		return m, tea.Quit
+	case "esc":
+		m.query = ""
+		fallthrough
+	case "enter":
+		m.searching = false
+		m.search.Blur()
+		m.layout()
+		m.rebuild()
+		return m, m.syncDetail()
+	}
+	var cmd tea.Cmd
+	m.search, cmd = m.search.Update(msg)
+	m.query = strings.TrimSpace(m.search.Value())
+	m.rebuild()
+	return m, tea.Batch(cmd, m.syncDetail())
+}
+
+// matchesQuery reports whether an issue contains every word of the query in
+// its key, summary, status, assignee or parent, ignoring case.
+func matchesQuery(is domain.Issue, query string) bool {
+	hay := strings.ToLower(strings.Join([]string{is.Key, is.Summary, is.Status, is.Assignee, is.Parent}, " "))
+	for _, word := range strings.Fields(strings.ToLower(query)) {
+		if !strings.Contains(hay, word) {
+			return false
+		}
+	}
+	return true
+}
+
 // visibleIssues applies the current view and filter to the loaded board.
 func (m Model) visibleIssues() []domain.Issue {
 	issues := m.board.Issues
@@ -285,16 +386,20 @@ func (m Model) visibleIssues() []domain.Issue {
 		// keeps the view right while an all-cards board is still loaded.
 		issues = domain.Digest(issues)
 	}
-	if !m.neededOnly {
+	if !m.neededOnly && m.query == "" {
 		return issues
 	}
-	var needed []domain.Issue
+	var out []domain.Issue
 	for _, is := range issues {
-		if m.attn[is.Key].Needed {
-			needed = append(needed, is)
+		if m.neededOnly && !m.attn[is.Key].Needed {
+			continue
 		}
+		if m.query != "" && !matchesQuery(is, m.query) {
+			continue
+		}
+		out = append(out, is)
 	}
-	return needed
+	return out
 }
 
 // assess computes the attention signals of every loaded issue.
@@ -423,8 +528,9 @@ func (m *Model) layout() {
 	m.keys.Switch.SetEnabled(m.split())
 	m.keys.Open.SetEnabled(!m.detailOpen || m.focus == paneList)
 	m.help.SetWidth(m.width)
+	m.search.SetWidth(max(10, m.width-2))
 
-	helpLines := lipgloss.Height(m.help.View(m.keys))
+	helpLines := lipgloss.Height(m.footer())
 	bodyHeight := max(1, m.height-chromeHeight-helpLines+1)
 
 	listWidth := m.width
@@ -468,7 +574,15 @@ func (m Model) content() string {
 	case stateFailed:
 		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\nPress q to quit.\n", titleStyle.Render("jiraffe · "+m.boardName()), m.err)
 	}
-	return fmt.Sprintf("%s\n\n%s\n%s", m.title(), m.body(), m.help.View(m.keys))
+	return fmt.Sprintf("%s\n\n%s\n%s", m.title(), m.body(), m.footer())
+}
+
+// footer is the search input while searching, else the key help.
+func (m Model) footer() string {
+	if m.searching {
+		return m.search.View()
+	}
+	return m.help.View(m.keys)
 }
 
 // title is the top line: board, sprint, view, grouping and counts.
@@ -485,6 +599,9 @@ func (m Model) title() string {
 		view += " (needs me)"
 	}
 	parts = append(parts, view, "by "+m.groupBy.String())
+	if m.query != "" {
+		parts = append(parts, fmt.Sprintf("filter %q", m.query))
+	}
 
 	n := len(m.visibleIssues())
 	count := fmt.Sprintf("%d issues", n)
@@ -492,6 +609,9 @@ func (m Model) title() string {
 		count = fmt.Sprintf("%d of %d issues", n, m.board.Total)
 	}
 	parts = append(parts, count)
+	if m.status != "" {
+		parts = append(parts, statusStyle.Render(m.status))
+	}
 	return fit(strings.Join(parts, " · "), m.width)
 }
 

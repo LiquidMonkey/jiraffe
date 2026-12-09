@@ -54,6 +54,9 @@ type Config struct {
 	POGroups []string
 	// StaleDays flags issues in an active status for this many days or more.
 	StaleDays int
+	// Browser is the command that opens issue URLs, e.g. ["wslview"]; the
+	// URL replaces "{url}" or is appended. Empty means auto-detect.
+	Browser []string
 }
 
 // fileConfig is the YAML file's shape. Unknown keys are rejected, so a
@@ -64,6 +67,7 @@ type fileConfig struct {
 	InternalGroupPrefixes []string `yaml:"internal_group_prefixes"`
 	POGroups              []string `yaml:"po_groups"`
 	StaleDays             *int     `yaml:"stale_days"`
+	Browser               []string `yaml:"browser"`
 }
 
 // Path returns the config file path: $JIRAFFE_CONFIG, else
@@ -107,6 +111,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		InternalGroupPrefixes: orDefault(fc.InternalGroupPrefixes, DefaultInternalGroupPrefixes),
 		POGroups:              orDefault(fc.POGroups, DefaultPOGroups),
 		StaleDays:             DefaultStaleDays,
+		Browser:               fc.Browser,
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	if fc.StaleDays != nil {

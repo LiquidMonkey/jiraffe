@@ -1,0 +1,131 @@
+# jiraffe
+
+A terminal digest of a Jira board. Instead of clicking through every card to
+see whether it is still active and whether someone is waiting on you,
+jiraffe shows the board as a compact, grouped list with signals per issue:
+
+```
+jiraffe · Website Backlog · Sprint 12 · digest · by column · 26 issues
+
+  Key        Status         Signal       Assignee           Summary
+▾ To do (12)
+  WEB-1339   To do                       –                  Context control center
+! WEB-930    In progress    INT 9d ⏳8d   –                  Events on website
+▾ In progress (14)
+! WEB-1311   In progress    PO 2d        Alex               BE - Documentation
+```
+
+jiraffe only reads from Jira. It never creates, edits or comments.
+
+## Install
+
+Requires Go 1.27 or newer.
+
+```sh
+go install github.com/LiquidMonkey/jiraffe/cmd/jiraffe@latest
+```
+
+## Configure
+
+### API token
+
+Create a token at <https://id.atlassian.com/manage-profile/security/api-tokens>.
+jiraffe reads it from `JIRA_API_TOKEN` only, never from a file. Pass it per
+run from your password manager instead of exporting it in your shell
+profile. For example, with Proton Pass in `~/.zshrc`:
+
+```zsh
+jiraffe() {
+  JIRA_API_TOKEN="$(pass-cli item view --vault-name Work --item-title 'Jira API token' --field token)" \
+    ~/go/bin/jiraffe "$@"
+}
+```
+
+### Config file
+
+`~/.config/jiraffe/config.yaml` (or `$XDG_CONFIG_HOME/jiraffe/config.yaml`,
+or the path in `JIRAFFE_CONFIG`). All keys are optional; `JIRA_URL` and
+`JIRA_EMAIL` override `url` and `email`.
+
+```yaml
+url: https://example.atlassian.net
+email: you@example.com
+
+# Commenters in one of these Jira groups count as product owner (PO).
+po_groups: [flink-product-owner]
+# Commenters in a group starting with one of these count as internal (INT).
+# Anyone else counts as PO.
+internal_group_prefixes: [flink-]
+# In-progress issues without a status change for this many days are stale.
+stale_days: 5
+# Command that opens issues; the URL replaces {url} or is appended.
+# Leave out to auto-detect (see "Opening issues").
+# browser: [wslview]
+```
+
+Unknown keys are rejected, so a token pasted into the file fails loudly.
+
+## Use
+
+```sh
+jiraffe <board-id>             # interactive
+jiraffe --plain <board-id>     # plain table on stdout, open issues
+jiraffe --plain --all <board-id>
+```
+
+The board id is the number in the board URL:
+`…/jira/software/projects/WEB/boards/112` → `jiraffe 112`.
+
+Scrum boards show the active sprint, like Jira's board page; kanban boards
+show the whole board.
+
+### Keys
+
+| Key | Action |
+|-----|--------|
+| `j` / `k`, arrows | move |
+| `enter` | open details (on a group header: fold/unfold) |
+| `tab` | switch between list and details (wide terminals) |
+| `esc` | close details, or clear the filter |
+| `space` | fold/unfold the current group |
+| `g` | group by column → parent → assignee |
+| `v` | switch digest (open issues) / all cards |
+| `a` | show only issues that need me |
+| `/` | filter by key, summary, status, assignee or parent |
+| `o` | open the issue in the browser |
+| `r` | refresh from Jira |
+| `?` | all keys |
+| `q` | quit |
+
+### Signals
+
+- **Signal column:** who commented last and how long ago: `me`, `INT`
+  (internal colleague), `PO` (product owner or anyone outside), `?` (user
+  could not be looked up). Bot and automation comments are ignored.
+  `⏳6d` means an in-progress issue has not changed status for 6 days.
+- **`!` marker:** the issue waits on you. Either someone else commented last
+  on an issue that is yours or unassigned, or your own in-progress issue
+  went stale. The detail pane says which.
+
+Jira Cloud hides other users' email addresses, so roles come from Jira group
+membership (`po_groups`, then `internal_group_prefixes`).
+
+### Opening issues
+
+`o` opens the issue in your browser. Without a `browser` setting jiraffe
+uses `$BROWSER`, then:
+
+- **WSL:** `wslview` when installed, otherwise
+  `rundll32.exe url.dll,FileProtocolHandler`. Both open the Windows default
+  browser.
+- **macOS:** `open`.
+- **Linux:** `xdg-open`.
+
+## Develop
+
+```sh
+go test ./...
+go vet ./...
+```
+
+Design decisions are recorded in [`docs/adr/`](docs/adr/).
