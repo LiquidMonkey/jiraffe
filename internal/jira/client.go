@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,7 +23,7 @@ import (
 const pageSize = 50
 
 // issueFields limits the payload to the fields jiraffe uses.
-const issueFields = "summary,status,assignee,updated"
+const issueFields = "summary,status,assignee,updated,description,comment"
 
 // ErrUnauthorized is returned when Jira rejects the credentials.
 var ErrUnauthorized = errors.New("jira rejected the credentials (HTTP 401): check JIRA_EMAIL and JIRA_API_TOKEN")
@@ -73,6 +74,26 @@ func (c *Client) BoardIssues(ctx context.Context, boardID int) (BoardIssues, err
 		issues = append(issues, dto.toDomain())
 	}
 	return BoardIssues{Issues: issues, Total: page.Total}, nil
+}
+
+// commentLimit is how many of the newest comments Comments fetches.
+const commentLimit = 20
+
+// Comments fetches the newest comments of an issue, returned oldest first.
+// Use it when the board payload truncated an issue's comments.
+func (c *Client) Comments(ctx context.Context, issueKey string) ([]domain.Comment, error) {
+	q := url.Values{}
+	q.Set("orderBy", "-created")
+	q.Set("maxResults", strconv.Itoa(commentLimit))
+	path := fmt.Sprintf("/rest/api/2/issue/%s/comment?%s", url.PathEscape(issueKey), q.Encode())
+
+	var page commentPage
+	if err := c.getJSON(ctx, path, &page); err != nil {
+		return nil, fmt.Errorf("comments of %s: %w", issueKey, err)
+	}
+	comments := commentsToDomain(page.Comments)
+	slices.Reverse(comments) // newest-first from the API, oldest-first for callers
+	return comments, nil
 }
 
 // getJSON performs an authenticated GET and decodes the JSON body into out.

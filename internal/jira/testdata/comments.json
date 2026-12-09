@@ -1,0 +1,23 @@
+{
+  "startAt": 0,
+  "maxResults": 20,
+  "total": 2,
+  "comments": [
+    {
+      "author": {
+        "accountId": "acc-me",
+        "displayName": "Alex Backend"
+      },
+      "body": "Done, please test.",
+      "created": "2026-12-03T10:00:00.000+0100"
+    },
+    {
+      "author": {
+        "accountId": "acc-po",
+        "displayName": "Pat Client"
+      },
+      "body": "Any update?",
+      "created": "2026-12-02T09:00:00.000+0100"
+    }
+  ]
+}

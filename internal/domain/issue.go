@@ -24,4 +24,23 @@ type Issue struct {
 	// Assignee is the display name, empty when unassigned.
 	Assignee string
 	Updated  time.Time
+	// Description is raw Jira wiki markup; render it with PlainText.
+	Description string
+	// Comments holds the comments Jira embedded in the board payload, oldest
+	// first. CommentTotal can be larger when Jira truncated the list.
+	Comments     []Comment
+	CommentTotal int
+}
+
+// Comment is one comment on an issue.
+type Comment struct {
+	AuthorID   string // Jira accountId
+	AuthorName string
+	Body       string // raw Jira wiki markup
+	Created    time.Time
+}
+
+// CommentsTruncated reports whether Jira left comments out of the payload.
+func (i Issue) CommentsTruncated() bool {
+	return i.CommentTotal > len(i.Comments)
 }

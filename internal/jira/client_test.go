@@ -61,6 +61,18 @@ func TestBoardIssues(t *testing.T) {
 		first.StatusCategory != want.StatusCategory || first.Assignee != want.Assignee || !first.Updated.Equal(want.Updated) {
 		t.Errorf("issue[0] = %+v\nwant      %+v", first, want)
 	}
+	if first.Description != "h2. Goal\n* upgrade to 8.x" {
+		t.Errorf("description = %q", first.Description)
+	}
+	if len(first.Comments) != 1 || first.CommentTotal != 3 || !first.CommentsTruncated() {
+		t.Errorf("comments = %d of %d, want 1 of 3 (truncated)", len(first.Comments), first.CommentTotal)
+	}
+	if c := first.Comments[0]; c.AuthorID != "acc-po" || c.AuthorName != "Pat Client" || c.Body != "Any update?" || c.Created.IsZero() {
+		t.Errorf("comment[0] = %+v", c)
+	}
+	if got.Issues[1].CommentsTruncated() {
+		t.Error("issue without comments reported as truncated")
+	}
 	if got.Issues[1].Assignee != "" {
 		t.Errorf("unassigned issue has assignee %q", got.Issues[1].Assignee)
 	}
@@ -92,5 +104,29 @@ func TestBoardIssuesJiraError(t *testing.T) {
 	_, err := c.BoardIssues(context.Background(), 999)
 	if err == nil || !strings.Contains(err.Error(), "HTTP 404") || !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("err = %v, want HTTP 404 with Jira message", err)
+	}
+}
+
+func TestComments(t *testing.T) {
+	fixture, err := os.ReadFile("testdata/comments.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/rest/api/2/issue/DEMO-1/comment" {
+			t.Errorf("path = %q", r.URL.Path)
+		}
+		if got := r.URL.Query().Get("orderBy"); got != "-created" {
+			t.Errorf("orderBy = %q", got)
+		}
+		w.Write(fixture)
+	})
+
+	got, err := c.Comments(context.Background(), "DEMO-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].Body != "Any update?" || got[1].Body != "Done, please test." {
+		t.Errorf("comments not oldest-first: %+v", got)
 	}
 }

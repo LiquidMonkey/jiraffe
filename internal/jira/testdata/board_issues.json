@@ -8,26 +8,67 @@
       "key": "DEMO-1",
       "fields": {
         "summary": "Upgrade search module",
-        "status": {"name": "Actief", "statusCategory": {"key": "indeterminate"}},
-        "assignee": {"displayName": "Alex Backend"},
-        "updated": "2026-12-01T10:15:00.000+0100"
+        "status": {
+          "name": "Actief",
+          "statusCategory": {
+            "key": "indeterminate"
+          }
+        },
+        "assignee": {
+          "displayName": "Alex Backend"
+        },
+        "updated": "2026-12-01T10:15:00.000+0100",
+        "description": "h2. Goal\n* upgrade to 8.x",
+        "comment": {
+          "startAt": 0,
+          "maxResults": 1,
+          "total": 3,
+          "comments": [
+            {
+              "author": {
+                "accountId": "acc-po",
+                "displayName": "Pat Client"
+              },
+              "body": "Any update?",
+              "created": "2026-12-02T09:00:00.000+0100"
+            }
+          ]
+        }
       }
     },
     {
       "key": "DEMO-2",
       "fields": {
         "summary": "Fix menu translation",
-        "status": {"name": "Nog doen", "statusCategory": {"key": "new"}},
+        "status": {
+          "name": "Nog doen",
+          "statusCategory": {
+            "key": "new"
+          }
+        },
         "assignee": null,
-        "updated": "2026-11-20T08:00:00.000+0100"
+        "updated": "2026-11-20T08:00:00.000+0100",
+        "comment": {
+          "startAt": 0,
+          "maxResults": 0,
+          "total": 0,
+          "comments": []
+        }
       }
     },
     {
       "key": "DEMO-3",
       "fields": {
         "summary": "Remove legacy theme",
-        "status": {"name": "Gereed", "statusCategory": {"key": "done"}},
-        "assignee": {"displayName": "Sam Internal"},
+        "status": {
+          "name": "Gereed",
+          "statusCategory": {
+            "key": "done"
+          }
+        },
+        "assignee": {
+          "displayName": "Sam Internal"
+        },
         "updated": "not-a-date"
       }
     }

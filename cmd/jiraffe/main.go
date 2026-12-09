@@ -20,6 +20,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/LiquidMonkey/jiraffe/internal/config"
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
@@ -64,15 +65,27 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 }
 
 func runTUI(client *jira.Client, boardID int) error {
-	load := func(ctx context.Context) (ui.Board, error) {
-		res, err := client.BoardIssues(ctx, boardID)
-		if err != nil {
-			return ui.Board{}, err
-		}
-		return ui.Board{Issues: res.Issues, Total: res.Total}, nil
-	}
-	_, err := tea.NewProgram(ui.New(boardID, load)).Run()
+	src := source{client: client, boardID: boardID}
+	_, err := tea.NewProgram(ui.New(boardID, src)).Run()
 	return err
+}
+
+// source adapts the Jira client to ui.Source for one board.
+type source struct {
+	client  *jira.Client
+	boardID int
+}
+
+func (s source) Board(ctx context.Context) (ui.Board, error) {
+	res, err := s.client.BoardIssues(ctx, s.boardID)
+	if err != nil {
+		return ui.Board{}, err
+	}
+	return ui.Board{Issues: res.Issues, Total: res.Total}, nil
+}
+
+func (s source) Comments(ctx context.Context, issueKey string) ([]domain.Comment, error) {
+	return s.client.Comments(ctx, issueKey)
 }
 
 func printPlain(ctx context.Context, client *jira.Client, boardID int, out io.Writer) error {

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -18,10 +19,11 @@ func testBoard(n int) Board {
 	issues := make([]domain.Issue, n)
 	for i := range issues {
 		issues[i] = domain.Issue{
-			Key:      fmt.Sprintf("DEMO-%d", i+1),
-			Summary:  fmt.Sprintf("Summary %d with a fairly long description text", i+1),
-			Status:   "Nog doen",
-			Assignee: "Alex Backend",
+			Key:         fmt.Sprintf("DEMO-%d", i+1),
+			Summary:     fmt.Sprintf("Summary %d with a fairly long description text", i+1),
+			Status:      "Nog doen",
+			Assignee:    "Alex Backend",
+			Description: fmt.Sprintf("h2. Goal\n* step one for issue %d\n* step two with a much longer line that has to wrap inside the detail pane", i+1),
 		}
 	}
 	return Board{Issues: issues, Total: n}
@@ -40,6 +42,12 @@ func press(s string) tea.KeyPressMsg {
 	switch s {
 	case "down":
 		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	}
@@ -47,15 +55,28 @@ func press(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: s}
 }
 
-func TestFetchCommandProducesMessages(t *testing.T) {
-	ok := New(1, func(context.Context) (Board, error) { return testBoard(2), nil })
-	if msg, isLoaded := ok.fetch()().(loadedMsg); !isLoaded || len(msg.board.Issues) != 2 {
-		t.Fatalf("fetch() = %#v, want loadedMsg with 2 issues", msg)
+// fakeSource is an in-memory Source.
+type fakeSource struct {
+	board       Board
+	err         error
+	comments    []domain.Comment
+	commentsErr error
+}
+
+func (f fakeSource) Board(context.Context) (Board, error) { return f.board, f.err }
+func (f fakeSource) Comments(context.Context, string) ([]domain.Comment, error) {
+	return f.comments, f.commentsErr
+}
+
+func TestFetchBoardProducesMessages(t *testing.T) {
+	ok := New(1, fakeSource{board: testBoard(2)})
+	if msg, isLoaded := ok.fetchBoard()().(loadedMsg); !isLoaded || len(msg.board.Issues) != 2 {
+		t.Fatalf("fetchBoard() = %#v, want loadedMsg with 2 issues", msg)
 	}
 
-	failing := New(1, func(context.Context) (Board, error) { return Board{}, errors.New("boom") })
-	if _, isFailed := failing.fetch()().(loadFailedMsg); !isFailed {
-		t.Fatal("fetch() on error did not return loadFailedMsg")
+	failing := New(1, fakeSource{err: errors.New("boom")})
+	if _, isFailed := failing.fetchBoard()().(loadFailedMsg); !isFailed {
+		t.Fatal("fetchBoard() on error did not return loadFailedMsg")
 	}
 }
 
@@ -91,13 +112,16 @@ func TestLoadFailedShowsError(t *testing.T) {
 }
 
 func TestViewFitsTerminal(t *testing.T) {
-	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 140, Height: 10}, {Width: 60, Height: 40}} {
-		for _, showAll := range []bool{false, true} {
-			name := fmt.Sprintf("%dx%d/fullhelp=%v", size.Width, size.Height, showAll)
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 140, Height: 10}, {Width: 60, Height: 40}, {Width: 200, Height: 50}} {
+		for _, mode := range []string{"list", "fullhelp", "detail"} {
+			name := fmt.Sprintf("%dx%d/%s", size.Width, size.Height, mode)
 			t.Run(name, func(t *testing.T) {
 				msgs := []tea.Msg{size, loadedMsg{board: testBoard(50)}}
-				if showAll {
+				switch mode {
+				case "fullhelp":
 					msgs = append(msgs, press("?"))
+				case "detail":
+					msgs = append(msgs, press("enter"))
 				}
 				out := send(t, New(1, nil), msgs...).content()
 				if h := lipgloss.Height(out); h > size.Height {
@@ -127,5 +151,119 @@ func TestQuitKeys(t *testing.T) {
 		if _, ok := cmd().(tea.QuitMsg); !ok {
 			t.Errorf("%s: command did not quit", k)
 		}
+	}
+}
+
+func TestDetailPaneOpenSwitchClose(t *testing.T) {
+	src := fakeSource{board: testBoard(5)}
+	m := send(t, New(1, src), tea.WindowSizeMsg{Width: 160, Height: 30}, loadedMsg{board: src.board}, press("down"), press("enter"))
+	out := ansi.Strip(m.content())
+	if !m.split() || m.focus != paneDetail {
+		t.Fatalf("split=%v focus=%v, want split with detail focus", m.split(), m.focus)
+	}
+	for _, want := range []string{"DEMO-2  Summary 2", "Goal", "• step one for issue 2", "No comments."} {
+		if !strings.Contains(out, want) {
+			t.Errorf("detail missing %q", want)
+		}
+	}
+	if strings.Contains(out, "h2.") {
+		t.Error("wiki markup not converted")
+	}
+
+	// tab back to the list: moving the cursor updates the preview.
+	m = send(t, m, press("tab"), press("down"))
+	if m.focus != paneList || !strings.Contains(ansi.Strip(m.content()), "DEMO-3  Summary 3") {
+		t.Errorf("preview did not follow cursor; focus=%v", m.focus)
+	}
+
+	m = send(t, m, press("esc"))
+	if m.detailOpen || strings.Contains(ansi.Strip(m.content()), "Description") {
+		t.Error("esc did not close the detail pane")
+	}
+}
+
+func TestDetailFullScreenWhenNarrow(t *testing.T) {
+	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 80, Height: 30}, loadedMsg{board: testBoard(3)}, press("enter"))
+	out := ansi.Strip(m.content())
+	if m.split() || !strings.Contains(out, "Description") || strings.Contains(out, "Assignee") {
+		t.Errorf("want full-screen detail without the table, got:\n%s", out)
+	}
+}
+
+func TestDetailShowsLatestCommentsNewestFirst(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	b := testBoard(1)
+	b.Issues[0].Comments = []domain.Comment{
+		{AuthorName: "Old One", Body: "first", Created: now.Add(-96 * time.Hour)},
+		{AuthorName: "Pat Client", Body: "*Any* update?", Created: now.Add(-50 * time.Hour)},
+		{AuthorName: "Sam Internal", Body: "reviewed", Created: now.Add(-3 * time.Hour)},
+		{AuthorName: "Alex Backend", Body: "deployed", Created: now.Add(-5 * time.Minute)},
+	}
+	b.Issues[0].CommentTotal = 4
+	m := New(1, nil)
+	m.now = func() time.Time { return now }
+	m = send(t, m, tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("enter"))
+	out := ansi.Strip(m.content())
+
+	iDeployed, iReviewed, iUpdate := strings.Index(out, "deployed"), strings.Index(out, "reviewed"), strings.Index(out, "Any update?")
+	if iDeployed < 0 || iReviewed < 0 || iUpdate < 0 || !(iDeployed < iReviewed && iReviewed < iUpdate) {
+		t.Errorf("comments not newest-first or markup kept:\n%s", out)
+	}
+	if strings.Contains(out, "first") || !strings.Contains(out, "1 older comment(s) not shown") {
+		t.Error("expected only 3 latest comments plus an 'older' note")
+	}
+	for _, want := range []string{"Alex Backend · 5m ago", "Sam Internal · 3h ago", "Pat Client · 2d ago", "Latest comments (4)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+func TestTruncatedCommentsFetchedLazily(t *testing.T) {
+	b := testBoard(1)
+	b.Issues[0].Comments = []domain.Comment{{AuthorName: "Pat Client", Body: "embedded"}}
+	b.Issues[0].CommentTotal = 5
+	src := fakeSource{board: b, comments: []domain.Comment{{AuthorName: "Sam Internal", Body: "fetched later"}}}
+
+	var tm tea.Model = send(t, New(1, src), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b})
+	tm, cmd := tm.Update(press("enter"))
+	if cmd == nil {
+		t.Fatal("opening a truncated issue started no fetch")
+	}
+	if !strings.Contains(ansi.Strip(tm.(Model).content()), "loading comments") {
+		t.Error("no loading indicator while fetching comments")
+	}
+	m := send(t, tm, cmd())
+	if out := ansi.Strip(m.content()); !strings.Contains(out, "fetched later") || strings.Contains(out, "loading comments") {
+		t.Errorf("fetched comments not shown:\n%s", out)
+	}
+}
+
+func TestCommentFetchErrorShown(t *testing.T) {
+	b := testBoard(1)
+	b.Issues[0].CommentTotal = 2
+	m := send(t, New(1, nil), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("enter"),
+		commentsMsg{key: "DEMO-1", err: errors.New("HTTP 500")})
+	if !strings.Contains(ansi.Strip(m.content()), "could not load all comments: HTTP 500") {
+		t.Error("comment fetch error not shown")
+	}
+}
+
+func TestRelTime(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	tests := map[time.Duration]string{
+		10 * time.Second:    "just now",
+		5 * time.Minute:     "5m ago",
+		3 * time.Hour:       "3h ago",
+		50 * time.Hour:      "2d ago",
+		40 * 24 * time.Hour: "2026-10-30",
+	}
+	for ago, want := range tests {
+		if got := relTime(now, now.Add(-ago)); got != want {
+			t.Errorf("relTime(-%v) = %q, want %q", ago, got, want)
+		}
+	}
+	if got := relTime(now, time.Time{}); got != "unknown" {
+		t.Errorf("zero time = %q", got)
 	}
 }
