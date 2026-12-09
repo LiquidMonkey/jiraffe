@@ -34,19 +34,44 @@ type Client struct {
 	email   string
 	token   string
 	http    *http.Client
+	// maxBody caps a response body; a field so tests can lower it.
+	maxBody int64
 }
 
+// maxResponseBytes caps any single Jira response. A page of 50 issues with
+// descriptions and comments is well under 1 MiB.
+const maxResponseBytes = 32 << 20
+
 // New returns a client. httpClient may be nil to use a default with timeout.
+// Redirects are only followed within the same scheme and host, so the
+// credentials can never be sent over plain HTTP or to another site.
 func New(baseURL, email, token string, httpClient *http.Client) *Client {
-	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 30 * time.Second}
+	hc := http.Client{Timeout: 30 * time.Second}
+	if httpClient != nil {
+		hc = *httpClient
 	}
+	hc.CheckRedirect = sameOriginRedirect
 	return &Client{
 		baseURL: strings.TrimRight(baseURL, "/"),
 		email:   email,
 		token:   token,
-		http:    httpClient,
+		http:    &hc,
+		maxBody: maxResponseBytes,
 	}
+}
+
+// errRedirect is returned when Jira redirects off the configured origin.
+var errRedirect = errors.New("refusing redirect to a different scheme or host")
+
+func sameOriginRedirect(req *http.Request, via []*http.Request) error {
+	if len(via) >= 10 {
+		return errors.New("stopped after 10 redirects")
+	}
+	first := via[0].URL
+	if req.URL.Scheme != first.Scheme || req.URL.Host != first.Host {
+		return fmt.Errorf("%w: %s://%s", errRedirect, req.URL.Scheme, req.URL.Host)
+	}
+	return nil
 }
 
 // BoardIssues is the result of fetching a board's issues.
@@ -224,7 +249,8 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("jira returned HTTP %d: %s", resp.StatusCode, errorMessage(resp.Body))
 	}
-	if err := json.NewDecoder(resp.Body).Decode(out); err != nil {
+	body := http.MaxBytesReader(nil, resp.Body, c.maxBody)
+	if err := json.NewDecoder(body).Decode(out); err != nil {
 		return fmt.Errorf("decode jira response: %w", err)
 	}
 	return nil

@@ -3,9 +3,11 @@ package jira
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -277,5 +279,68 @@ func TestMyselfAndUser(t *testing.T) {
 	u, err := c.User(ctx, "u-1")
 	if err != nil || u.AccountType != "atlassian" || len(u.Groups) != 2 || u.Groups[0] != "flink-backend" {
 		t.Errorf("User = %+v, %v", u, err)
+	}
+}
+
+func TestIssuesStopsAtMaxIssues(t *testing.T) {
+	calls := 0
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		start, _ := strconv.Atoi(r.URL.Query().Get("startAt"))
+		var issues []string
+		for i := range pageSize {
+			issues = append(issues, fmt.Sprintf(`{"key":"P-%d"}`, start+i))
+		}
+		fmt.Fprintf(w, `{"total":5000,"issues":[%s]}`, strings.Join(issues, ","))
+	})
+	got, err := c.Issues(context.Background(), Scope{BoardID: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Issues) != maxIssues || got.Total != 5000 || calls != maxIssues/pageSize {
+		t.Errorf("got %d issues in %d calls (total %d), want %d in %d", len(got.Issues), calls, got.Total, maxIssues, maxIssues/pageSize)
+	}
+}
+
+func TestRedirectToOtherOriginRefused(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, _, ok := r.BasicAuth(); ok {
+			t.Error("credentials sent to another origin")
+		}
+		w.Write([]byte(`{}`))
+	}))
+	t.Cleanup(other.Close)
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.Path, http.StatusFound)
+	})
+	_, err := c.Board(context.Background(), 1)
+	if !errors.Is(err, errRedirect) {
+		t.Fatalf("err = %v, want errRedirect", err)
+	}
+}
+
+func TestRedirectWithinOriginFollowed(t *testing.T) {
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/rest/agile/1.0/board/1" {
+			http.Redirect(w, r, "/moved", http.StatusFound)
+			return
+		}
+		w.Write([]byte(`{"name":"Moved","type":"kanban"}`))
+	})
+	info, err := c.Board(context.Background(), 1)
+	if err != nil || info.Name != "Moved" {
+		t.Fatalf("Board = %+v, %v", info, err)
+	}
+}
+
+func TestResponseSizeCapped(t *testing.T) {
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"name":"` + strings.Repeat("x", 2048) + `"}`))
+	})
+	c.maxBody = 1024
+	_, err := c.Board(context.Background(), 1)
+	var tooBig *http.MaxBytesError
+	if !errors.As(err, &tooBig) {
+		t.Fatalf("err = %v, want MaxBytesError", err)
 	}
 }
