@@ -74,9 +74,9 @@ type commentPage struct {
 func (d commentDTO) toDomain() domain.Comment {
 	return domain.Comment{
 		AuthorID:   d.Author.AccountID,
-		AuthorName: d.Author.DisplayName,
+		AuthorName: sanitize(d.Author.DisplayName),
 		AuthorType: d.Author.AccountType,
-		Body:       d.Body,
+		Body:       sanitize(d.Body),
 		Created:    parseTime(d.Created),
 	}
 }
@@ -101,19 +101,19 @@ func parseTime(s string) time.Time {
 
 func (d issueDTO) toDomain() domain.Issue {
 	issue := domain.Issue{
-		Key:            d.Key,
-		Summary:        d.Fields.Summary,
-		Status:         d.Fields.Status.Name,
+		Key:            sanitize(d.Key),
+		Summary:        sanitize(d.Fields.Summary),
+		Status:         sanitize(d.Fields.Status.Name),
 		StatusID:       d.Fields.Status.ID,
 		StatusCategory: domain.StatusCategory(d.Fields.Status.StatusCategory.Key),
 	}
 	if d.Fields.Assignee != nil {
-		issue.Assignee = d.Fields.Assignee.DisplayName
+		issue.Assignee = sanitize(d.Fields.Assignee.DisplayName)
 		issue.AssigneeID = d.Fields.Assignee.AccountID
 	}
 	issue.StatusChanged = parseTime(d.Fields.StatusCategoryChangeDate)
 	issue.Updated = parseTime(d.Fields.Updated)
-	issue.Description = d.Fields.Description
+	issue.Description = sanitize(d.Fields.Description)
 	issue.Parent = d.parentName()
 	issue.Comments = commentsToDomain(d.Fields.Comment.Comments)
 	issue.CommentTotal = d.Fields.Comment.Total
@@ -124,14 +124,14 @@ func (d issueDTO) toDomain() domain.Issue {
 // and falls back to the legacy epic link.
 func (d issueDTO) parentName() string {
 	if p := d.Fields.Parent; p != nil && p.Key != "" {
-		return p.Key + " " + p.Fields.Summary
+		return sanitize(p.Key + " " + p.Fields.Summary)
 	}
 	if e := d.Fields.Epic; e != nil && e.Key != "" {
 		name := e.Summary
 		if name == "" {
 			name = e.Name
 		}
-		return e.Key + " " + name
+		return sanitize(e.Key + " " + name)
 	}
 	return ""
 }
@@ -165,7 +165,7 @@ type boardConfigDTO struct {
 func (d boardConfigDTO) toDomain() []domain.Column {
 	cols := make([]domain.Column, 0, len(d.ColumnConfig.Columns))
 	for _, c := range d.ColumnConfig.Columns {
-		col := domain.Column{Name: c.Name}
+		col := domain.Column{Name: sanitize(c.Name)}
 		for _, st := range c.Statuses {
 			col.StatusIDs = append(col.StatusIDs, st.ID)
 		}

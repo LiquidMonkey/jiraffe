@@ -121,7 +121,7 @@ func (c *Client) Board(ctx context.Context, boardID int) (BoardInfo, error) {
 	if err := c.getJSON(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d", boardID), &b); err != nil {
 		return BoardInfo{}, fmt.Errorf("board %d: %w", boardID, err)
 	}
-	return BoardInfo{Name: b.Name, Scrum: b.Type == "scrum"}, nil
+	return BoardInfo{Name: sanitize(b.Name), Scrum: b.Type == "scrum"}, nil
 }
 
 // Sprint identifies a sprint.
@@ -140,7 +140,7 @@ func (c *Client) ActiveSprint(ctx context.Context, boardID int) (sprint Sprint, 
 	if len(page.Values) == 0 {
 		return Sprint{}, false, nil
 	}
-	return Sprint{ID: page.Values[0].ID, Name: page.Values[0].Name}, true, nil
+	return Sprint{ID: page.Values[0].ID, Name: sanitize(page.Values[0].Name)}, true, nil
 }
 
 // Columns returns the board's columns in display order.
@@ -233,6 +233,10 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 // errorMessage extracts Jira's error text from a failed response, falling
 // back to a short raw snippet.
 func errorMessage(body io.Reader) string {
+	return sanitize(rawErrorMessage(body))
+}
+
+func rawErrorMessage(body io.Reader) string {
 	raw, _ := io.ReadAll(io.LimitReader(body, 4096))
 	var e struct {
 		ErrorMessages []string `json:"errorMessages"`
