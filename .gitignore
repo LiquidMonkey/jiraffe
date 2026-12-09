@@ -8,3 +8,8 @@ tasks/scratch/
 # Local-only: planning notes and learning spikes
 /tasks/
 /spike/
+
+# Claude Code: commit only the shared project settings
+CLAUDE.local.md
+/.claude/*
+!/.claude/settings.json

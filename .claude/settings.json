@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(go build *)",
+      "Bash(go test *)",
+      "Bash(go vet *)",
+      "Bash(gofmt *)",
+      "Bash(staticcheck *)",
+      "Bash(govulncheck *)",
+      "Bash(~/go/bin/staticcheck *)",
+      "Bash(~/go/bin/govulncheck *)"
+    ]
+  }
+}
