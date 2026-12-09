@@ -38,7 +38,7 @@ func detectWSL() bool {
 
 // Command returns the command line that opens url:
 //  1. the configured command, if any;
-//  2. $BROWSER;
+//  2. the first entry of $BROWSER (a colon-separated list) that exists;
 //  3. WSL: wslview when installed, else rundll32.exe (Windows default
 //     browser, no shell involved so "&" in URLs is safe);
 //  4. macOS: open; other systems: xdg-open.
@@ -46,8 +46,8 @@ func Command(url string, configured []string, env Env) ([]string, error) {
 	if len(configured) > 0 {
 		return withURL(configured, url), nil
 	}
-	if b := strings.TrimSpace(env.Getenv("BROWSER")); b != "" {
-		return withURL(strings.Fields(b), url), nil
+	if cmd := fromBrowserEnv(env); cmd != nil {
+		return withURL(cmd, url), nil
 	}
 	switch {
 	case env.IsWSL:
@@ -65,6 +65,22 @@ func Command(url string, configured []string, env Env) ([]string, error) {
 		return nil, errors.New("xdg-open not found: set browser in the config")
 	}
 	return []string{"xdg-open", url}, nil
+}
+
+// fromBrowserEnv returns the first command in $BROWSER that is installed.
+// The variable is a colon-separated list by convention, and entries may use
+// "%s" for the URL; that is translated to URLPlaceholder.
+func fromBrowserEnv(env Env) []string {
+	for _, entry := range strings.Split(env.Getenv("BROWSER"), ":") {
+		fields := strings.Fields(strings.ReplaceAll(entry, "%s", URLPlaceholder))
+		if len(fields) == 0 {
+			continue
+		}
+		if _, err := env.LookPath(fields[0]); err == nil {
+			return fields
+		}
+	}
+	return nil
 }
 
 func withURL(cmd []string, url string) []string {

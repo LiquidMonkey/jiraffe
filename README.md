@@ -113,7 +113,8 @@ membership (`po_groups`, then `internal_group_prefixes`).
 ### Opening issues
 
 `o` opens the issue in your browser. Without a `browser` setting jiraffe
-uses `$BROWSER`, then:
+uses the first installed command in `$BROWSER` (colon-separated, `%s` marks
+the URL), then:
 
 - **WSL:** `wslview` when installed, otherwise
   `rundll32.exe url.dll,FileProtocolHandler`. Both open the Windows default
