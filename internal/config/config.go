@@ -57,6 +57,9 @@ type Config struct {
 	// Browser is the command that opens issue URLs, e.g. ["wslview"]; the
 	// URL replaces "{url}" or is appended. Empty means auto-detect.
 	Browser []string
+	// NerdFont draws Nerd Font glyphs; off by default, since without the
+	// font they render as boxes.
+	NerdFont bool
 }
 
 // fileConfig is the YAML file's shape. Unknown keys are rejected, so a
@@ -68,6 +71,7 @@ type fileConfig struct {
 	POGroups              []string `yaml:"po_groups"`
 	StaleDays             *int     `yaml:"stale_days"`
 	Browser               []string `yaml:"browser"`
+	NerdFont              bool     `yaml:"nerd_font"`
 }
 
 // Path returns the config file path: $JIRAFFE_CONFIG, else
@@ -112,6 +116,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		POGroups:              orDefault(fc.POGroups, DefaultPOGroups),
 		StaleDays:             DefaultStaleDays,
 		Browser:               fc.Browser,
+		NerdFont:              fc.NerdFont,
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	if fc.StaleDays != nil {

@@ -40,6 +40,8 @@ type Options struct {
 	// OpenAttachment opens an attachment in the browser; nil disables the
 	// 1-9 keys.
 	OpenAttachment func(a domain.Attachment) error
+	// NerdFont draws Nerd Font glyphs instead of plain Unicode ones.
+	NerdFont bool
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
@@ -364,7 +366,7 @@ func (m *Model) rebuild() {
 	now := m.now()
 	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, bool) {
 		a := m.attn[is.Key]
-		return SignalText(a, now), a.Needed
+		return SignalText(a, now, m.opts.NerdFont), a.Needed
 	}))
 }
 

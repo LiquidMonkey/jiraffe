@@ -406,7 +406,7 @@ func TestSignalsAndMarkers(t *testing.T) {
 		needed bool
 	}{
 		"D-1": {"PO 2d", true},
-		"D-2": {"⏳6d", true},
+		"D-2": {"⧖6d", true},
 		"D-3": {"INT 3h", false},
 		"D-4": {"me 1d", false},
 	}
@@ -650,5 +650,20 @@ func TestDetailShowsGroupOnHeader(t *testing.T) {
 	out := ansi.Strip(m.content())
 	if strings.Contains(out, "D-1  todo one") || !strings.Contains(out, "1 issue(s) · open") {
 		t.Errorf("header should replace the stale issue with a group summary:\n%s", out)
+	}
+}
+
+func TestSignalTextGlyphs(t *testing.T) {
+	a := domain.Attention{Stale: true, InStatus: 6 * 24 * time.Hour}
+	if got := SignalText(a, time.Now(), false); got != "⧖6d" {
+		t.Errorf("plain = %q", got)
+	}
+	got := SignalText(a, time.Now(), true)
+	if got != "\U000F051F6d" {
+		t.Errorf("nerd = %q", got)
+	}
+	// The list pads columns by display width; the glyph must count as one.
+	if w := lipgloss.Width(got); w != 3 {
+		t.Errorf("nerd signal width = %d, want 3", w)
 	}
 }

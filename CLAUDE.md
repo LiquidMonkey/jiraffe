@@ -62,6 +62,10 @@ Manual check against a real board needs `JIRA_API_TOKEN` injected via
 
 ## Conventions
 
+- Symbols in the UI go through `ui.Glyphs` (`internal/ui/glyphs.go`): a Nerd Font glyph
+  plus a plain-Unicode fallback, picked by the `nerd_font` setting. Never hard-code an
+  emoji or a Nerd Font codepoint; add a `Glyph` and the README glyph table row.
+
 - Conventional Commits (`feat(ui): …`, `fix(jira): …`).
 - New non-trivial design decision → ADR in `docs/adr/` (append-only).
 - `tasks/` and `spike/` are local planning/learning files: gitignored, never commit.

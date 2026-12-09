@@ -62,12 +62,13 @@ internal_group_prefixes: [acme-]
 po_groups: [acme-po, client-po]
 stale_days: 3
 browser: [wslview]
+nerd_font: true
 `
 	cfg, err := Load(env(with(map[string]string{EnvEmail: "env@example.com"})), files(map[string]string{cfgPath: file}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.BaseURL != "https://file.atlassian.net" || cfg.Email != "env@example.com" || cfg.StaleDays != 3 || !reflect.DeepEqual(cfg.Browser, []string{"wslview"}) ||
+	if cfg.BaseURL != "https://file.atlassian.net" || cfg.Email != "env@example.com" || cfg.StaleDays != 3 || !cfg.NerdFont || !reflect.DeepEqual(cfg.Browser, []string{"wslview"}) ||
 		!reflect.DeepEqual(cfg.InternalGroupPrefixes, []string{"acme-"}) || !reflect.DeepEqual(cfg.POGroups, []string{"acme-po", "client-po"}) {
 		t.Errorf("cfg = %+v", cfg)
 	}

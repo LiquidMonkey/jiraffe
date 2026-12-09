@@ -10,7 +10,7 @@ jiraffe · Website Backlog · Sprint 12 · digest · by column · 26 issues
   Key        Status         Signal       Assignee           Summary
 ▾ To do (12)
   WEB-1339   To do                       –                  Context control center
-! WEB-930    In progress    INT 9d ⏳8d   –                  Events on website
+! WEB-930    In progress    INT 9d ⧖8d   –                  Events on website
 ▾ In progress (14)
 ! WEB-1311   In progress    PO 2d        Alex               BE - Documentation
 ```
@@ -61,6 +61,9 @@ stale_days: 5
 # Command that opens issues; the URL replaces {url} or is appended.
 # Leave out to auto-detect (see "Opening issues").
 # browser: [wslview]
+# Draw Nerd Font glyphs instead of plain Unicode ones. Run jiraffe --glyphs
+# to see whether your terminal font has them.
+# nerd_font: true
 ```
 
 Unknown keys are rejected, so a token pasted into the file fails loudly.
@@ -71,6 +74,7 @@ Unknown keys are rejected, so a token pasted into the file fails loudly.
 jiraffe <board-id>             # interactive
 jiraffe --plain <board-id>     # plain table on stdout, open issues
 jiraffe --plain --all <board-id>
+jiraffe --glyphs               # check whether your font has the Nerd Font glyphs
 ```
 
 The board id is the number in the board URL:
@@ -103,13 +107,25 @@ show the whole board.
 - **Signal column:** who commented last and how long ago: `me`, `INT`
   (internal colleague), `PO` (product owner or anyone outside), `?` (user
   could not be looked up). Bot and automation comments are ignored.
-  `⏳6d` means an in-progress issue has not changed status for 6 days.
+  `⧖6d` means an in-progress issue has not changed status for 6 days.
 - **`!` marker:** the issue waits on you. Either someone else commented last
   on an issue that is yours or unassigned, or your own in-progress issue
   went stale. The detail pane says which.
 
 Jira Cloud hides other users' email addresses, so roles come from Jira group
 membership (`po_groups`, then `internal_group_prefixes`).
+
+### Glyphs
+
+jiraffe uses plain Unicode by default, which every font has. With
+`nerd_font: true` it draws [Nerd Font](https://www.nerdfonts.com/) glyphs:
+
+| Meaning | Default | `nerd_font: true` |
+|---------|---------|-------------------|
+| Stale: days in status | `⧖` U+29D6 | `nf-md-timer_sand` U+F051F |
+
+`jiraffe --glyphs` prints them in your terminal. If the Nerd Font column
+shows a box or nothing, your font lacks them: leave `nerd_font` off.
 
 ### Opening issues
 

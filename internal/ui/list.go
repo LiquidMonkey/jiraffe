@@ -39,7 +39,7 @@ type row struct {
 	count     int    // headers: issues in the group
 	collapsed bool   // headers: group folded
 	issue     domain.Issue
-	signal    string // issues: attention summary, e.g. "PO 2d ⏳6d"
+	signal    string // issues: attention summary, e.g. "PO 2d ⧖6d"
 	needed    bool   // issues: waiting on me
 }
 

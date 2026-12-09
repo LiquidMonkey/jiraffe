@@ -3,6 +3,7 @@
 // Usage:
 //
 //	jiraffe [--plain [--all]] <board-id>
+//	jiraffe --glyphs
 //
 // Requires JIRA_API_TOKEN in the environment. JIRA_URL and JIRA_EMAIL come
 // from the environment or ~/.config/jiraffe/config.yaml.
@@ -41,13 +42,17 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("jiraffe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: jiraffe [--plain [--all]] <board-id>")
+		fmt.Fprintln(fs.Output(), "usage: jiraffe [--plain [--all]] <board-id>\n       jiraffe --glyphs")
 		fs.PrintDefaults()
 	}
 	plain := fs.Bool("plain", false, "print issues as a plain table instead of starting the TUI")
 	all := fs.Bool("all", false, "with --plain: include finished issues")
+	glyphs := fs.Bool("glyphs", false, "show the glyphs jiraffe uses, to check whether your font has them")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *glyphs {
+		return printGlyphs(stdout)
 	}
 	if fs.NArg() != 1 {
 		fs.Usage()
@@ -66,7 +71,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 
 	src := source.New(client, boardID, cfg)
 	if *plain {
-		return printPlain(context.Background(), src, *all, stdout)
+		return printPlain(context.Background(), src, *all, cfg.NerdFont, stdout)
 	}
 	opener := browser.Opener{Configured: cfg.Browser, Env: browser.SystemEnv()}
 	opts := ui.Options{
@@ -75,6 +80,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		},
 		// The browser's own Jira login authorizes the download, so the
 		// API token never leaves jiraffe.
+		NerdFont: cfg.NerdFont,
 		OpenAttachment: func(a domain.Attachment) error {
 			return opener.Open(jira.AttachmentURL(cfg.BaseURL, a))
 		},
@@ -83,7 +89,22 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	return err
 }
 
-func printPlain(ctx context.Context, src *source.Source, includeDone bool, out io.Writer) error {
+// printGlyphs shows every glyph in both versions, so users can see in their
+// own terminal whether the Nerd Font ones render.
+func printGlyphs(out io.Writer) error {
+	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(tw, "NERD FONT\tPLAIN\tMEANING")
+	for _, g := range ui.Glyphs {
+		fmt.Fprintf(tw, "%s\t%s\t%s\n", g.Nerd, g.Plain, g.Name)
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(out, "\nIf the NERD FONT column shows boxes or nothing, leave nerd_font off.\nIf it shows an hourglass, set nerd_font: true in the config file.")
+	return err
+}
+
+func printPlain(ctx context.Context, src *source.Source, includeDone, nerd bool, out io.Writer) error {
 	b, err := src.Board(ctx, includeDone)
 	if err != nil {
 		return err
@@ -102,7 +123,7 @@ func printPlain(ctx context.Context, src *source.Source, includeDone bool, out i
 		if assignee == "" {
 			assignee = "-"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", needed, is.Key, is.Status, ui.SignalText(a, now), assignee, is.Summary)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", needed, is.Key, is.Status, ui.SignalText(a, now, nerd), assignee, is.Summary)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

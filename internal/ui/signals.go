@@ -8,15 +8,16 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// SignalText summarises attention for the list, e.g. "PO 2d ⏳6d": who
+// SignalText summarises attention for the list, e.g. "PO 2d ⧖6d": who
 // commented last and how long ago, plus the days in status when stale.
-func SignalText(a domain.Attention, now time.Time) string {
+// nerd picks the Nerd Font glyphs.
+func SignalText(a domain.Attention, now time.Time, nerd bool) string {
 	var parts []string
 	if a.HasComment {
 		parts = append(parts, a.LastBy.Label()+" "+shortAge(now.Sub(a.LastAt)))
 	}
 	if a.Stale {
-		parts = append(parts, fmt.Sprintf("⏳%dd", int(a.InStatus.Hours()/24)))
+		parts = append(parts, fmt.Sprintf("%s%dd", StaleGlyph.For(nerd), int(a.InStatus.Hours()/24)))
 	}
 	return strings.Join(parts, " ")
 }
