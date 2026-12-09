@@ -1,0 +1,10 @@
+/bin/
+/dist/
+*.test
+*.out
+.env
+tasks/scratch/
+
+# Local-only: planning notes and learning spikes
+/tasks/
+/spike/

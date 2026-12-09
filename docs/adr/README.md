@@ -1,0 +1,17 @@
+# Architecture Decision Records
+
+Format: [Michael Nygard](https://github.com/joelparkerhenderson/architecture-decision-record). Append-only: supersede with a new ADR, never rewrite an accepted one.
+
+## When to write one
+
+- Locking in a contract (config format, CLI flags, data shown)
+- Picking one of several reasonable approaches with clear tradeoffs
+- Anything a future maintainer will ask "why did we do it this way?" about
+
+Not for code style, bug fixes, or single-file refactors.
+
+## Index
+
+| # | Title | Status |
+|---|-------|--------|
+| [0001](0001-go-bubbletea-direct-rest.md) | Go + Bubble Tea TUI calling Jira Cloud REST directly | Accepted |
