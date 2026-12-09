@@ -1,0 +1,35 @@
+{
+  "expand": "schema,names",
+  "startAt": 0,
+  "maxResults": 50,
+  "total": 3,
+  "issues": [
+    {
+      "key": "DEMO-1",
+      "fields": {
+        "summary": "Upgrade search module",
+        "status": {"name": "Actief", "statusCategory": {"key": "indeterminate"}},
+        "assignee": {"displayName": "Alex Backend"},
+        "updated": "2026-12-01T10:15:00.000+0100"
+      }
+    },
+    {
+      "key": "DEMO-2",
+      "fields": {
+        "summary": "Fix menu translation",
+        "status": {"name": "Nog doen", "statusCategory": {"key": "new"}},
+        "assignee": null,
+        "updated": "2026-11-20T08:00:00.000+0100"
+      }
+    },
+    {
+      "key": "DEMO-3",
+      "fields": {
+        "summary": "Remove legacy theme",
+        "status": {"name": "Gereed", "statusCategory": {"key": "done"}},
+        "assignee": {"displayName": "Sam Internal"},
+        "updated": "not-a-date"
+      }
+    }
+  ]
+}
