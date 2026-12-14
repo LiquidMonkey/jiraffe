@@ -4,6 +4,7 @@
 //
 //	jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>
 //	jiraffe --glyphs
+//	jiraffe --init-config
 //
 // Requires JIRA_API_TOKEN in the environment. JIRA_URL and JIRA_EMAIL come
 // from the environment or ~/.config/jiraffe/config.yaml.
@@ -42,15 +43,24 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("jiraffe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>\n       jiraffe --glyphs")
+		fmt.Fprintln(fs.Output(), "usage: jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>\n       jiraffe --glyphs\n       jiraffe --init-config")
 		fs.PrintDefaults()
 	}
 	plain := fs.Bool("plain", false, "print issues as a plain table instead of starting the TUI")
 	all := fs.Bool("all", false, "with --plain: include finished issues")
 	sprint := fs.String("sprint", "", "scrum boards: show this sprint, by id or (part of its) name; default the active sprint, else the next future one")
 	glyphs := fs.Bool("glyphs", false, "show the glyphs jiraffe uses, to check whether your font has them")
+	initConfig := fs.Bool("init-config", false, "write a config file with every setting at its default, then exit; never overwrites")
 	if err := fs.Parse(args); err != nil {
 		return err
+	}
+	if *initConfig {
+		path, err := config.Init(getenv)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(stdout, "wrote %s: set url and email, then change what you need\n", path)
+		return nil
 	}
 	if *glyphs {
 		return printGlyphs(stdout)

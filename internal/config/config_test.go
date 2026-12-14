@@ -2,6 +2,8 @@ package config
 
 import (
 	"io/fs"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -63,8 +65,7 @@ po_groups: [acme-po, client-po]
 stale_days: 3
 browser: [wslview]
 nerd_font: true
-allow_assign: true
-allow_transition: true
+allow_edits: [assign, status]
 `
 	cfg, err := Load(env(with(map[string]string{EnvEmail: "env@example.com"})), files(map[string]string{cfgPath: file}))
 	if err != nil {
@@ -120,5 +121,81 @@ func TestEmptyFileIsFine(t *testing.T) {
 	_, err := Load(env(with(map[string]string{EnvURL: "https://x.atlassian.net", EnvEmail: "a@b.c"})), files(map[string]string{cfgPath: ""}))
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestAllowEdits(t *testing.T) {
+	base := "url: https://x.atlassian.net\nemail: a@example.com\n"
+	load := func(extra string) (Config, error) {
+		return Load(env(with(nil)), files(map[string]string{cfgPath: base + extra}))
+	}
+	cfg, err := load("allow_edits: [status]\n")
+	if err != nil || cfg.AllowAssign || !cfg.AllowTransition {
+		t.Errorf("[status]: cfg=%+v err=%v", cfg, err)
+	}
+	cfg, err = load("")
+	if err != nil || cfg.AllowAssign || cfg.AllowTransition {
+		t.Errorf("no allow_edits must allow nothing: cfg=%+v err=%v", cfg, err)
+	}
+	if _, err := load("allow_edits: [asign]\n"); err == nil || !strings.Contains(err.Error(), `unknown edit "asign"`) {
+		t.Errorf("typo: err = %v", err)
+	}
+	if _, err := load("allow_assign: true\n"); err == nil || !strings.Contains(err.Error(), "use allow_edits: [assign]") {
+		t.Errorf("old setting: err = %v", err)
+	}
+}
+
+// The file --init-config writes must parse, and must hold the same values
+// the code uses when a key is left out.
+func TestDefaultFileMatchesDefaults(t *testing.T) {
+	file := strings.Replace(string(DefaultFile), `url: ""`, `url: "https://x.atlassian.net"`, 1)
+	file = strings.Replace(file, `email: ""`, `email: "a@example.com"`, 1)
+	fromFile, err := Load(env(with(nil)), files(map[string]string{cfgPath: file}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	empty := "url: https://x.atlassian.net\nemail: a@example.com\n"
+	fromCode, err := Load(env(with(nil)), files(map[string]string{cfgPath: empty}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromFile.Browser, fromCode.Browser = nil, nil // [] and nil both mean auto-detect
+	if !reflect.DeepEqual(fromFile, fromCode) {
+		t.Errorf("default.yaml %+v\ncode defaults %+v", fromFile, fromCode)
+	}
+}
+
+func TestMissingSettingsHintInit(t *testing.T) {
+	_, err := Load(env(map[string]string{"HOME": "/home/u", EnvToken: "t"}), files(nil))
+	if err == nil || !strings.Contains(err.Error(), "jiraffe --init-config") {
+		t.Errorf("err = %v, want the --init-config hint when no file exists", err)
+	}
+}
+
+func TestInit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sub", "config.yaml")
+	getenv := func(k string) string {
+		if k == EnvConfig {
+			return path
+		}
+		return ""
+	}
+	got, err := Init(getenv)
+	if err != nil || got != path {
+		t.Fatalf("Init = %q, %v", got, err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil || string(raw) != string(DefaultFile) {
+		t.Errorf("written file differs from DefaultFile (err %v)", err)
+	}
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %v, want 0600", fi.Mode().Perm())
+	}
+	os.WriteFile(path, []byte("mine"), 0o600)
+	if _, err := Init(getenv); err == nil || !strings.Contains(err.Error(), "already exists") {
+		t.Errorf("second Init: err = %v, want a refusal", err)
+	}
+	if raw, _ := os.ReadFile(path); string(raw) != "mine" {
+		t.Error("Init overwrote an existing file")
 	}
 }

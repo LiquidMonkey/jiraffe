@@ -1,0 +1,31 @@
+# jiraffe settings. Every key is listed with its default value; change what
+# you need. The API token never goes here: jiraffe reads it from
+# JIRA_API_TOKEN only (see the README).
+
+# Your Jira Cloud site and login email. Required, here or in JIRA_URL and
+# JIRA_EMAIL (the environment wins).
+url: ""     # e.g. https://example.atlassian.net
+email: ""   # e.g. you@example.com
+
+# Commenters in one of these Jira groups count as product owner (PO).
+po_groups: [flink-product-owner]
+# Commenters in a group starting with one of these count as internal (INT).
+# Anyone else counts as PO.
+internal_group_prefixes: [flink-]
+
+# In-progress issues without a status change for this many days are stale.
+stale_days: 5
+
+# Command that opens issues and attachments; the URL replaces {url} or is
+# appended, e.g. [wslview]. Empty: auto-detect (see "Opening issues").
+browser: []
+
+# Draw Nerd Font glyphs instead of plain Unicode ones. Run jiraffe --glyphs
+# to see whether your terminal font has them.
+nerd_font: false
+
+# Changes jiraffe may write to Jira, from the e (edit) menu. Each asks y/n
+# before anything is sent. Empty: jiraffe only reads.
+#   assign   assign the selected issue to you
+#   status   change the selected issue's status (a workflow transition)
+allow_edits: []

@@ -1,4 +1,4 @@
-# 0003. Edit menu, and a second write: changing status
+# 0003. Edit menu, allow_edits, and a second write: changing status
 
 Date: 2026-12-14
 
@@ -40,8 +40,8 @@ Option 1, plus a second write.
   hidden from the help when none is.
 - Changing status is `jira.TransitionIssue`:
   `POST /rest/api/2/issue/{key}/transitions` with `{"transition":{"id":"…"}}`.
-  It is enabled with `allow_transition: true`, off by default, separate from
-  `allow_assign`, so each write stays opt-in on its own.
+  It is enabled separately from assign, so each write stays opt-in on its
+  own (see the config setting below).
 - `e s` fetches the transitions, drops the ones that lead to the current
   status (global transitions include it) and the ones Jira marks
   unavailable, and shows a picker. Picking one asks y/n; only `y` sends.
@@ -49,15 +49,25 @@ Option 1, plus a second write.
   transition id must be numeric before it goes into the body. Transition
   and status names are sanitized like all Jira text. The POST never follows
   a redirect, and only Jira's 204 counts as success.
-- Still no generic write helper: a new write needs its own method, config
-  setting and ADR.
+- One config setting lists the allowed writes: `allow_edits: [assign, status]`,
+  empty by default. It replaces 0002's `allow_assign: true`; a file that
+  still has `allow_assign` fails with a message naming the new setting, and
+  an unknown value in the list fails too, so a typo never silently enables
+  nothing. A list keeps every write jiraffe may do in one place and lets a
+  new write add a value instead of a key.
+- `jiraffe --init-config` writes a config file with every setting at its
+  default value (`internal/config/default.yaml`, embedded), so settings are
+  changed rather than looked up. It never overwrites. A test loads the file
+  and checks it matches the defaults in the code.
+- Still no generic write helper: a new write needs its own method,
+  `allow_edits` value and ADR.
 
 Option 2 needs timer logic and only adds a delay before the hint shows.
 Option 3 adds a step for the common case of changing status from the list.
 
 ## Consequences
 
-- With `allow_transition: true` jiraffe can move issues through the
+- With `status` in `allow_edits` jiraffe can move issues through the
   workflow, including to done. The y/n shows the current and the new
   status.
 - Transitions with a screen of required fields (a resolution, for example)
@@ -65,4 +75,5 @@ Option 3 adds a step for the common case of changing status from the list.
   fields; those changes stay in the browser.
 - Opening the picker costs one GET. A list that arrives after the board was
   reloaded, or while another popup is open, is dropped.
-- Users of 0002's `a` key now press `e a`.
+- Users of 0002's `a` key now press `e a`, and replace `allow_assign: true`
+  with `allow_edits: [assign]`.
