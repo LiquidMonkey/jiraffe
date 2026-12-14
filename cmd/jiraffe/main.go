@@ -6,6 +6,7 @@
 //	jiraffe                      start screen: recent boards, board search
 //	jiraffe --glyphs
 //	jiraffe --init-config
+//	jiraffe --version
 //
 // Requires JIRA_API_TOKEN in the environment. JIRA_URL and JIRA_EMAIL come
 // from the environment or ~/.config/jiraffe/config.yaml.
@@ -19,6 +20,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"runtime/debug"
 	"strconv"
 	"text/tabwriter"
 	"time"
@@ -34,6 +36,21 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
 
+// version is set by the release build (GoReleaser ldflags, -X main.version).
+var version = ""
+
+// buildVersion is the release version, else the module version that
+// go install recorded, else "dev" for a local build.
+func buildVersion() string {
+	if version != "" {
+		return version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return "dev"
+}
+
 func main() {
 	if err := run(os.Args[1:], os.Getenv, os.Stdout); err != nil {
 		fmt.Fprintln(os.Stderr, "jiraffe:", err)
@@ -45,17 +62,22 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("jiraffe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>\n       jiraffe                (start screen: recent boards, board search)\n       jiraffe --glyphs\n       jiraffe --init-config")
+		fmt.Fprintln(fs.Output(), "usage: jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>\n       jiraffe                (start screen: recent boards, board search)\n       jiraffe --glyphs\n       jiraffe --init-config\n       jiraffe --version")
 		fs.PrintDefaults()
 	}
 	plain := fs.Bool("plain", false, "print issues as a plain table instead of starting the TUI")
 	all := fs.Bool("all", false, "with --plain: include finished issues")
 	sprint := fs.String("sprint", "", "scrum boards: show this sprint, by id or (part of its) name; default the active sprint, else the next future one")
 	glyphs := fs.Bool("glyphs", false, "show the glyphs jiraffe uses, to check whether your font has them")
+	showVersion := fs.Bool("version", false, "print the jiraffe version, then exit")
 	initConfig := fs.Bool("init-config", false, "write a config file with every setting at its default, then exit; never overwrites")
 	pos, err := parseAnywhere(fs, args)
 	if err != nil {
 		return err
+	}
+	if *showVersion {
+		fmt.Fprintln(stdout, "jiraffe", buildVersion())
+		return nil
 	}
 	if *initConfig {
 		path, err := config.Init(getenv)

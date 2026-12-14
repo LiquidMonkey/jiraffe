@@ -1,0 +1,47 @@
+# Release build: run by .github/workflows/release.yml when a v* tag is pushed.
+# Local dry run (no upload): goreleaser release --snapshot --clean
+version: 2
+
+before:
+  hooks:
+    - go mod tidy -diff
+    - go test ./...
+
+builds:
+  - main: ./cmd/jiraffe
+    env:
+      - CGO_ENABLED=0 # static binary: runs without Go or a C library
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+
+archives:
+  # No version in the name, so .../releases/latest/download/<name> always
+  # points at the newest release (install.sh relies on that).
+  - name_template: "jiraffe_{{ .Os }}_{{ .Arch }}"
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE*
+
+checksum:
+  name_template: checksums.txt
+
+release:
+  # The install script ships with each release, so the one-liner runs the
+  # script that belongs to the binaries it fetches.
+  extra_files:
+    - glob: ./install.sh
+
+changelog:
+  use: git
+  filters:
+    exclude:
+      - "^docs"
+      - "^test"
+      - "^chore"

@@ -59,6 +59,14 @@ the old version.
 Manual check against a real board needs `JIRA_API_TOKEN` injected via
 `pass-cli run --env-file .env`; use `--plain` for non-interactive output.
 
+## Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, then GoReleaser
+(`.goreleaser.yaml`) builds Linux/macOS/Windows binaries and publishes a GitHub release
+with `checksums.txt` and `install.sh`. Archive names carry no version (`jiraffe_linux_amd64.tar.gz`):
+`install.sh` relies on `releases/latest/download/<name>`. Keep them in step. Tags are
+outward-facing: only push one when the user asks.
+
 ## Jira API gotchas
 
 - `/rest/api/2/attachment/content/{id}` (and `/secure/attachment/…`) always redirect with

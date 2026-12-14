@@ -21,11 +21,42 @@ issue's status. It never creates, edits fields or comments.
 
 ## Install
 
+### Linux and macOS: install script
+
+```sh
+curl -fsSL https://github.com/LiquidMonkey/jiraffe/releases/latest/download/install.sh | sh
+```
+
+The script picks the build for your OS and CPU from the latest
+[release](https://github.com/LiquidMonkey/jiraffe/releases), checks it
+against the release's `checksums.txt`, and copies `jiraffe` to
+`~/.local/bin`. It uses no `sudo` and changes nothing else. To read it
+first:
+
+```sh
+curl -fsSLO https://github.com/LiquidMonkey/jiraffe/releases/latest/download/install.sh
+less install.sh && sh install.sh
+```
+
+Set `JIRAFFE_VERSION=v0.1.0` for a specific release, or
+`JIRAFFE_INSTALL_DIR` for another folder. Run it again to update.
+
+### Download
+
+Every [release](https://github.com/LiquidMonkey/jiraffe/releases) has
+builds for Linux, macOS and Windows (amd64 and arm64). Unpack the archive
+and put `jiraffe` (`jiraffe.exe` on Windows) on your `PATH`. They need
+nothing else installed.
+
+### From source
+
 Requires Go 1.27 or newer.
 
 ```sh
 go install github.com/LiquidMonkey/jiraffe/cmd/jiraffe@latest
 ```
+
+`jiraffe --version` shows the installed version.
 
 ## Configure
 
@@ -83,6 +114,7 @@ jiraffe --plain --all <board-id>
 jiraffe --sprint "Q4 2026" <board-id>   # a chosen sprint, by (part of its) name or id
 jiraffe --glyphs               # check whether your font has the Nerd Font glyphs
 jiraffe --init-config          # write a config file with all defaults
+jiraffe --version
 ```
 
 The board id is the number in the board URL:
