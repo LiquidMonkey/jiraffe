@@ -2,7 +2,7 @@
 //
 // Usage:
 //
-//	jiraffe [--plain [--all]] <board-id>
+//	jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>
 //	jiraffe --glyphs
 //
 // Requires JIRA_API_TOKEN in the environment. JIRA_URL and JIRA_EMAIL come
@@ -42,11 +42,12 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("jiraffe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: jiraffe [--plain [--all]] <board-id>\n       jiraffe --glyphs")
+		fmt.Fprintln(fs.Output(), "usage: jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>\n       jiraffe --glyphs")
 		fs.PrintDefaults()
 	}
 	plain := fs.Bool("plain", false, "print issues as a plain table instead of starting the TUI")
 	all := fs.Bool("all", false, "with --plain: include finished issues")
+	sprint := fs.String("sprint", "", "scrum boards: show this sprint, by id or (part of its) name; default the active sprint, else the next future one")
 	glyphs := fs.Bool("glyphs", false, "show the glyphs jiraffe uses, to check whether your font has them")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -69,7 +70,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	client := jira.New(cfg.BaseURL, cfg.Email, cfg.Token, nil)
 
-	src := source.New(client, boardID, cfg)
+	src := source.New(client, boardID, *sprint, cfg)
 	if *plain {
 		return printPlain(context.Background(), src, *all, cfg.NerdFont, stdout)
 	}

@@ -68,7 +68,8 @@ func TestClientSanitizesEverything(t *testing.T) {
 	comments, _ := c.Comments(ctx, "A-1")
 	got = append(got, comments[0].AuthorName, comments[0].Body)
 	cols, _ := c.Columns(ctx, 1)
-	sp, _, _ := c.ActiveSprint(ctx, 1)
+	sprints, _ := c.OpenSprints(ctx, 1)
+	sp := sprints[0]
 	info, _ := c.Board(ctx, 1)
 	_, boardErr := c.Board(ctx, 2)
 	got = append(got, cols[0].Name, sp.Name, info.Name, boardErr.Error())

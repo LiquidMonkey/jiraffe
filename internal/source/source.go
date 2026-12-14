@@ -1,10 +1,14 @@
-// Package source loads a board for the UI: it scopes the fetch (active
-// sprint or whole board), completes truncated comment lists and resolves
+// Package source loads a board for the UI: it scopes the fetch (one sprint
+// or the whole board), completes truncated comment lists and resolves
 // commenter roles.
 package source
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/LiquidMonkey/jiraffe/internal/config"
@@ -14,11 +18,12 @@ import (
 )
 
 // Source adapts the Jira client to ui.Source for one board. Board metadata
-// (type, active sprint, columns, my account) and commenter roles are fetched
+// (type, sprint, columns, my account) and commenter roles are fetched
 // once and reused on reloads.
 type Source struct {
 	client    *jira.Client
 	boardID   int
+	sprint    string // the --sprint choice; empty picks one automatically
 	staleDays int
 	rules     domain.RoleRules // MyAccountID filled in by metadata
 
@@ -29,15 +34,17 @@ type Source struct {
 
 type boardMeta struct {
 	name    string
-	sprint  jira.Sprint // zero when kanban or no active sprint
+	sprint  jira.Sprint // zero when kanban or no open sprint
 	columns []domain.Column
 }
 
-// New returns a Source for one board.
-func New(client *jira.Client, boardID int, cfg config.Config) *Source {
+// New returns a Source for one board. sprint names the sprint to show, by
+// id or name; empty picks the active sprint, else the first future one.
+func New(client *jira.Client, boardID int, sprint string, cfg config.Config) *Source {
 	return &Source{
 		client:    client,
 		boardID:   boardID,
+		sprint:    strings.TrimSpace(sprint),
 		staleDays: cfg.StaleDays,
 		rules: domain.RoleRules{
 			POGroups:         cfg.POGroups,
@@ -48,8 +55,8 @@ func New(client *jira.Client, boardID int, cfg config.Config) *Source {
 }
 
 // Board fetches the issues for the chosen view. Scrum boards are scoped to
-// the active sprint, like Jira's own board view; kanban boards show the
-// whole board. Comment roles are resolved so attention can be assessed.
+// one sprint (see New); kanban boards, and scrum boards without an open
+// sprint, show the whole board. Comment roles are resolved so attention can be assessed.
 func (s *Source) Board(ctx context.Context, includeDone bool) (ui.Board, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -71,7 +78,7 @@ func (s *Source) Board(ctx context.Context, includeDone bool) (ui.Board, error) 
 	s.addChecklists(ctx, res.Issues)
 	return ui.Board{
 		Name:      meta.name,
-		Sprint:    meta.sprint.Name,
+		Sprint:    sprintLabel(meta.sprint),
 		Columns:   meta.columns,
 		Issues:    res.Issues,
 		Total:     res.Total,
@@ -159,13 +166,16 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 		return nil, err
 	}
 	meta := &boardMeta{name: info.Name}
+	if !info.Scrum && s.sprint != "" {
+		return nil, fmt.Errorf("board %d is a kanban board: it has no sprints", s.boardID)
+	}
 	if info.Scrum {
-		sp, ok, err := s.client.ActiveSprint(ctx, s.boardID)
+		sprints, err := s.client.OpenSprints(ctx, s.boardID)
 		if err != nil {
 			return nil, err
 		}
-		if ok {
-			meta.sprint = sp
+		if meta.sprint, err = pickSprint(sprints, s.sprint); err != nil {
+			return nil, fmt.Errorf("board %d: %w", s.boardID, err)
 		}
 	}
 	if meta.columns, err = s.client.Columns(ctx, s.boardID); err != nil {
@@ -173,4 +183,61 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 	}
 	s.meta = meta
 	return meta, nil
+}
+
+// pickSprint chooses from open sprints (active first, as OpenSprints returns
+// them). Empty want takes the first: the active sprint, or the next future
+// one when none is started. Otherwise want is a sprint id, an exact name
+// or a part of one name, case ignored. No open sprints and empty want gives
+// the zero Sprint: the whole board.
+func pickSprint(sprints []jira.Sprint, want string) (jira.Sprint, error) {
+	if want == "" {
+		if len(sprints) == 0 {
+			return jira.Sprint{}, nil
+		}
+		return sprints[0], nil
+	}
+	if id, err := strconv.Atoi(want); err == nil {
+		for _, sp := range sprints {
+			if sp.ID == id {
+				return sp, nil
+			}
+		}
+	}
+	var matches []jira.Sprint
+	for _, sp := range sprints {
+		if strings.EqualFold(sp.Name, want) {
+			return sp, nil
+		}
+		if strings.Contains(strings.ToLower(sp.Name), strings.ToLower(want)) {
+			matches = append(matches, sp)
+		}
+	}
+	if len(matches) == 1 {
+		return matches[0], nil
+	}
+	if len(matches) > 1 {
+		return jira.Sprint{}, fmt.Errorf("sprint %q matches %s; be more specific", want, sprintNames(matches))
+	}
+	if len(sprints) == 0 {
+		return jira.Sprint{}, errors.New("no active or future sprints")
+	}
+	return jira.Sprint{}, fmt.Errorf("no active or future sprint %q; open sprints: %s", want, sprintNames(sprints))
+}
+
+func sprintNames(sprints []jira.Sprint) string {
+	names := make([]string, 0, len(sprints))
+	for _, sp := range sprints {
+		names = append(names, fmt.Sprintf("%q (%d)", sp.Name, sp.ID))
+	}
+	return strings.Join(names, ", ")
+}
+
+// sprintLabel is the sprint as the title shows it; a sprint that has not
+// started says so, since Jira lists it under the backlog.
+func sprintLabel(sp jira.Sprint) string {
+	if sp.Name == "" || sp.Active {
+		return sp.Name
+	}
+	return sp.Name + " (not started)"
 }

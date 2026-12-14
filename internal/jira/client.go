@@ -153,19 +153,40 @@ func (c *Client) Board(ctx context.Context, boardID int) (BoardInfo, error) {
 type Sprint struct {
 	ID   int
 	Name string
+	// Active is true for a started sprint, false for a future one.
+	Active bool
 }
 
-// ActiveSprint returns the board's active sprint; ok is false when none is
-// active. Only call it for scrum boards: Jira rejects it for kanban.
-func (c *Client) ActiveSprint(ctx context.Context, boardID int) (sprint Sprint, ok bool, err error) {
-	var page sprintPage
-	if err := c.getJSON(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d/sprint?state=active", boardID), &page); err != nil {
-		return Sprint{}, false, fmt.Errorf("active sprint of board %d: %w", boardID, err)
+// maxSprints caps OpenSprints, so a board with endless planned sprints
+// cannot stall the start-up.
+const maxSprints = 200
+
+// OpenSprints returns the board's active and future sprints, active ones
+// first, each group in Jira's backlog order. Only call it for scrum boards:
+// Jira rejects it for kanban.
+func (c *Client) OpenSprints(ctx context.Context, boardID int) ([]Sprint, error) {
+	var active, future []Sprint
+	for {
+		q := url.Values{}
+		q.Set("state", "active,future")
+		q.Set("startAt", strconv.Itoa(len(active)+len(future)))
+		var page sprintPage
+		if err := c.getJSON(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d/sprint?%s", boardID, q.Encode()), &page); err != nil {
+			return nil, fmt.Errorf("sprints of board %d: %w", boardID, err)
+		}
+		for _, v := range page.Values {
+			sp := Sprint{ID: v.ID, Name: sanitize(v.Name), Active: v.State == "active"}
+			if sp.Active {
+				active = append(active, sp)
+				continue
+			}
+			future = append(future, sp)
+		}
+		// An empty page guards against an isLast that never comes.
+		if page.IsLast || len(page.Values) == 0 || len(active)+len(future) >= maxSprints {
+			return append(active, future...), nil
+		}
 	}
-	if len(page.Values) == 0 {
-		return Sprint{}, false, nil
-	}
-	return Sprint{ID: page.Values[0].ID, Name: sanitize(page.Values[0].Name)}, true, nil
 }
 
 // Columns returns the board's columns in display order.

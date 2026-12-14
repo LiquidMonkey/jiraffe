@@ -189,10 +189,10 @@ func TestBoardSprintColumns(t *testing.T) {
 		case "/rest/agile/1.0/board/7":
 			w.Write([]byte(`{"id":7,"name":"Demo Backlog","type":"scrum"}`))
 		case "/rest/agile/1.0/board/7/sprint":
-			if r.URL.Query().Get("state") != "active" {
+			if r.URL.Query().Get("state") != "active,future" {
 				t.Errorf("sprint state = %q", r.URL.Query().Get("state"))
 			}
-			w.Write([]byte(`{"values":[{"id":42,"name":"Sprint 9","state":"active"}]}`))
+			w.Write([]byte(`{"isLast":true,"values":[{"id":43,"name":"Sprint 10","state":"future"},{"id":42,"name":"Sprint 9","state":"active"}]}`))
 		case "/rest/agile/1.0/board/7/configuration":
 			w.Write([]byte(`{"columnConfig":{"columns":[{"name":"Backlog","statuses":[]},{"name":"Actief","statuses":[{"id":"3"},{"id":"10204"}]}]}}`))
 		default:
@@ -205,9 +205,10 @@ func TestBoardSprintColumns(t *testing.T) {
 	if err != nil || info.Name != "Demo Backlog" || !info.Scrum {
 		t.Errorf("Board = %+v, %v", info, err)
 	}
-	sp, ok, err := c.ActiveSprint(ctx, 7)
-	if err != nil || !ok || sp.ID != 42 || sp.Name != "Sprint 9" {
-		t.Errorf("ActiveSprint = %+v, %v, %v", sp, ok, err)
+	sprints, err := c.OpenSprints(ctx, 7)
+	want := []Sprint{{ID: 42, Name: "Sprint 9", Active: true}, {ID: 43, Name: "Sprint 10"}}
+	if err != nil || !reflect.DeepEqual(sprints, want) {
+		t.Errorf("OpenSprints = %+v, %v; want active first: %+v", sprints, err, want)
 	}
 	cols, err := c.Columns(ctx, 7)
 	if err != nil || len(cols) != 2 || cols[1].Name != "Actief" || len(cols[1].StatusIDs) != 2 || cols[1].StatusIDs[1] != "10204" {
@@ -215,12 +216,29 @@ func TestBoardSprintColumns(t *testing.T) {
 	}
 }
 
-func TestNoActiveSprint(t *testing.T) {
+func TestNoOpenSprints(t *testing.T) {
 	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"values":[]}`))
 	})
-	if _, ok, err := c.ActiveSprint(context.Background(), 7); ok || err != nil {
-		t.Errorf("ok=%v err=%v, want no sprint and no error", ok, err)
+	if sprints, err := c.OpenSprints(context.Background(), 7); len(sprints) != 0 || err != nil {
+		t.Errorf("sprints=%v err=%v, want none and no error", sprints, err)
+	}
+}
+
+func TestOpenSprintsPaginates(t *testing.T) {
+	var starts []string
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		start := r.URL.Query().Get("startAt")
+		starts = append(starts, start)
+		if start == "0" {
+			w.Write([]byte(`{"isLast":false,"values":[{"id":1,"name":"A","state":"future"}]}`))
+			return
+		}
+		w.Write([]byte(`{"isLast":true,"values":[{"id":2,"name":"B","state":"active"}]}`))
+	})
+	sprints, err := c.OpenSprints(context.Background(), 7)
+	if err != nil || len(sprints) != 2 || sprints[0].ID != 2 || strings.Join(starts, ",") != "0,1" {
+		t.Errorf("sprints=%+v err=%v startAt=%v", sprints, err, starts)
 	}
 }
 

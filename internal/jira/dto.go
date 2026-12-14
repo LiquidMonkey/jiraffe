@@ -186,9 +186,11 @@ type boardDTO struct {
 
 // sprintPage is GET /rest/agile/1.0/board/{id}/sprint.
 type sprintPage struct {
+	IsLast bool `json:"isLast"`
 	Values []struct {
-		ID   int    `json:"id"`
-		Name string `json:"name"`
+		ID    int    `json:"id"`
+		Name  string `json:"name"`
+		State string `json:"state"`
 	} `json:"values"`
 }
 

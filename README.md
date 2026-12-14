@@ -74,14 +74,19 @@ Unknown keys are rejected, so a token pasted into the file fails loudly.
 jiraffe <board-id>             # interactive
 jiraffe --plain <board-id>     # plain table on stdout, open issues
 jiraffe --plain --all <board-id>
+jiraffe --sprint "Q4 2026" <board-id>   # a chosen sprint, by (part of its) name or id
 jiraffe --glyphs               # check whether your font has the Nerd Font glyphs
 ```
 
 The board id is the number in the board URL:
 `…/jira/software/projects/WEB/boards/112` → `jiraffe 112`.
 
-Scrum boards show the active sprint, like Jira's board page; kanban boards
-show the whole board.
+Scrum boards show the active sprint, like Jira's board page. With no
+active sprint they show the next future sprint (the first under the
+backlog), marked "not started" in the title. `--sprint` picks one yourself:
+a sprint id, its name, or a part of one name, case ignored. Flags go before
+the board id. Kanban boards, and scrum boards with no open sprint, show the
+whole board.
 
 ### Keys
 

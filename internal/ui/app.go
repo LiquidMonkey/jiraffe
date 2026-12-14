@@ -20,7 +20,7 @@ import (
 // Board is what the UI needs from a fetch.
 type Board struct {
 	Name string
-	// Sprint is the active sprint's name on scrum boards, else empty.
+	// Sprint is the shown sprint's name on scrum boards, else empty.
 	Sprint  string
 	Columns []domain.Column
 	Issues  []domain.Issue

@@ -18,10 +18,12 @@ import (
 type fakeJira struct {
 	t         *testing.T
 	boardType string
-	// checklistFails makes the checklist search fail.
-	checklistFails bool
+	// sprints is the open-sprints response; empty means one active Sprint 9.
+	sprints string
 	// userFails makes the user lookup for these accountIds fail once.
 	userFails map[string]bool
+	// checklistFails makes the checklist search fail.
+	checklistFails bool
 
 	mu    sync.Mutex
 	calls map[string]int
@@ -46,7 +48,11 @@ func (f *fakeJira) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case p == "/rest/agile/1.0/board/7":
 		fmt.Fprintf(w, `{"name":"Demo","type":%q}`, f.boardType)
 	case p == "/rest/agile/1.0/board/7/sprint":
-		fmt.Fprint(w, `{"values":[{"id":9,"name":"Sprint 9"}]}`)
+		if f.sprints != "" {
+			fmt.Fprint(w, f.sprints)
+			return
+		}
+		fmt.Fprint(w, `{"isLast":true,"values":[{"id":9,"name":"Sprint 9","state":"active"}]}`)
 	case p == "/rest/agile/1.0/board/7/configuration":
 		fmt.Fprint(w, `{"columnConfig":{"columns":[{"name":"Actief","statuses":[{"id":"3"}]}]}}`)
 	case p == "/rest/agile/1.0/board/7/sprint/9/issue", p == "/rest/agile/1.0/board/7/issue":
@@ -104,7 +110,14 @@ func (f *fakeJira) count(path string) int {
 
 func newTestSource(t *testing.T, boardType string, userFails ...string) (*Source, *fakeJira) {
 	t.Helper()
-	f := &fakeJira{t: t, boardType: boardType, calls: map[string]int{}, userFails: map[string]bool{}}
+	return newSprintSource(t, boardType, "", "", userFails...)
+}
+
+// newSprintSource is newTestSource with a --sprint choice and an
+// open-sprints response (empty for the default).
+func newSprintSource(t *testing.T, boardType, sprint, sprints string, userFails ...string) (*Source, *fakeJira) {
+	t.Helper()
+	f := &fakeJira{t: t, boardType: boardType, sprints: sprints, calls: map[string]int{}, userFails: map[string]bool{}}
 	for _, id := range userFails {
 		f.userFails[id] = true
 	}
@@ -115,7 +128,7 @@ func newTestSource(t *testing.T, boardType string, userFails ...string) (*Source
 		InternalGroupPrefixes: config.DefaultInternalGroupPrefixes,
 		StaleDays:             5,
 	}
-	return New(jira.New(srv.URL, "me@example.com", "tok", srv.Client()), 7, cfg), f
+	return New(jira.New(srv.URL, "me@example.com", "tok", srv.Client()), 7, sprint, cfg), f
 }
 
 func roles(is domain.Issue) string {
@@ -148,6 +161,85 @@ func TestKanbanBoardHasNoSprint(t *testing.T) {
 	}
 	if b.Sprint != "" || f.count("/rest/agile/1.0/board/7/sprint") != 0 || f.count("/rest/agile/1.0/board/7/issue") != 1 {
 		t.Errorf("kanban: sprint=%q sprint calls=%d", b.Sprint, f.count("/rest/agile/1.0/board/7/sprint"))
+	}
+}
+
+func TestScrumBoardFallsBackToFutureSprint(t *testing.T) {
+	s, f := newSprintSource(t, "scrum", "", `{"isLast":true,"values":[{"id":9,"name":"Q4","state":"future"},{"id":10,"name":"Q1","state":"future"}]}`)
+	b, err := s.Board(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Sprint != "Q4 (not started)" || f.count("/rest/agile/1.0/board/7/sprint/9/issue") != 1 {
+		t.Errorf("sprint=%q, want the first future sprint", b.Sprint)
+	}
+}
+
+func TestScrumBoardWithoutOpenSprintShowsWholeBoard(t *testing.T) {
+	s, f := newSprintSource(t, "scrum", "", `{"isLast":true,"values":[]}`)
+	b, err := s.Board(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.Sprint != "" || f.count("/rest/agile/1.0/board/7/issue") != 1 {
+		t.Errorf("sprint=%q, want the whole board", b.Sprint)
+	}
+}
+
+func TestChosenSprintOnKanbanBoardFails(t *testing.T) {
+	s, _ := newSprintSource(t, "kanban", "Q4", "")
+	if _, err := s.Board(context.Background(), false); err == nil || !strings.Contains(err.Error(), "kanban") {
+		t.Errorf("err = %v, want a kanban error", err)
+	}
+}
+
+func TestUnknownSprintFails(t *testing.T) {
+	s, f := newSprintSource(t, "scrum", "nope", "")
+	_, err := s.Board(context.Background(), false)
+	if err == nil || !strings.Contains(err.Error(), `"Sprint 9" (9)`) {
+		t.Errorf("err = %v, want one naming the open sprints", err)
+	}
+	if f.count("/rest/agile/1.0/board/7/issue") != 0 {
+		t.Error("fetched issues despite the bad sprint")
+	}
+}
+
+func TestPickSprint(t *testing.T) {
+	sprints := []jira.Sprint{
+		{ID: 1, Name: "Sprint 12", Active: true},
+		{ID: 2, Name: "Release Q4 2026"},
+		{ID: 3, Name: "Release Q1 2027"},
+		{ID: 4, Name: "Sprint 1"},
+	}
+	for _, tc := range []struct {
+		want   string
+		id     int
+		errHas string
+	}{
+		{want: "", id: 1},
+		{want: "3", id: 3},
+		{want: "release q4 2026", id: 2},
+		{want: "Q1", id: 3},
+		{want: "Sprint 1", id: 4}, // exact name beats the "Sprint 12" substring match
+		{want: "release", errHas: "be more specific"},
+		{want: "99", errHas: "no active or future sprint"},
+	} {
+		sp, err := pickSprint(sprints, tc.want)
+		if tc.errHas != "" {
+			if err == nil || !strings.Contains(err.Error(), tc.errHas) {
+				t.Errorf("pickSprint(%q) err = %v, want %q", tc.want, err, tc.errHas)
+			}
+			continue
+		}
+		if err != nil || sp.ID != tc.id {
+			t.Errorf("pickSprint(%q) = %+v, %v; want id %d", tc.want, sp, err, tc.id)
+		}
+	}
+	if sp, err := pickSprint(nil, ""); err != nil || sp.ID != 0 {
+		t.Errorf("no sprints, no choice: %+v, %v; want the whole board", sp, err)
+	}
+	if _, err := pickSprint(nil, "Q4"); err == nil {
+		t.Error("no sprints, a choice: want an error")
 	}
 }
 
