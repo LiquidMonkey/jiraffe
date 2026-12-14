@@ -60,6 +60,8 @@ type styles struct {
 	Key, Needed, Stale, Mine                 lipgloss.Style
 	Section, CommentHead                     lipgloss.Style
 	HelpKey, HelpDesc                        lipgloss.Style
+	// Popup text on Panel and Card: normal and secondary.
+	PopupText, PopupMuted lipgloss.Style
 }
 
 // st is the active style set. One theme per run, so a package variable is
@@ -87,6 +89,8 @@ func newStyles(th theme) styles {
 		CommentHead: s.Bold(true),
 		HelpKey:     s.Foreground(th.Accent),
 		HelpDesc:    s.Faint(true),
+		PopupText:   s.Foreground(th.Text),
+		PopupMuted:  s.Foreground(th.Muted),
 	}
 }
 

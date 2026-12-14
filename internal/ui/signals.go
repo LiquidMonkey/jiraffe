@@ -35,22 +35,19 @@ func signalParts(a domain.Attention, cl domain.Checklist, now time.Time, nerd bo
 
 // SignalText summarises attention as plain text, e.g. "PO 2d ⧖6d ☐1/3".
 func SignalText(a domain.Attention, cl domain.Checklist, now time.Time, nerd bool) string {
-	return joinParts(signalParts(a, cl, now, nerd), false)
+	return joinParts(signalParts(a, cl, now, nerd), func(p signalPart) string { return p.text })
 }
 
 // styledSignal is SignalText with each piece in its colour.
 func styledSignal(a domain.Attention, cl domain.Checklist, now time.Time, nerd bool) string {
-	return joinParts(signalParts(a, cl, now, nerd), true)
+	return joinParts(signalParts(a, cl, now, nerd), func(p signalPart) string { return p.style.Render(p.text) })
 }
 
-func joinParts(parts []signalPart, styled bool) string {
+// joinParts renders each part and joins them with spaces.
+func joinParts(parts []signalPart, render func(signalPart) string) string {
 	texts := make([]string, 0, len(parts))
 	for _, p := range parts {
-		if styled {
-			texts = append(texts, p.style.Render(p.text))
-			continue
-		}
-		texts = append(texts, p.text)
+		texts = append(texts, render(p))
 	}
 	return strings.Join(texts, " ")
 }

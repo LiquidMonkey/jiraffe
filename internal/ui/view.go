@@ -76,7 +76,7 @@ type span struct {
 	style lipgloss.Style
 }
 
-func plain(text string) span { return span{text, lipgloss.NewStyle().Foreground(st.th.Text)} }
+func plain(text string) span { return span{text, st.PopupText} }
 
 // panelLine renders spans on background bg, indented by pad and filled to
 // width w, truncating the last span when the text is too long.
@@ -107,13 +107,10 @@ func (m Model) assignDialog() string {
 	}
 
 	th := st.th
-	badge := lipgloss.NewStyle().Background(th.Accent).Foreground(th.OnAcc).Render(" Assign to you ")
-	left := (w - lipgloss.Width(badge)) / 2
 	fill := lipgloss.NewStyle().Background(th.Panel)
-	title := fill.Render(strings.Repeat(" ", left)) + badge + fill.Render(strings.Repeat(" ", w-left-lipgloss.Width(badge)))
+	title := fill.Width(w).Align(lipgloss.Center).Render(st.Badge.Render(" Assign to you "))
 
-	keyStyle := lipgloss.NewStyle().Foreground(th.Accent).Bold(true)
-	muted := lipgloss.NewStyle().Foreground(th.Muted)
+	keyStyle, muted := st.TitleAccent, st.PopupMuted
 	card := func(spans ...span) string {
 		// The card sits inside the panel, two columns in on each side.
 		return fill.Render("  ") + panelLine(w-4, 2, th.Card, spans...) + fill.Render("  ")
