@@ -58,37 +58,15 @@ func (m Model) boardName() string {
 func (m Model) content() string {
 	switch m.state {
 	case stateLoading:
-		return fmt.Sprintf("%s\n\n%s loading issues…\n", titleStyle.Render("jiraffe · "+m.boardName()), m.spinner.View())
+		return fmt.Sprintf("%s\n\n%s loading issues…\n", m.titleHead(), m.spinner.View())
 	case stateFailed:
-		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\nPress q to quit.\n", titleStyle.Render("jiraffe · "+m.boardName()), m.err)
+		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\nPress q to quit.\n", m.titleHead(), m.err)
 	}
 	screen := fmt.Sprintf("%s\n\n%s\n%s", m.title(), m.body(), m.footer())
 	if m.confirmAssign == "" || m.width == 0 || m.height == 0 {
 		return screen
 	}
 	return overlay(screen, m.assignDialog(), m.width, m.height)
-}
-
-// theme holds the UI's colours. For now there is one, built from the
-// terminal's own 16 ANSI colours so it follows the terminal theme; a
-// themes setting can later pick another.
-type theme struct {
-	Panel  color.Color // popup background
-	Card   color.Color // inner block of a popup; NoColor shows the terminal background
-	Text   color.Color // text on Panel and Card
-	Accent color.Color // badges and key names
-	OnAcc  color.Color // text on Accent
-	Muted  color.Color // secondary text
-}
-
-// ansiTheme uses ANSI colour numbers: 0-7 normal, 8-15 bright.
-var ansiTheme = theme{
-	Panel:  lipgloss.Color("0"),
-	Card:   lipgloss.NoColor{},
-	Text:   lipgloss.Color("15"),
-	Accent: lipgloss.Color("8"),
-	OnAcc:  lipgloss.Color("0"),
-	Muted:  lipgloss.Color("7"),
 }
 
 // span is a piece of dialog text with its own style; the line background
@@ -98,7 +76,7 @@ type span struct {
 	style lipgloss.Style
 }
 
-func plain(text string) span { return span{text, lipgloss.NewStyle().Foreground(ansiTheme.Text)} }
+func plain(text string) span { return span{text, lipgloss.NewStyle().Foreground(st.th.Text)} }
 
 // panelLine renders spans on background bg, indented by pad and filled to
 // width w, truncating the last span when the text is too long.
@@ -128,7 +106,7 @@ func (m Model) assignDialog() string {
 		assignee = "unassigned"
 	}
 
-	th := ansiTheme
+	th := st.th
 	badge := lipgloss.NewStyle().Background(th.Accent).Foreground(th.OnAcc).Render(" Assign to you ")
 	left := (w - lipgloss.Width(badge)) / 2
 	fill := lipgloss.NewStyle().Background(th.Panel)
@@ -172,11 +150,16 @@ func (m Model) footer() string {
 	return m.help.View(m.keys)
 }
 
+// titleHead is the jiraffe badge and the board name.
+func (m Model) titleHead() string {
+	return st.Badge.Render(" jiraffe ") + " " + st.Title.Render(m.boardName())
+}
+
 // title is the top line: board, sprint, view, grouping and counts.
 func (m Model) title() string {
-	parts := []string{titleStyle.Render("jiraffe · " + m.boardName())}
+	parts := []string{m.titleHead()}
 	if m.board.Sprint != "" {
-		parts = append(parts, m.board.Sprint)
+		parts = append(parts, st.TitleAccent.Render(m.board.Sprint))
 	}
 	view := "digest"
 	if m.showAll {
@@ -185,9 +168,9 @@ func (m Model) title() string {
 	if m.neededOnly {
 		view += " (needs me)"
 	}
-	parts = append(parts, view, "by "+m.groupBy.String())
+	parts = append(parts, st.Faint.Render(view), st.Faint.Render("by "+m.groupBy.String()))
 	if m.query != "" {
-		parts = append(parts, fmt.Sprintf("filter %q", m.query))
+		parts = append(parts, st.TitleAccent.Render(fmt.Sprintf("filter %q", m.query)))
 	}
 
 	n := len(m.visibleIssues())
@@ -195,11 +178,11 @@ func (m Model) title() string {
 	if m.board.Total > len(m.board.Issues) {
 		count = fmt.Sprintf("%d of %d issues", n, m.board.Total)
 	}
-	parts = append(parts, count)
+	parts = append(parts, st.Faint.Render(count))
 	if m.status != "" {
-		parts = append(parts, statusStyle.Render(m.status))
+		parts = append(parts, st.Status.Render(m.status))
 	}
-	return fit(strings.Join(parts, " · "), m.width)
+	return fit(strings.Join(parts, st.Faint.Render(" · ")), m.width)
 }
 
 func (m Model) body() string {

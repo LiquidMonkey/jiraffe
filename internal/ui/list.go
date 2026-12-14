@@ -7,7 +7,6 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
@@ -24,14 +23,6 @@ const (
 	rowIndent = 2
 )
 
-var (
-	columnHeadStyle = lipgloss.NewStyle().Faint(true)
-	groupStyle      = lipgloss.NewStyle().Bold(true)
-	cursorStyle     = lipgloss.NewStyle().Reverse(true)
-	neededStyle     = lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Yellow)
-	blurCursorStyle = lipgloss.NewStyle().Underline(true)
-)
-
 // row is one line of the list: a group header or an issue.
 type row struct {
 	header    bool
@@ -40,12 +31,14 @@ type row struct {
 	collapsed bool   // headers: group folded
 	issue     domain.Issue
 	signal    string // issues: attention summary, e.g. "PO 2d ⧖6d"
+	styled    string // issues: signal with colours
 	needed    bool   // issues: waiting on me
 }
 
 // listModel is a scrolling list of grouped issues with a cursor.
 type listModel struct {
 	rows          []row
+	me            string // my accountId, to highlight my issues
 	cursor        int
 	offset        int // first visible row
 	width, height int // height includes the column header line
@@ -174,9 +167,9 @@ func (l listModel) summaryWidth() int {
 func (l listModel) view() string {
 	lines := make([]string, 0, l.height)
 	head := strings.Repeat(" ", rowIndent) + cells("Key", "Status", "Signal", "Assignee", "Summary", l.summaryWidth())
-	lines = append(lines, columnHeadStyle.Render(fit(head, l.width)))
+	lines = append(lines, st.ColumnHead.Render(fit(head, l.width)))
 	if len(l.rows) == 0 {
-		lines = append(lines, columnHeadStyle.Render("  nothing to show"))
+		lines = append(lines, st.ColumnHead.Render("  nothing to show"))
 	}
 
 	end := min(len(l.rows), l.offset+l.visibleRows())
@@ -196,26 +189,29 @@ func (l listModel) renderRow(r row, selected bool) string {
 		if r.collapsed {
 			arrow = "▸"
 		}
-		line = groupStyle.Render(fit(fmt.Sprintf("%s %s (%d)", arrow, r.group, r.count), l.width))
+		line = st.Group.Render(fit(fmt.Sprintf("%s %s (%d)", arrow, r.group, r.count), l.width))
 	} else {
 		is := r.issue
 		assignee := is.Assignee
-		if assignee == "" {
-			assignee = "–"
+		switch {
+		case assignee == "":
+			assignee = st.Faint.Render("–")
+		case is.AssigneeID != "" && is.AssigneeID == l.me:
+			assignee = st.Mine.Render(assignee)
 		}
 		marker := strings.Repeat(" ", rowIndent)
 		if r.needed {
-			marker = neededStyle.Render("!") + " "
+			marker = st.Needed.Render("!") + " "
 		}
-		line = fit(marker+cells(is.Key, is.Status, r.signal, assignee, is.Summary, l.summaryWidth()), l.width)
+		line = fit(marker+cells(st.Key.Render(is.Key), st.statusStyle(is.StatusCategory).Render(is.Status), r.styled, assignee, is.Summary, l.summaryWidth()), l.width)
 	}
 	if !selected {
 		return line
 	}
 	if l.focused {
-		return cursorStyle.Render(ansi.Strip(line))
+		return st.Cursor.Render(ansi.Strip(line))
 	}
-	return blurCursorStyle.Render(ansi.Strip(line))
+	return st.BlurCursor.Render(ansi.Strip(line))
 }
 
 // cells lays out the five columns with single-space gaps.
@@ -238,7 +234,7 @@ func fit(s string, w int) string {
 
 // buildRows turns groups into list rows. isCollapsed decides per group;
 // attn gives each issue's signal text and whether it waits on me.
-func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool, attn func(domain.Issue) (string, bool)) []row {
+func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool, attn func(domain.Issue) (signal, styled string, needed bool)) []row {
 	var rows []row
 	for _, g := range groups {
 		folded := isCollapsed(g)
@@ -247,8 +243,8 @@ func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool, attn 
 			continue
 		}
 		for _, is := range g.Issues {
-			signal, needed := attn(is)
-			rows = append(rows, row{group: g.Name, issue: is, signal: signal, needed: needed})
+			signal, styled, needed := attn(is)
+			rows = append(rows, row{group: g.Name, issue: is, signal: signal, styled: styled, needed: needed})
 		}
 	}
 	return rows

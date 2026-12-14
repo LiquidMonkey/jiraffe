@@ -13,22 +13,15 @@ import (
 // latestComments is how many comments the detail pane shows, newest first.
 const latestComments = 3
 
-var (
-	detailKeyStyle     = lipgloss.NewStyle().Bold(true)
-	detailMetaStyle    = lipgloss.NewStyle().Faint(true)
-	detailSectionStyle = lipgloss.NewStyle().Bold(true).Underline(true)
-	commentHeadStyle   = lipgloss.NewStyle().Bold(true)
-)
-
 // renderDetail renders one issue for a pane of the given width.
 func renderDetail(is domain.Issue, a domain.Attention, width int, now time.Time) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	var b strings.Builder
 
-	b.WriteString(wrap.Render(detailKeyStyle.Render(is.Key) + "  " + is.Summary))
+	b.WriteString(wrap.Render(st.Key.Bold(true).Render(is.Key) + "  " + st.Title.Render(is.Summary)))
 	b.WriteString("\n")
 	if a.Needed {
-		b.WriteString(wrap.Render(neededStyle.Render("! waiting on you: "+neededReason(a))) + "\n")
+		b.WriteString(wrap.Render(st.Needed.Render("! waiting on you: "+neededReason(a))) + "\n")
 	}
 	assignee := is.Assignee
 	if assignee == "" {
@@ -38,66 +31,66 @@ func renderDetail(is domain.Issue, a domain.Attention, width int, now time.Time)
 	if !is.StatusChanged.IsZero() {
 		meta += fmt.Sprintf(" · in this status %s", shortAge(a.InStatus))
 	}
-	b.WriteString(wrap.Render(detailMetaStyle.Render(meta)))
+	b.WriteString(wrap.Render(st.Faint.Render(meta)))
 	b.WriteString("\n\n")
 
-	b.WriteString(detailSectionStyle.Render("Description"))
+	b.WriteString(st.Section.Render("Description"))
 	b.WriteString("\n")
 	desc := numberImages(domain.PlainText(is.Description), is.Attachments)
 	if desc == "" {
-		desc = detailMetaStyle.Render("No description.")
+		desc = st.Faint.Render("No description.")
 	}
 	b.WriteString(wrap.Render(desc))
 	b.WriteString("\n\n")
 
 	if cl := is.Checklist; cl.Total > 0 {
-		b.WriteString(detailSectionStyle.Render(fmt.Sprintf("Checklist (%d/%d done)", cl.Done(), cl.Total)))
+		b.WriteString(st.Section.Render(fmt.Sprintf("Checklist (%d/%d done)", cl.Done(), cl.Total)))
 		b.WriteString("\n")
 		if cl.UncheckedMandatory > 0 {
-			b.WriteString(wrap.Render(neededStyle.Render(fmt.Sprintf("%d mandatory item(s) open", cl.UncheckedMandatory))) + "\n")
+			b.WriteString(wrap.Render(st.Needed.Render(fmt.Sprintf("%d mandatory item(s) open", cl.UncheckedMandatory))) + "\n")
 		}
 		if cl.Items != "" {
 			b.WriteString(wrap.Render(cl.Items) + "\n")
 		}
-		b.WriteString(wrap.Render(detailMetaStyle.Render("Jira does not say which items are ticked; press o to see them.")) + "\n\n")
+		b.WriteString(wrap.Render(st.Faint.Render("Jira does not say which items are ticked; press o to see them.")) + "\n\n")
 	}
 
 	if len(is.Attachments) > 0 {
-		b.WriteString(detailSectionStyle.Render(fmt.Sprintf("Attachments (%d)", len(is.Attachments))))
+		b.WriteString(st.Section.Render(fmt.Sprintf("Attachments (%d)", len(is.Attachments))))
 		b.WriteString("\n")
 		for i, a := range is.Attachments {
 			num := "  "
 			if i < maxAttachmentKeys {
 				num = fmt.Sprintf("%d ", i+1)
 			}
-			b.WriteString(wrap.Render(detailKeyStyle.Render(num) + a.Filename + detailMetaStyle.Render(" · "+humanSize(a.Size))))
+			b.WriteString(wrap.Render(st.HelpKey.Bold(true).Render(num) + a.Filename + st.Faint.Render(" · "+humanSize(a.Size))))
 			b.WriteString("\n")
 		}
-		b.WriteString(detailMetaStyle.Render("Press a number to open it in the browser.") + "\n\n")
+		b.WriteString(st.Faint.Render("Press a number to open it in the browser.") + "\n\n")
 	}
 
 	// The source completes truncated lists with the newest comments, so
 	// is.Comments ends with the latest ones; CommentTotal counts them all.
 	comments := is.Comments
 	total := max(is.CommentTotal, len(comments))
-	b.WriteString(detailSectionStyle.Render(fmt.Sprintf("Latest comments (%d)", total)))
+	b.WriteString(st.Section.Render(fmt.Sprintf("Latest comments (%d)", total)))
 	b.WriteString("\n")
 	if len(comments) == 0 {
-		b.WriteString(detailMetaStyle.Render("No comments.") + "\n")
+		b.WriteString(st.Faint.Render("No comments.") + "\n")
 	}
 
 	shown := 0
 	for i := len(comments) - 1; i >= 0 && shown < latestComments; i-- {
 		c := comments[i]
 		b.WriteString("\n")
-		b.WriteString(wrap.Render(commentHeadStyle.Render(c.AuthorName) + detailMetaStyle.Render(" ("+c.Role.Label()+") · "+relTime(now, c.Created))))
+		b.WriteString(wrap.Render(st.CommentHead.Render(c.AuthorName) + " " + st.roleStyle(c.Role).Render("("+c.Role.Label()+")") + st.Faint.Render(" · "+relTime(now, c.Created))))
 		b.WriteString("\n")
 		b.WriteString(wrap.Render(domain.PlainText(c.Body)))
 		b.WriteString("\n")
 		shown++
 	}
 	if older := total - shown; older > 0 && shown > 0 {
-		b.WriteString("\n" + detailMetaStyle.Render(fmt.Sprintf("%d older comment(s) not shown", older)) + "\n")
+		b.WriteString("\n" + st.Faint.Render(fmt.Sprintf("%d older comment(s) not shown", older)) + "\n")
 	}
 	return b.String()
 }
@@ -188,7 +181,7 @@ func (m *Model) renderDetail(toTop bool) {
 	r, ok := m.list.current()
 	if !ok {
 		m.shownKey = ""
-		m.detail.SetContent(detailMetaStyle.Render("Nothing selected."))
+		m.detail.SetContent(st.Faint.Render("Nothing selected."))
 		return
 	}
 	m.shownKey = m.detailKey()
@@ -209,7 +202,7 @@ func renderGroupDetail(r row, width int) string {
 	if r.collapsed {
 		state = "folded"
 	}
-	return wrap.Render(detailKeyStyle.Render(r.group)) + "\n" +
-		wrap.Render(detailMetaStyle.Render(fmt.Sprintf("%d issue(s) · %s", r.count, state))) + "\n\n" +
-		detailMetaStyle.Render("Move to an issue to see its details; enter or space folds the group.") + "\n"
+	return wrap.Render(st.Group.Render(r.group)) + "\n" +
+		wrap.Render(st.Faint.Render(fmt.Sprintf("%d issue(s) · %s", r.count, state))) + "\n\n" +
+		st.Faint.Render("Move to an issue to see its details; enter or space folds the group.") + "\n"
 }

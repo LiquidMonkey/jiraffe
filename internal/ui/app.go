@@ -97,8 +97,6 @@ const (
 )
 
 var (
-	titleStyle  = lipgloss.NewStyle().Bold(true)
-	statusStyle = lipgloss.NewStyle().Italic(true)
 	borderStyle = lipgloss.NewStyle().Border(lipgloss.NormalBorder(), false, false, false, true).PaddingLeft(1)
 )
 
@@ -173,7 +171,7 @@ func New(boardID int, source Source, opts Options) Model {
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		list:    list,
 		detail:  viewport.New(),
-		help:    help.New(),
+		help:    newHelp(),
 	}
 }
 
@@ -422,9 +420,10 @@ func (m *Model) assess() {
 func (m *Model) rebuild() {
 	groups := domain.GroupIssues(m.visibleIssues(), m.groupBy, m.board.Columns)
 	now := m.now()
-	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, bool) {
+	m.list.me = m.board.Me
+	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, string, bool) {
 		a := m.attn[is.Key]
-		return SignalText(a, is.Checklist, now, m.opts.NerdFont), a.Needed
+		return SignalText(a, is.Checklist, now, m.opts.NerdFont), styledSignal(a, is.Checklist, now, m.opts.NerdFont), a.Needed
 	}))
 }
 
@@ -492,4 +491,17 @@ func (m Model) selected() (domain.Issue, bool) {
 // split reports whether list and detail are shown side by side.
 func (m Model) split() bool {
 	return m.detailOpen && m.width >= splitMinWidth
+}
+
+// newHelp returns the key help in the theme's colours.
+func newHelp() help.Model {
+	h := help.New()
+	h.Styles.ShortKey = st.HelpKey
+	h.Styles.FullKey = st.HelpKey
+	h.Styles.ShortDesc = st.HelpDesc
+	h.Styles.FullDesc = st.HelpDesc
+	h.Styles.ShortSeparator = st.HelpDesc
+	h.Styles.FullSeparator = st.HelpDesc
+	h.Styles.Ellipsis = st.HelpDesc
+	return h
 }

@@ -787,3 +787,20 @@ func TestAssignDisabledWithoutOption(t *testing.T) {
 		t.Error("a must do nothing, and stay out of the help, when assigning is off")
 	}
 }
+
+func TestColouredListKeepsColumns(t *testing.T) {
+	m := loadedAttention(t)
+	lines := strings.Split(m.list.view(), "\n")
+	for i, l := range lines[:6] {
+		if w := ansi.StringWidth(l); w != m.list.width {
+			t.Errorf("line %d is %d wide, want %d: %q", i, w, m.list.width, ansi.Strip(l))
+		}
+	}
+	// Row D-1 (not under the cursor) is drawn in colour: key, signal, marker.
+	row := lines[2]
+	for _, want := range []string{st.Key.Render("D-1"), st.roleStyle(domain.RolePO).Render("PO 2d"), st.Needed.Render("!")} {
+		if !strings.Contains(row, want) {
+			t.Errorf("row %q lacks %q", row, want)
+		}
+	}
+}
