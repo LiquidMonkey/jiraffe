@@ -1,0 +1,158 @@
+package ui
+
+import (
+	"errors"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
+)
+
+// fakeHistory reports a fixed set of changed issues and records calls.
+type fakeHistory struct {
+	tracking bool
+	changed  []string
+	err      error
+	opened   []string
+	seen     []string
+}
+
+func (f *fakeHistory) Opened(name string) error { f.opened = append(f.opened, name); return f.err }
+func (f *fakeHistory) Tracking() bool           { return f.tracking }
+func (f *fakeHistory) Changed([]domain.Issue) (map[string]bool, error) {
+	if !f.tracking {
+		return nil, nil
+	}
+	out := map[string]bool{}
+	for _, k := range f.changed {
+		if !slices.Contains(f.seen, k) {
+			out[k] = true
+		}
+	}
+	return out, f.err
+}
+func (f *fakeHistory) MarkSeen(issues ...domain.Issue) error {
+	for _, is := range issues {
+		f.seen = append(f.seen, is.Key)
+	}
+	return f.err
+}
+
+// historyModel loads attentionBoard with h; D-1 and D-3 changed. Assigning
+// is on, to test my own writes.
+func historyModel(t *testing.T, h *fakeHistory) Model {
+	t.Helper()
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	m := New(1, fakeSource{board: attentionBoard(now)}, Options{
+		History: h,
+		Assign:  func(string, string) error { return nil },
+	})
+	m.now = func() time.Time { return now }
+	return send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30}, loadedMsg{board: attentionBoard(now)})
+}
+
+// rowLine returns the list line of an issue, without colours.
+func rowLine(m Model, key string) string {
+	for _, line := range strings.Split(ansi.Strip(m.list.view()), "\n") {
+		if strings.Contains(line, key+" ") {
+			return line
+		}
+	}
+	return ""
+}
+
+func TestChangedMarkersShow(t *testing.T) {
+	h := &fakeHistory{tracking: true, changed: []string{"D-1", "D-3"}}
+	m := historyModel(t, h)
+	if !strings.HasPrefix(rowLine(m, "D-1"), "!●") || !strings.HasPrefix(rowLine(m, "D-3"), " ●") || strings.Contains(rowLine(m, "D-2"), "●") {
+		t.Errorf("rows:\n%s\n%s\n%s", rowLine(m, "D-1"), rowLine(m, "D-2"), rowLine(m, "D-3"))
+	}
+	if !strings.Contains(ansi.Strip(m.title()), "2 changed") {
+		t.Errorf("title = %q, want the changed count", ansi.Strip(m.title()))
+	}
+	if strings.Join(h.opened, ",") != "board 1" {
+		t.Errorf("opened = %v, want the board recorded once", h.opened)
+	}
+	m = send(t, m, press("r"), loadedMsg{board: m.board})
+	if len(h.opened) != 1 {
+		t.Errorf("opened = %v after a reload, want it recorded once per run", h.opened)
+	}
+}
+
+func TestOpeningDetailMarksSeen(t *testing.T) {
+	h := &fakeHistory{tracking: true, changed: []string{"D-1"}}
+	m := historyModel(t, h)
+	m = send(t, m, press("down"), press("enter")) // header, then D-1
+	if strings.Join(h.seen, ",") != "D-1" || m.changed["D-1"] {
+		t.Fatalf("seen = %v, changed = %v; want D-1 marked seen", h.seen, m.changed)
+	}
+	if !strings.Contains(ansi.Strip(m.detail.View()), "changed since you last looked") {
+		t.Error("the detail pane must still say it changed")
+	}
+	if strings.Contains(rowLine(m, "D-1"), "●") {
+		t.Error("the list marker must clear at once")
+	}
+}
+
+func TestMarkAllSeen(t *testing.T) {
+	h := &fakeHistory{tracking: true, changed: []string{"D-1", "D-3"}}
+	m := send(t, historyModel(t, h), press("A"))
+	if len(m.changed) != 0 || len(h.seen) != 2 || m.status != "marked 2 seen" {
+		t.Errorf("changed=%v seen=%v status=%q", m.changed, h.seen, m.status)
+	}
+	if m = send(t, m, press("A")); m.status != "nothing changed" {
+		t.Errorf("status = %q", m.status)
+	}
+}
+
+func TestMarkAllSeenOnlyVisible(t *testing.T) {
+	h := &fakeHistory{tracking: true, changed: []string{"D-1", "D-3"}}
+	m := historyModel(t, h)
+	m.query = "D-3"
+	m.rebuild()
+	m = send(t, m, press("A"))
+	if strings.Join(h.seen, ",") != "D-3" || !m.changed["D-1"] {
+		t.Errorf("seen = %v, want only the filtered D-3", h.seen)
+	}
+}
+
+func TestMyOwnWriteIsNotFlagged(t *testing.T) {
+	h := &fakeHistory{tracking: true}
+	m := historyModel(t, h)
+	m, cmd := update(m, assignedMsg{key: "D-3"})
+	if cmd == nil {
+		t.Fatal("want a reload")
+	}
+	h.changed = []string{"D-3"} // Jira updated it: my assign
+	m = send(t, m, loadedMsg{board: m.board})
+	if m.changed["D-3"] || !slices.Contains(h.seen, "D-3") {
+		t.Errorf("changed=%v seen=%v: my own assign must not be flagged", m.changed, h.seen)
+	}
+}
+
+func TestTrackingOff(t *testing.T) {
+	h := &fakeHistory{tracking: false, changed: []string{"D-1"}}
+	m := historyModel(t, h)
+	if strings.Contains(rowLine(m, "D-1"), "●") || strings.Contains(m.help.View(m.keys), "mark all seen") {
+		t.Error("no markers and no A key when tracking is off")
+	}
+	if m = send(t, m, press("A")); len(h.seen) != 0 {
+		t.Errorf("A marked %v with tracking off", h.seen)
+	}
+	if len(h.opened) != 1 {
+		t.Errorf("opened = %v: the recent list works without tracking", h.opened)
+	}
+}
+
+func TestHistoryErrorShowsInTitle(t *testing.T) {
+	h := &fakeHistory{tracking: true, err: errors.New("disk full")}
+	m := historyModel(t, h)
+	if m.state != stateReady || !strings.Contains(m.status, "history: disk full") {
+		t.Errorf("state=%v status=%q, want the board shown and the error in the title", m.state, m.status)
+	}
+}

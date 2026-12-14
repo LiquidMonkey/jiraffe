@@ -44,6 +44,11 @@ type listModel struct {
 	width, height int // height includes the column header line
 	focused       bool
 	keys          table.KeyMap
+	// changed holds the keys of issues changed since I last saw them,
+	// shared with the model so clearing one shows at once; mark is the
+	// glyph drawn for them.
+	changed map[string]bool
+	mark    string
 }
 
 func newList() listModel {
@@ -199,10 +204,15 @@ func (l listModel) renderRow(r row, selected bool) string {
 		case is.AssigneeID != "" && is.AssigneeID == l.me:
 			assignee = st.Mine.Render(assignee)
 		}
-		marker := strings.Repeat(" ", rowIndent)
+		// The indent holds two markers: ! waits on me, then changed.
+		needed, changed := " ", " "
 		if r.needed {
-			marker = st.Needed.Render("!") + " "
+			needed = st.Needed.Render("!")
 		}
+		if l.changed[is.Key] {
+			changed = st.Changed.Render(l.mark)
+		}
+		marker := needed + changed
 		line = fit(marker+cells(st.Key.Render(is.Key), st.statusStyle(is.StatusCategory).Render(is.Status), r.styled, assignee, is.Summary, l.summaryWidth()), l.width)
 	}
 	if !selected {

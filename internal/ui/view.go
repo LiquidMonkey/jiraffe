@@ -247,6 +247,9 @@ func (m Model) title() string {
 		count = fmt.Sprintf("%d of %d issues", n, m.board.Total)
 	}
 	parts = append(parts, st.Faint.Render(count))
+	if n := m.changedCount(); n > 0 {
+		parts = append(parts, st.Changed.Render(fmt.Sprintf("%d changed", n)))
+	}
 	if m.status != "" {
 		parts = append(parts, st.Status.Render(m.status))
 	}

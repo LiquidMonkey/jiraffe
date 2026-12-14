@@ -29,6 +29,7 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
 	"github.com/LiquidMonkey/jiraffe/internal/source"
+	"github.com/LiquidMonkey/jiraffe/internal/store"
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
 
@@ -107,6 +108,12 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 			return client.TransitionIssue(ctx, issueKey, transitionID)
 		}
 	}
+	// One local state file holds the recent boards and seen times; with
+	// both settings off jiraffe neither reads nor writes it.
+	var history ui.History
+	if cfg.RecentBoards || cfg.TrackChanges {
+		history = store.NewHistory(store.New(store.Path(getenv)), boardID, cfg.RecentBoards, cfg.TrackChanges)
+	}
 	opts := ui.Options{
 		Open: func(issueKey string) error {
 			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
@@ -118,6 +125,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		// Transitions and Transition are set together, or not at all.
 		Transitions: transitions,
 		Transition:  transition,
+		History:     history,
 		OpenAttachment: func(a domain.Attachment) error {
 			return opener.Open(jira.AttachmentURL(cfg.BaseURL, a))
 		},

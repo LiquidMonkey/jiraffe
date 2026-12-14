@@ -1,0 +1,188 @@
+package store
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
+)
+
+var t0 = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
+
+// newStore returns a store in a fresh temp dir (in a subdir that does not
+// exist yet) with a fixed clock.
+func newStore(t *testing.T) (*Store, *time.Time) {
+	t.Helper()
+	now := t0
+	s := New(filepath.Join(t.TempDir(), "jiraffe", "state.json"))
+	s.now = func() time.Time { return now }
+	return s, &now
+}
+
+func issue(key string, updated time.Time) domain.Issue {
+	return domain.Issue{Key: key, Updated: updated}
+}
+
+func TestPath(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	if got := Path(env(map[string]string{"HOME": "/home/u"})); got != "/home/u/.local/state/jiraffe/state.json" {
+		t.Errorf("Path = %q", got)
+	}
+	if got := Path(env(map[string]string{"HOME": "/home/u", "XDG_STATE_HOME": "/xdg"})); got != "/xdg/jiraffe/state.json" {
+		t.Errorf("Path = %q", got)
+	}
+}
+
+func TestFirstLookMarksNothingThenChangesShow(t *testing.T) {
+	s, _ := newStore(t)
+	h := NewHistory(s, 112, true, true)
+	issues := []domain.Issue{issue("D-1", t0.Add(-time.Hour)), issue("D-2", t0.Add(-time.Hour))}
+
+	changed, err := h.Changed(issues)
+	if err != nil || len(changed) != 0 {
+		t.Fatalf("first look: changed=%v err=%v, want nothing", changed, err)
+	}
+	// Next run: D-2 was updated in Jira, D-3 is new.
+	issues[1].Updated = t0
+	issues = append(issues, issue("D-3", t0))
+	changed, err = NewHistory(s, 112, true, true).Changed(issues)
+	if err != nil || len(changed) != 1 || !changed["D-2"] {
+		t.Errorf("changed = %v (err %v), want only D-2: new issues are not marked", changed, err)
+	}
+	// Seeing D-2 clears it; D-3 was recorded silently and stays clear.
+	if err := h.MarkSeen(issues[1]); err != nil {
+		t.Fatal(err)
+	}
+	if changed, _ = h.Changed(issues); len(changed) != 0 {
+		t.Errorf("after MarkSeen changed = %v, want nothing", changed)
+	}
+}
+
+func TestMarkSeenNeverMovesBack(t *testing.T) {
+	s, _ := newStore(t)
+	h := NewHistory(s, 1, false, true)
+	h.MarkSeen(issue("D-1", t0))
+	h.MarkSeen(issue("D-1", t0.Add(-time.Hour)))
+	st, _ := s.Load()
+	if got := st.Boards["1"].Seen["D-1"]; !got.Equal(t0) {
+		t.Errorf("seen = %v, want %v", got, t0)
+	}
+}
+
+func TestSettingsOff(t *testing.T) {
+	s, _ := newStore(t)
+	h := NewHistory(s, 1, false, false)
+	if err := h.Opened("Board"); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := h.Changed([]domain.Issue{issue("D-1", t0)}); changed != nil || err != nil {
+		t.Errorf("tracking off: changed=%v err=%v", changed, err)
+	}
+	h.MarkSeen(issue("D-1", t0))
+	if _, err := os.Stat(s.path); !os.IsNotExist(err) {
+		t.Errorf("with both settings off no file may be written (stat err %v)", err)
+	}
+}
+
+func TestRecentOnlyAndTrackOnly(t *testing.T) {
+	s, _ := newStore(t)
+	NewHistory(s, 1, true, false).Opened("Website")
+	NewHistory(s, 2, false, true).Changed([]domain.Issue{issue("D-1", t0)})
+	st, err := s.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b := st.Boards["1"]; b == nil || b.Name != "Website" || !b.Recent || b.Seen != nil {
+		t.Errorf("board 1 = %+v, want recent, no seen times", b)
+	}
+	if b := st.Boards["2"]; b == nil || b.Recent || len(b.Seen) != 1 {
+		t.Errorf("board 2 = %+v, want seen times, not recent", b)
+	}
+}
+
+func TestUpdateKeepsOtherBoards(t *testing.T) {
+	// Two jiraffe windows: each save re-reads the file.
+	s, _ := newStore(t)
+	other := New(s.path)
+	other.now = s.now
+	NewHistory(s, 1, true, false).Opened("One")
+	NewHistory(other, 2, true, false).Opened("Two")
+	NewHistory(s, 1, true, false).Opened("One again")
+	st, _ := s.Load()
+	if len(st.Boards) != 2 || st.Boards["2"].Name != "Two" || st.Boards["1"].Name != "One again" {
+		t.Errorf("boards = %+v", st.Boards)
+	}
+}
+
+func TestPrune(t *testing.T) {
+	s, now := newStore(t)
+	NewHistory(s, 1, true, true).Changed([]domain.Issue{issue("OLD", t0.Add(-100*24*time.Hour)), issue("NEW", t0)})
+	NewHistory(s, 2, true, false).Opened("Stale board")
+
+	*now = t0.Add(60 * 24 * time.Hour)
+	NewHistory(s, 1, true, true).Opened("Board") // any save prunes
+	st, _ := s.Load()
+	if _, ok := st.Boards["1"].Seen["OLD"]; ok {
+		t.Error("issue not updated for 100 days was kept")
+	}
+	if _, ok := st.Boards["1"].Seen["NEW"]; !ok {
+		t.Error("recent issue was dropped")
+	}
+	if _, ok := st.Boards["2"]; !ok {
+		t.Error("board opened 60 days ago was dropped")
+	}
+
+	*now = t0.Add(91 * 24 * time.Hour)
+	NewHistory(s, 1, true, true).Opened("Board")
+	if st, _ = s.Load(); st.Boards["2"] != nil {
+		t.Error("board not opened for 91 days was kept")
+	}
+}
+
+func TestForget(t *testing.T) {
+	s, _ := newStore(t)
+	NewHistory(s, 1, true, true).Opened("One")
+	NewHistory(s, 2, true, true).Opened("Two")
+	if err := s.Forget(1); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := s.Load()
+	if st.Boards["1"] != nil || st.Boards["2"] == nil {
+		t.Errorf("boards = %v", st.Boards)
+	}
+}
+
+func TestBrokenFileStartsFresh(t *testing.T) {
+	s, _ := newStore(t)
+	os.MkdirAll(filepath.Dir(s.path), 0o700)
+	os.WriteFile(s.path, []byte("{not json"), 0o600)
+	if st, err := s.Load(); err == nil || len(st.Boards) != 0 || !strings.Contains(err.Error(), "broken") {
+		t.Errorf("Load = %v, %v; want an empty state and an error", st, err)
+	}
+	// The next write replaces it, and still reports it once.
+	if err := NewHistory(s, 1, true, false).Opened("One"); err == nil {
+		t.Error("want the broken-file error on the write that replaced it")
+	}
+	if st, err := s.Load(); err != nil || st.Boards["1"] == nil {
+		t.Errorf("after replace: %v, %v", st, err)
+	}
+}
+
+func TestFileIsPrivateAndNoTempLeft(t *testing.T) {
+	s, _ := newStore(t)
+	NewHistory(s, 1, true, false).Opened("One")
+	fi, err := os.Stat(s.path)
+	if err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("stat = %v, %v; want mode 0600", fi, err)
+	}
+	if di, _ := os.Stat(filepath.Dir(s.path)); di.Mode().Perm() != 0o700 {
+		t.Errorf("dir mode = %v, want 0700", di.Mode().Perm())
+	}
+	entries, _ := os.ReadDir(filepath.Dir(s.path))
+	if len(entries) != 1 {
+		t.Errorf("dir holds %d files, want only state.json", len(entries))
+	}
+}

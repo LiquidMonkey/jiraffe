@@ -27,6 +27,7 @@ type theme struct {
 	Mine                      color.Color // my name as assignee
 	Warn                      color.Color // the ! marker and stale issues
 	Checklist                 color.Color
+	Changed                   color.Color // issues changed since I last saw them
 }
 
 // ansiTheme uses ANSI colour numbers: 0-7 normal, 8-15 bright.
@@ -49,6 +50,7 @@ var ansiTheme = theme{
 	Mine:       lipgloss.Color("12"),
 	Warn:       lipgloss.Color("1"),
 	Checklist:  lipgloss.Color("4"),
+	Changed:    lipgloss.Color("14"),
 }
 
 // styles are the lipgloss styles the UI draws with, built from one theme.
@@ -57,7 +59,7 @@ type styles struct {
 
 	Title, Badge, TitleAccent, Faint, Status lipgloss.Style
 	ColumnHead, Group, Cursor, BlurCursor    lipgloss.Style
-	Key, Needed, Stale, Mine                 lipgloss.Style
+	Key, Needed, Stale, Mine, Changed        lipgloss.Style
 	Section, CommentHead                     lipgloss.Style
 	HelpKey, HelpDesc                        lipgloss.Style
 	// Popup text on Panel and Card: normal and secondary.
@@ -85,6 +87,7 @@ func newStyles(th theme) styles {
 		Needed:      s.Foreground(th.Warn).Bold(true),
 		Stale:       s.Foreground(th.Warn),
 		Mine:        s.Foreground(th.Mine),
+		Changed:     s.Foreground(th.Changed).Bold(true),
 		Section:     s.Foreground(th.Accent).Bold(true),
 		CommentHead: s.Bold(true),
 		HelpKey:     s.Foreground(th.Accent),

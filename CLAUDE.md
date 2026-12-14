@@ -12,6 +12,7 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 - `internal/domain` — issue model, grouping, attention signals, wiki markup
 - `internal/ui` — Bubble Tea model (`app.go`), list/detail/search views, keys
 - `internal/config`, `internal/browser` — config file, opening issues
+- `internal/store` — local state file (recent boards, seen times; ADR 0004), never sent to Jira
 
 ## Hard rules
 

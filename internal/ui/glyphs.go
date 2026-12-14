@@ -14,8 +14,11 @@ var StaleGlyph = Glyph{Name: "stale: days in status", Nerd: "\U000F051F", Plain:
 // ChecklistGlyph marks ticked of total checklist items.
 var ChecklistGlyph = Glyph{Name: "checklist: items ticked of total", Nerd: "\U000F0756", Plain: "☐"} // nf-md-format_list_checks
 
+// ChangedGlyph marks an issue Jira updated after I last saw it.
+var ChangedGlyph = Glyph{Name: "changed since you last looked", Nerd: "\uF444", Plain: "●"} // nf-oct-dot_fill
+
 // Glyphs lists every glyph jiraffe uses, for jiraffe --glyphs.
-var Glyphs = []Glyph{StaleGlyph, ChecklistGlyph}
+var Glyphs = []Glyph{StaleGlyph, ChecklistGlyph, ChangedGlyph}
 
 // For returns the Nerd Font or the plain version.
 func (g Glyph) For(nerd bool) string {

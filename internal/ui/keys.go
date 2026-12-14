@@ -18,6 +18,8 @@ type keyMap struct {
 	// writes to Jira (assign, status) all sit behind it, so the plain keys
 	// only change the view.
 	Edit key.Binding
+	// SeenAll marks every visible changed issue as seen.
+	SeenAll key.Binding
 	// OpenBrowser opens the issue in the browser; Open shows details.
 	OpenBrowser key.Binding
 	// Attachment opens attachment 1-9 of the selected issue.
@@ -57,6 +59,10 @@ func newKeyMap(nav table.KeyMap) keyMap {
 		Edit: key.NewBinding(
 			key.WithKeys("e"),
 			key.WithHelp("e", "edit"),
+		),
+		SeenAll: key.NewBinding(
+			key.WithKeys("A"),
+			key.WithHelp("A", "mark all seen"),
 		),
 		OpenBrowser: key.NewBinding(
 			key.WithKeys("o"),
@@ -112,6 +118,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 		{k.Open, k.Close, k.Switch, k.Fold},
 		{k.OpenBrowser, k.Attachment, k.Search, k.Refresh},
 		{k.Needed, k.Edit, k.Group, k.View},
+		{k.SeenAll},
 		{k.Help, k.Quit},
 	}
 }

@@ -14,7 +14,8 @@ import (
 const latestComments = 3
 
 // renderDetail renders one issue for a pane of the given width.
-func renderDetail(is domain.Issue, a domain.Attention, width int, now time.Time) string {
+// changed adds a line saying Jira updated it since I last looked.
+func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, now time.Time) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	var b strings.Builder
 
@@ -22,6 +23,9 @@ func renderDetail(is domain.Issue, a domain.Attention, width int, now time.Time)
 	b.WriteString("\n")
 	if a.Needed {
 		b.WriteString(wrap.Render(st.Needed.Render("! waiting on you: "+neededReason(a))) + "\n")
+	}
+	if changed {
+		b.WriteString(wrap.Render(st.Changed.Render("changed since you last looked")) + "\n")
 	}
 	assignee := is.Assignee
 	if assignee == "" {
@@ -188,7 +192,13 @@ func (m *Model) renderDetail(toTop bool) {
 	if r.header {
 		m.detail.SetContent(renderGroupDetail(r, m.detail.Width()))
 	} else {
-		m.detail.SetContent(renderDetail(r.issue, m.attn[r.issue.Key], m.detail.Width(), m.now()))
+		// Showing an issue marks it seen; the detail keeps saying it
+		// changed while it stays on screen.
+		if m.changed[r.issue.Key] {
+			m.justSeen = r.issue.Key
+			m.markSeen(r.issue)
+		}
+		m.detail.SetContent(renderDetail(r.issue, m.attn[r.issue.Key], m.justSeen == r.issue.Key, m.detail.Width(), m.now()))
 	}
 	if toTop {
 		m.detail.GotoTop()

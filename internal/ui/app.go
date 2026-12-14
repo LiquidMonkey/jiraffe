@@ -52,6 +52,22 @@ type Options struct {
 	// one; both must be set for "change status" in the edit menu.
 	Transitions func(issueKey string) ([]domain.Transition, error)
 	Transition  func(issueKey, transitionID string) error
+	// History is the board's local memory (recent list, seen times); nil
+	// keeps nothing.
+	History History
+}
+
+// History is what the UI needs from the local state (internal/store).
+type History interface {
+	// Opened records the board for the recent list.
+	Opened(boardName string) error
+	// Tracking reports whether change markers are on.
+	Tracking() bool
+	// Changed returns the issues Jira updated after I last saw them, and
+	// records new issues as seen.
+	Changed(issues []domain.Issue) (map[string]bool, error)
+	// MarkSeen records the issues' current updated times as seen.
+	MarkSeen(issues ...domain.Issue) error
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
@@ -126,6 +142,16 @@ type Model struct {
 
 	// status is a one-off message for the title line, e.g. "opened X".
 	status string
+	// changed holds the issues changed since I last saw them; justSeen is
+	// the one the detail pane cleared, still shown as changed there.
+	changed  map[string]bool
+	justSeen string
+	// wrote holds issues I just changed through e; after the reload they
+	// are marked seen, so my own change is not flagged.
+	wrote map[string]bool
+	// opened is set once the board is recorded in the recent list.
+	opened bool
+
 	// dialog is the open popup (edit menu, status picker, confirmation);
 	// its zero value means none.
 	dialog dialog
@@ -176,6 +202,8 @@ func New(boardID int, source Source, opts Options) Model {
 	keys.OpenBrowser.SetEnabled(opts.Open != nil)
 	keys.Attachment.SetEnabled(opts.OpenAttachment != nil)
 	keys.Edit.SetEnabled(opts.canAssign() || opts.canTransition())
+	keys.SeenAll.SetEnabled(opts.History != nil && opts.History.Tracking())
+	list.mark = ChangedGlyph.For(opts.NerdFont)
 	return Model{
 		boardID: boardID,
 		source:  source,
@@ -220,6 +248,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.state = stateReady
 		m.board = msg.board
 		m.loadedAll = msg.includeDone
+		m.trackHistory()
 		m.assess()
 		m.rebuild()
 		m.layout()
@@ -243,6 +272,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = "could not assign " + msg.key + ": " + msg.err.Error()
 			return m, nil
 		}
+		m.noteWrite(msg.key)
 		next, cmd := m.reload()
 		nm := next.(Model)
 		nm.status = "assigned " + msg.key + " to you"
@@ -256,6 +286,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.status = "could not change the status of " + msg.key + ": " + msg.err.Error()
 			return m, nil
 		}
+		m.noteWrite(msg.key)
 		next, cmd := m.reload()
 		nm := next.(Model)
 		nm.status = "moved " + msg.key + " to " + msg.to
@@ -327,6 +358,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openAttachment(int(msg.String()[0] - '1'))
 	case key.Matches(msg, m.keys.Edit):
 		return m.openEdit()
+	case key.Matches(msg, m.keys.SeenAll):
+		return m.markAllSeen()
 	case key.Matches(msg, m.keys.Needed):
 		m.neededOnly = !m.neededOnly
 		m.rebuild()
@@ -422,6 +455,7 @@ func (m *Model) rebuild() {
 	groups := domain.GroupIssues(m.visibleIssues(), m.groupBy, m.board.Columns)
 	now := m.now()
 	m.list.me = m.board.Me
+	m.list.changed = m.changed
 	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, string, bool) {
 		a := m.attn[is.Key]
 		return SignalText(a, is.Checklist, now, m.opts.NerdFont), styledSignal(a, is.Checklist, now, m.opts.NerdFont), a.Needed

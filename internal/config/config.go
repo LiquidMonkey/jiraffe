@@ -82,6 +82,11 @@ type Config struct {
 	// AllowTransition (allow_edits: [status]) enables changing an issue's
 	// status through a workflow transition. Off by default.
 	AllowTransition bool
+	// RecentBoards remembers opened boards for the start screen;
+	// TrackChanges marks issues changed since you last saw them. Both on
+	// by default; both off means jiraffe writes no state file.
+	RecentBoards bool
+	TrackChanges bool
 }
 
 // fileConfig is the YAML file's shape. Unknown keys are rejected, so a
@@ -95,6 +100,8 @@ type fileConfig struct {
 	Browser               []string `yaml:"browser"`
 	NerdFont              bool     `yaml:"nerd_font"`
 	AllowEdits            []string `yaml:"allow_edits"`
+	RecentBoards          *bool    `yaml:"recent_boards"`
+	TrackChanges          *bool    `yaml:"track_changes"`
 	// LegacyAllowAssign is the setting allow_edits replaced; it is only
 	// read to point at the new one.
 	LegacyAllowAssign *bool `yaml:"allow_assign"`
@@ -144,6 +151,8 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		StaleDays:             DefaultStaleDays,
 		Browser:               fc.Browser,
 		NerdFont:              fc.NerdFont,
+		RecentBoards:          fc.RecentBoards == nil || *fc.RecentBoards,
+		TrackChanges:          fc.TrackChanges == nil || *fc.TrackChanges,
 	}
 	if fc.LegacyAllowAssign != nil {
 		return Config{}, fmt.Errorf("%s: allow_assign was replaced by allow_edits: use allow_edits: [assign]", path)

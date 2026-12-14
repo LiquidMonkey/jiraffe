@@ -67,6 +67,8 @@ stale_days: 5
 browser: []          # e.g. [wslview]; empty: auto-detect
 nerd_font: false
 allow_edits: []      # any of: assign, status (see "Editing issues")
+recent_boards: true  # see "Local state"
+track_changes: true
 ```
 
 Unknown keys are rejected, so a token pasted into the file fails loudly.
@@ -104,6 +106,7 @@ whole board.
 | `g` | group by column → parent → assignee |
 | `v` | switch digest (open issues) / all cards |
 | `n` | show only issues that need me |
+| `A` | mark all shown issues as seen (clears the `●` markers) |
 | `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
 | `/` | filter by key, summary, status, assignee or parent |
 | `o` | open the issue in the browser |
@@ -131,6 +134,28 @@ whole board.
 Jira Cloud hides other users' email addresses, so roles come from Jira group
 membership (`po_groups`, then `internal_group_prefixes`).
 
+### Changed since you last looked
+
+With `track_changes: true` (the default), `●` after the `!` column marks an
+issue that Jira updated after you last saw it: a comment, a status change,
+any edit. The title line counts them. Opening an issue in the detail pane
+marks it seen, and `A` marks every shown issue seen (the filter and `n`
+apply). Changes you make yourself with `e` are not marked.
+
+Only changes after a first look count. The first time jiraffe shows a
+board, or an issue it has not seen before, nothing is marked: it is
+recorded as seen.
+
+### Local state
+
+jiraffe remembers boards in one file, `~/.local/state/jiraffe/state.json`
+(or `$XDG_STATE_HOME/jiraffe/state.json`): the boards you opened
+(`recent_boards`) and, per issue, the update time you last saw
+(`track_changes`). Nothing in it is sent to Jira. Boards not opened and
+issues not updated for 90 days are dropped automatically, so the file stays
+small. Deleting it is safe: jiraffe starts fresh with nothing marked. With
+both settings off jiraffe neither reads nor writes it.
+
 ### Glyphs
 
 jiraffe uses plain Unicode by default, which every font has. With
@@ -140,6 +165,7 @@ jiraffe uses plain Unicode by default, which every font has. With
 |---------|---------|-------------------|
 | Stale: days in status | `⧖` U+29D6 | `nf-md-timer_sand` U+F051F |
 | Checklist: items ticked of total | `☐` U+2610 | `nf-md-format_list_checks` U+F0756 |
+| Changed since you last looked | `●` U+25CF | `nf-oct-dot_fill` U+F444 |
 
 `jiraffe --glyphs` prints them in your terminal. If the Nerd Font column
 shows a box or nothing, your font lacks them: leave `nerd_font` off.

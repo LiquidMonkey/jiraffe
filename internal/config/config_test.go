@@ -51,6 +51,8 @@ func TestLoadEnvOnlyUsesDefaults(t *testing.T) {
 		InternalGroupPrefixes: []string{"flink-"},
 		POGroups:              []string{"flink-product-owner"},
 		StaleDays:             5,
+		RecentBoards:          true,
+		TrackChanges:          true,
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("cfg = %+v\nwant  %+v", cfg, want)
@@ -197,5 +199,13 @@ func TestInit(t *testing.T) {
 	}
 	if raw, _ := os.ReadFile(path); string(raw) != "mine" {
 		t.Error("Init overwrote an existing file")
+	}
+}
+
+func TestHistorySettings(t *testing.T) {
+	base := "url: https://x.atlassian.net\nemail: a@example.com\n"
+	cfg, err := Load(env(with(nil)), files(map[string]string{cfgPath: base + "recent_boards: false\ntrack_changes: false\n"}))
+	if err != nil || cfg.RecentBoards || cfg.TrackChanges {
+		t.Errorf("cfg=%+v err=%v, want both off", cfg, err)
 	}
 }
