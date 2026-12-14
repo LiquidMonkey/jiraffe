@@ -15,9 +15,10 @@ jiraffe · Website Backlog · Sprint 12 · digest · by column · 26 issues
 ! WEB-1311   In progress    PO 2d        Alex               BE - Documentation
 ```
 
-jiraffe only reads from Jira, with one opt-in exception: with
-`allow_assign: true` it can assign an issue to you. It never creates,
-edits, transitions or comments.
+jiraffe only reads from Jira, with two opt-in exceptions: with
+`allow_assign: true` it can assign an issue to you, and with
+`allow_transition: true` it can change an issue's status. It never creates,
+edits fields or comments.
 
 ## Install
 
@@ -66,9 +67,12 @@ stale_days: 5
 # Draw Nerd Font glyphs instead of plain Unicode ones. Run jiraffe --glyphs
 # to see whether your terminal font has them.
 # nerd_font: true
-# Let the a key assign the selected issue to you (asks y/n first). This is
-# jiraffe's only write to Jira; leave it out to stay read-only.
+# Writes to Jira, both off by default, both in the e (edit) menu and asked
+# y/n first. Leave them out to stay read-only.
+# Assign the selected issue to you:
 # allow_assign: true
+# Change the selected issue's status (a workflow transition):
+# allow_transition: true
 ```
 
 Unknown keys are rejected, so a token pasted into the file fails loudly.
@@ -105,7 +109,7 @@ whole board.
 | `g` | group by column → parent → assignee |
 | `v` | switch digest (open issues) / all cards |
 | `n` | show only issues that need me |
-| `a` | assign the issue to me, after a `y`/`n` question (needs `allow_assign: true`) |
+| `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
 | `/` | filter by key, summary, status, assignee or parent |
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
@@ -157,13 +161,24 @@ the URL), then:
 - **macOS:** `open`.
 - **Linux:** `xdg-open`.
 
-### Assigning to yourself
+### Editing issues
 
-With `allow_assign: true` in the config, `a` opens a dialog asking whether
-to assign the selected issue to you. `y` assigns the selected issue to you and reloads
-the board; any other key cancels. Issues that are already yours are
-skipped. Your API token needs permission to assign issues in the project;
-otherwise Jira's error shows in the title line.
+The plain keys only change what you see. Changes to an issue in Jira sit
+behind `e`, which opens the edit menu for the selected issue. The menu shows
+only the actions enabled in the config, and `e` is hidden when none is.
+Every change asks `y`/`n` before anything is sent; any other key cancels.
+After a change the board reloads. When Jira refuses, its error shows in the
+title line.
+
+- **`e a`: assign to me** (`allow_assign: true`). Asks whether to assign
+  the issue to you. Issues that are already yours are skipped. Your API
+  token needs permission to assign issues in the project.
+- **`e s`: change status** (`allow_transition: true`). jiraffe asks Jira
+  which transitions the workflow allows from the current status, and lists
+  them by target status. Pick one with `j`/`k` and `enter`, or its number,
+  then confirm with `y`. Transitions that need extra fields (a resolution,
+  for example) fail with Jira's error: use `o` and change those in the
+  browser.
 
 ### Attachments
 

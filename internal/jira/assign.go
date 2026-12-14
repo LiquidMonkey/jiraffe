@@ -10,9 +10,10 @@ import (
 	"net/url"
 )
 
-// AssignIssue sets an issue's assignee. It is jiraffe's only write call
-// (see docs/adr/0002-allow-assigning-issues.md): keep it the only one, and
-// do not turn it into a generic write helper.
+// AssignIssue sets an issue's assignee. It is one of jiraffe's two write
+// calls, with TransitionIssue (see docs/adr/0002-allow-assigning-issues.md
+// and 0003): a new write needs its own method and ADR, and this must not
+// turn into a generic write helper.
 func (c *Client) AssignIssue(ctx context.Context, issueKey, accountID string) error {
 	// Only a well-formed key goes into the path (issueKeyPattern: checklist.go).
 	if !issueKeyPattern.MatchString(issueKey) {

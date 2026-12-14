@@ -15,6 +15,18 @@ const (
 	CategoryDone       StatusCategory = "done"
 )
 
+// Transition is a workflow step that moves an issue to another status.
+// Jira has no "set status": the allowed transitions depend on the workflow
+// and the issue's current status, and a status changes by running one.
+type Transition struct {
+	ID   string // numeric transition id, sent back to run it
+	Name string // the transition's own name, often the target status
+	// ToID, To and ToCategory describe the status it leads to.
+	ToID       string
+	To         string
+	ToCategory StatusCategory
+}
+
 // Issue is the subset of a Jira issue that jiraffe shows.
 type Issue struct {
 	Key            string

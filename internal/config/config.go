@@ -60,9 +60,12 @@ type Config struct {
 	// NerdFont draws Nerd Font glyphs; off by default, since without the
 	// font they render as boxes.
 	NerdFont bool
-	// AllowAssign enables the one write jiraffe can do: assigning an issue
+	// AllowAssign enables one of jiraffe's two writes: assigning an issue
 	// to yourself. Off by default, so jiraffe stays read-only.
 	AllowAssign bool
+	// AllowTransition enables the other write: changing an issue's status
+	// through a workflow transition. Off by default.
+	AllowTransition bool
 }
 
 // fileConfig is the YAML file's shape. Unknown keys are rejected, so a
@@ -76,6 +79,7 @@ type fileConfig struct {
 	Browser               []string `yaml:"browser"`
 	NerdFont              bool     `yaml:"nerd_font"`
 	AllowAssign           bool     `yaml:"allow_assign"`
+	AllowTransition       bool     `yaml:"allow_transition"`
 }
 
 // Path returns the config file path: $JIRAFFE_CONFIG, else
@@ -122,6 +126,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		Browser:               fc.Browser,
 		NerdFont:              fc.NerdFont,
 		AllowAssign:           fc.AllowAssign,
+		AllowTransition:       fc.AllowTransition,
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	if fc.StaleDays != nil {

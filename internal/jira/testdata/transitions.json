@@ -1,0 +1,49 @@
+{
+  "expand": "transitions",
+  "transitions": [
+    {
+      "id": "11",
+      "name": "To do",
+      "hasScreen": false,
+      "isGlobal": true,
+      "isInitial": false,
+      "isAvailable": true,
+      "isConditional": false,
+      "to": {
+        "self": "https://example.atlassian.net/rest/api/2/status/10000",
+        "id": "10000",
+        "name": "To do",
+        "statusCategory": { "id": 2, "key": "new", "name": "To Do" }
+      }
+    },
+    {
+      "id": "21",
+      "name": "Start\u001b[31m work",
+      "hasScreen": false,
+      "isGlobal": true,
+      "isInitial": false,
+      "isAvailable": true,
+      "isConditional": false,
+      "to": {
+        "id": "3",
+        "name": "In progress",
+        "statusCategory": { "id": 4, "key": "indeterminate", "name": "In Progress" }
+      }
+    },
+    {
+      "id": "31",
+      "name": "Done",
+      "isAvailable": false,
+      "to": {
+        "id": "10001",
+        "name": "Done",
+        "statusCategory": { "id": 3, "key": "done", "name": "Done" }
+      }
+    },
+    {
+      "id": "../41",
+      "name": "Sneaky",
+      "to": { "id": "10002", "name": "Sneaky", "statusCategory": { "key": "done" } }
+    }
+  ]
+}

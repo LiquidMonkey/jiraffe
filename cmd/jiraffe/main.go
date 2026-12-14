@@ -83,6 +83,20 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 			return client.AssignIssue(ctx, issueKey, accountID)
 		}
 	}
+	var transitions func(issueKey string) ([]domain.Transition, error)
+	var transition func(issueKey, transitionID string) error
+	if cfg.AllowTransition {
+		transitions = func(issueKey string) ([]domain.Transition, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			return client.Transitions(ctx, issueKey)
+		}
+		transition = func(issueKey, transitionID string) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			return client.TransitionIssue(ctx, issueKey, transitionID)
+		}
+	}
 	opts := ui.Options{
 		Open: func(issueKey string) error {
 			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
@@ -91,6 +105,9 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		// API token never leaves jiraffe.
 		NerdFont: cfg.NerdFont,
 		Assign:   assign,
+		// Transitions and Transition are set together, or not at all.
+		Transitions: transitions,
+		Transition:  transition,
 		OpenAttachment: func(a domain.Attachment) error {
 			return opener.Open(jira.AttachmentURL(cfg.BaseURL, a))
 		},
