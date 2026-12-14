@@ -142,8 +142,11 @@ membership (`po_groups`, then `internal_group_prefixes`).
 first (`recent_boards: true`). `enter` opens one. `/` searches Jira for
 boards by name, and by project key when the text looks like one (`GOUD`);
 `esc` goes back to the recent list. Typing a number opens that board id.
-`d` forgets a board: it leaves the recent list and its seen times are
-deleted. That only changes jiraffe's own history; Jira is not touched. In a
+A board opens with the grouping (`g`) and digest/all view (`v`) you
+last used on it. The text filter (`/`) and "needs me" (`n`) always start
+off, since a filter you forgot about would hide issues.
+`d` forgets a board: it leaves the recent list, and its seen times and
+remembered view are deleted. That only changes jiraffe's own history; Jira is not touched. In a
 board, `b` comes back here.
 
 ### Changed since you last looked
@@ -162,7 +165,7 @@ recorded as seen.
 
 jiraffe remembers boards in one file, `~/.local/state/jiraffe/state.json`
 (or `$XDG_STATE_HOME/jiraffe/state.json`): the boards you opened
-(`recent_boards`) and, per issue, the update time you last saw
+and how you left each one (`recent_boards`) and, per issue, the update time you last saw
 (`track_changes`). Nothing in it is sent to Jira. Boards not opened and
 issues not updated for 90 days are dropped automatically, so the file stays
 small. Deleting it is safe: jiraffe starts fresh with nothing marked. With

@@ -74,6 +74,11 @@ type History interface {
 	Changed(issues []domain.Issue) (map[string]bool, error)
 	// MarkSeen records the issues' current updated times as seen.
 	MarkSeen(issues ...domain.Issue) error
+	// LastView returns the grouping (domain.GroupBy name) and digest/all
+	// view last used on the board; ok is false when none is remembered.
+	LastView() (groupBy string, all bool, ok bool)
+	// SaveView remembers the grouping and digest/all view.
+	SaveView(groupBy string, all bool) error
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
@@ -211,7 +216,7 @@ func New(boardID int, source Source, opts Options) Model {
 	keys.SeenAll.SetEnabled(opts.History != nil && opts.History.Tracking())
 	keys.Back.SetEnabled(opts.Back)
 	list.mark = ChangedGlyph.For(opts.NerdFont)
-	return Model{
+	m := Model{
 		boardID: boardID,
 		source:  source,
 		opts:    opts,
@@ -225,6 +230,8 @@ func New(boardID int, source Source, opts Options) Model {
 		detail:  viewport.New(),
 		help:    newHelp(),
 	}
+	m.restoreView()
+	return m
 }
 
 // Init starts the spinner and the board fetch in parallel.
@@ -343,6 +350,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch {
 	case key.Matches(msg, m.keys.View):
 		m.showAll = !m.showAll
+		m.saveView()
 		return m.reload()
 	case key.Matches(msg, m.keys.Refresh):
 		return m.reload()
@@ -376,6 +384,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, m.keys.Group):
 		m.groupBy = m.groupBy.Next()
+		m.saveView()
 		m.rebuild()
 		m.syncDetail()
 		return m, nil

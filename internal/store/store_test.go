@@ -198,3 +198,24 @@ func TestRecent(t *testing.T) {
 		t.Errorf("Recent = %+v, %v; want 2 then 1", got, err)
 	}
 }
+
+func TestView(t *testing.T) {
+	s, _ := newStore(t)
+	h := NewHistory(s, 1, true, false)
+	if _, _, ok := h.LastView(); ok {
+		t.Error("no view remembered yet")
+	}
+	if err := h.SaveView("assignee", true); err != nil {
+		t.Fatal(err)
+	}
+	if g, all, ok := NewHistory(s, 1, true, false).LastView(); !ok || g != "assignee" || !all {
+		t.Errorf("LastView = %q %v %v", g, all, ok)
+	}
+	off := NewHistory(s, 1, false, true)
+	if _, _, ok := off.LastView(); ok {
+		t.Error("with recent_boards off no view is restored")
+	}
+	if off.SaveView("parent", false); func() bool { g, _, _ := h.LastView(); return g != "assignee" }() {
+		t.Error("with recent_boards off no view is saved")
+	}
+}

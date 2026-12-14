@@ -28,10 +28,20 @@ type Board struct {
 	// tracked for change markers (recent_boards: false).
 	Recent     bool      `json:"recent,omitempty"`
 	LastOpened time.Time `json:"last_opened"`
+	// View is how the board was last shown; nil when never changed.
+	View *View `json:"view,omitempty"`
 	// Seen holds, per issue key, the Jira updated time the user last saw.
 	// An issue without an entry is new to jiraffe: it is recorded as seen,
 	// never marked, so only changes after a first look count.
 	Seen map[string]time.Time `json:"seen,omitempty"`
+}
+
+// View is a board's last layout: the grouping (by name, e.g. "assignee")
+// and whether finished issues were shown. Filters are not kept: restored
+// silently they would hide issues without the user noticing.
+type View struct {
+	GroupBy string `json:"group_by"`
+	All     bool   `json:"all,omitempty"`
 }
 
 // State is the whole file: boards by id.

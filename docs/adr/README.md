@@ -18,3 +18,4 @@ Not for code style, bug fixes, or single-file refactors.
 | [0002](0002-allow-assigning-issues.md) | Allow one write: assigning an issue to yourself | Accepted |
 | [0003](0003-edit-menu-and-status-transitions.md) | Edit menu, allow_edits, and a second write: changing status | Accepted |
 | [0004](0004-local-board-history.md) | Local board history: recent boards, start screen, changed markers | Accepted |
+| [0005](0005-remember-board-view-not-filters.md) | Remember a board's view, never its filters | Accepted |

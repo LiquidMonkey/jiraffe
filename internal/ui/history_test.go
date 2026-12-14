@@ -20,6 +20,22 @@ type fakeHistory struct {
 	err      error
 	opened   []string
 	seen     []string
+	view     *[2]string // group by, "all" or ""
+}
+
+func (f *fakeHistory) LastView() (string, bool, bool) {
+	if f.view == nil {
+		return "", false, false
+	}
+	return f.view[0], f.view[1] == "all", true
+}
+func (f *fakeHistory) SaveView(g string, all bool) error {
+	v := [2]string{g, ""}
+	if all {
+		v[1] = "all"
+	}
+	f.view = &v
+	return f.err
 }
 
 func (f *fakeHistory) Opened(name string) error { f.opened = append(f.opened, name); return f.err }
@@ -154,5 +170,34 @@ func TestHistoryErrorShowsInTitle(t *testing.T) {
 	m := historyModel(t, h)
 	if m.state != stateReady || !strings.Contains(m.status, "history: disk full") {
 		t.Errorf("state=%v status=%q, want the board shown and the error in the title", m.state, m.status)
+	}
+}
+
+func TestViewRemembered(t *testing.T) {
+	h := &fakeHistory{tracking: true}
+	m := historyModel(t, h)
+	m = send(t, m, press("g"), press("g")) // column → parent → assignee
+	if h.view == nil || h.view[0] != "assignee" || h.view[1] != "" {
+		t.Fatalf("view = %v, want assignee, digest", h.view)
+	}
+	send(t, m, press("v"))
+	if h.view[1] != "all" {
+		t.Fatalf("view = %v, want all cards saved", h.view)
+	}
+
+	// Next time the board opens it starts as it was left.
+	next := New(1, fakeSource{}, Options{History: h})
+	if next.groupBy != domain.ByAssignee || !next.showAll {
+		t.Errorf("groupBy=%v showAll=%v, want assignee and all cards", next.groupBy, next.showAll)
+	}
+	if next.query != "" || next.neededOnly {
+		t.Error("filters must never be restored")
+	}
+}
+
+func TestUnknownSavedGroupingIsIgnored(t *testing.T) {
+	h := &fakeHistory{view: &[2]string{"epic", ""}}
+	if m := New(1, fakeSource{}, Options{History: h}); m.groupBy != domain.ByColumn {
+		t.Errorf("groupBy = %v, want the default", m.groupBy)
 	}
 }

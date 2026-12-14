@@ -31,6 +31,17 @@ func (g GroupBy) String() string {
 	return "column"
 }
 
+// ParseGroupBy reads a grouping by its String name; ok is false for an
+// unknown name.
+func ParseGroupBy(s string) (GroupBy, bool) {
+	for _, g := range []GroupBy{ByColumn, ByParent, ByAssignee} {
+		if g.String() == s {
+			return g, true
+		}
+	}
+	return ByColumn, false
+}
+
 // Next cycles column → parent → assignee → column.
 func (g GroupBy) Next() GroupBy {
 	return (g + 1) % 3

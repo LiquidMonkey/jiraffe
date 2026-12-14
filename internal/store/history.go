@@ -1,6 +1,7 @@
 package store
 
 import (
+	"strconv"
 	"time"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
@@ -32,6 +33,33 @@ func (h *History) Opened(name string) error {
 		b.Name = name
 		b.Recent = true
 		b.LastOpened = h.store.now()
+	})
+	return err
+}
+
+// LastView returns the board's last grouping and digest/all view; ok is
+// false when none is remembered or recent_boards is off.
+func (h *History) LastView() (groupBy string, all bool, ok bool) {
+	if !h.recent {
+		return "", false, false
+	}
+	st, _ := h.store.Load()
+	b := st.Boards[strconv.Itoa(h.boardID)]
+	if b == nil || b.View == nil {
+		return "", false, false
+	}
+	return b.View.GroupBy, b.View.All, true
+}
+
+// SaveView remembers the board's grouping and digest/all view. It does
+// nothing when recent_boards is off.
+func (h *History) SaveView(groupBy string, all bool) error {
+	if !h.recent {
+		return nil
+	}
+	_, err := h.store.Update(h.boardID, func(b *Board) {
+		b.LastOpened = h.store.now() // else pruning drops a fresh entry
+		b.View = &View{GroupBy: groupBy, All: all}
 	})
 	return err
 }

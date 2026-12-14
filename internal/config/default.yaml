@@ -33,7 +33,8 @@ allow_edits: []
 # Local memory, in one file: ~/.local/state/jiraffe/state.json (or under
 # $XDG_STATE_HOME). Boards not opened and issues not updated for 90 days are
 # dropped automatically. Nothing here is sent to Jira. Both off: no file.
-# Remember opened boards for the start screen (jiraffe without a board id).
+# Remember opened boards for the start screen (jiraffe without a board id),
+# and per board the grouping (g) and digest/all view (v) you left it in.
 recent_boards: true
 # Mark issues Jira updated after you last saw them; opening one clears it.
 track_changes: true
