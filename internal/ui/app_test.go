@@ -734,8 +734,12 @@ func run(t *testing.T, m Model, cmd tea.Cmd) Model {
 func TestAssignToMeAsksFirst(t *testing.T) {
 	m, calls := assignModel(t, nil)
 	m = send(t, m, press("a"))
-	if !strings.Contains(m.title(), "assign D-3 to you? y/n") || len(*calls) != 0 {
-		t.Fatalf("title = %q, calls = %v: want a prompt and no call yet", m.title(), *calls)
+	screen := ansi.Strip(m.content())
+	if !strings.Contains(screen, " Assign to you ") || !strings.Contains(screen, "now: Other") || len(*calls) != 0 {
+		t.Fatalf("calls = %v, screen:\n%s\nwant the dialog and no call yet", *calls, screen)
+	}
+	if got := len(strings.Split(screen, "\n")); got != 30 {
+		t.Errorf("screen has %d lines with the dialog, want the terminal height 30", got)
 	}
 	next, cmd := m.Update(press("y"))
 	m = run(t, next.(Model), cmd)

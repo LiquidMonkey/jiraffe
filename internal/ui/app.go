@@ -475,6 +475,16 @@ func (m Model) openAttachment(n int) (tea.Model, tea.Cmd) {
 	return m, func() tea.Msg { return openedMsg{key: a.Filename, err: open(a)} }
 }
 
+// issueByKey finds a loaded issue.
+func (m Model) issueByKey(issueKey string) (domain.Issue, bool) {
+	for _, is := range m.board.Issues {
+		if is.Key == issueKey {
+			return is, true
+		}
+	}
+	return domain.Issue{}, false
+}
+
 func (m Model) selected() (domain.Issue, bool) {
 	return m.list.selectedIssue()
 }

@@ -159,8 +159,8 @@ the URL), then:
 
 ### Assigning to yourself
 
-With `allow_assign: true` in the config, `a` asks `assign DEMO-652 to you?
-y/n` in the title line. `y` assigns the selected issue to you and reloads
+With `allow_assign: true` in the config, `a` opens a dialog asking whether
+to assign the selected issue to you. `y` assigns the selected issue to you and reloads
 the board; any other key cancels. Issues that are already yours are
 skipped. Your API token needs permission to assign issues in the project;
 otherwise Jira's error shows in the title line.
