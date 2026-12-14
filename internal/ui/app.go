@@ -42,6 +42,8 @@ type Options struct {
 	OpenAttachment func(a domain.Attachment) error
 	// NerdFont draws Nerd Font glyphs instead of plain Unicode ones.
 	NerdFont bool
+	// Assign sets an issue's assignee in Jira; nil disables the a key.
+	Assign func(issueKey, accountID string) error
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
@@ -77,6 +79,10 @@ type (
 		key string // what was opened: an issue key or a filename
 		err error
 	}
+	assignedMsg struct {
+		key string
+		err error
+	}
 )
 
 const (
@@ -105,6 +111,9 @@ type Model struct {
 
 	// status is a one-off message for the title line, e.g. "opened X".
 	status string
+	// confirmAssign is the issue key waiting for a y/n before it is
+	// assigned to me; empty when no confirmation is open.
+	confirmAssign string
 
 	state state
 	err   error
@@ -151,6 +160,7 @@ func New(boardID int, source Source, opts Options) Model {
 	keys := newKeyMap(list.keys)
 	keys.OpenBrowser.SetEnabled(opts.Open != nil)
 	keys.Attachment.SetEnabled(opts.OpenAttachment != nil)
+	keys.Assign.SetEnabled(opts.Assign != nil)
 	return Model{
 		boardID: boardID,
 		source:  source,
@@ -213,6 +223,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 
+	case assignedMsg:
+		if msg.err != nil {
+			m.status = "could not assign " + msg.key + ": " + msg.err.Error()
+			return m, nil
+		}
+		next, cmd := m.reload()
+		nm := next.(Model)
+		nm.status = "assigned " + msg.key + " to you"
+		return nm, cmd
+
 	case spinner.TickMsg:
 		// Stop ticking once loading ends, so an idle UI uses no CPU.
 		if m.state != stateLoading {
@@ -232,6 +252,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	m.status = ""
 	if m.searching {
 		return m.handleSearchKey(msg)
+	}
+	if m.confirmAssign != "" {
+		return m.handleConfirmAssign(msg)
 	}
 	switch {
 	case key.Matches(msg, m.keys.Quit):
@@ -270,6 +293,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, func() tea.Msg { return openedMsg{key: is.Key, err: open(is.Key)} }
 	case key.Matches(msg, m.keys.Attachment):
 		return m.openAttachment(int(msg.String()[0] - '1'))
+	case key.Matches(msg, m.keys.Assign):
+		return m.askAssign()
 	case key.Matches(msg, m.keys.Needed):
 		m.neededOnly = !m.neededOnly
 		m.rebuild()
@@ -318,6 +343,39 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 	return m, nil
+}
+
+// askAssign opens the y/n confirmation for assigning the selected issue to
+// me. Nothing is sent to Jira until the user presses y.
+func (m Model) askAssign() (tea.Model, tea.Cmd) {
+	is, ok := m.selected()
+	if !ok {
+		return m, nil
+	}
+	if m.board.Me == "" {
+		m.status = "your Jira account is unknown, cannot assign"
+		return m, nil
+	}
+	if is.AssigneeID == m.board.Me {
+		m.status = is.Key + " is already yours"
+		return m, nil
+	}
+	m.confirmAssign = is.Key
+	return m, nil
+}
+
+// handleConfirmAssign takes the answer to the assign confirmation: y
+// assigns, any other key cancels.
+func (m Model) handleConfirmAssign(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	issueKey := m.confirmAssign
+	m.confirmAssign = ""
+	if msg.String() != "y" {
+		m.status = "not assigned"
+		return m, nil
+	}
+	assign, me := m.opts.Assign, m.board.Me
+	m.status = "assigning " + issueKey + "…"
+	return m, func() tea.Msg { return assignedMsg{key: issueKey, err: assign(issueKey, me)} }
 }
 
 // reload fetches the board again for the current view.

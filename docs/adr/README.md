@@ -15,3 +15,4 @@ Not for code style, bug fixes, or single-file refactors.
 | # | Title | Status |
 |---|-------|--------|
 | [0001](0001-go-bubbletea-direct-rest.md) | Go + Bubble Tea TUI calling Jira Cloud REST directly | Accepted |
+| [0002](0002-allow-assigning-issues.md) | Allow one write: assigning an issue to yourself | Accepted |

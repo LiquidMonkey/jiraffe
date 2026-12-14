@@ -426,14 +426,14 @@ func TestSignalsAndMarkers(t *testing.T) {
 }
 
 func TestNeededFilter(t *testing.T) {
-	m := send(t, loadedAttention(t), press("a"))
+	m := send(t, loadedAttention(t), press("n"))
 	if got, want := rowsText(m), []string{"# Actief (2)", "D-1", "D-2"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
 	if !strings.Contains(ansi.Strip(m.title()), "digest (needs me)") {
 		t.Errorf("title = %q", ansi.Strip(m.title()))
 	}
-	m = send(t, m, press("a"))
+	m = send(t, m, press("n"))
 	if len(rowsText(m)) != 5 {
 		t.Errorf("filter did not toggle off: %q", rowsText(m))
 	}
@@ -454,7 +454,7 @@ func TestDetailExplainsAttention(t *testing.T) {
 func TestEmptyListMessage(t *testing.T) {
 	b := attentionBoard(time.Now())
 	b.Issues = b.Issues[2:3] // only someone else's issue
-	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 120, Height: 20}, loadedMsg{board: b}, press("a"))
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 120, Height: 20}, loadedMsg{board: b}, press("n"))
 	if !strings.Contains(ansi.Strip(m.content()), "nothing to show") {
 		t.Error("empty filtered list shows no message")
 	}
@@ -697,5 +697,89 @@ func TestDetailShowsChecklist(t *testing.T) {
 	is.Checklist = domain.Checklist{}
 	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, 80, time.Now())), "Checklist") {
 		t.Error("checklist section shown for an issue without a checklist")
+	}
+}
+
+// assignModel is loadedAttention with assigning enabled, recording calls,
+// and the cursor on D-3 (assigned to someone else).
+func assignModel(t *testing.T, assignErr error) (Model, *[]string) {
+	t.Helper()
+	var calls []string
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	m := New(1, fakeSource{board: attentionBoard(now)}, Options{Assign: func(issueKey, accountID string) error {
+		calls = append(calls, issueKey+"="+accountID)
+		return assignErr
+	}})
+	m.now = func() time.Time { return now }
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30}, loadedMsg{board: attentionBoard(now)})
+	for range 5 {
+		if is, ok := m.selected(); ok && is.Key == "D-3" {
+			return m, &calls
+		}
+		m = send(t, m, press("down"))
+	}
+	t.Fatal("cursor never reached D-3")
+	return m, nil
+}
+
+// run executes a command and feeds its message back, as Bubble Tea would.
+func run(t *testing.T, m Model, cmd tea.Cmd) Model {
+	t.Helper()
+	if cmd == nil {
+		t.Fatal("no command returned")
+	}
+	return send(t, m, cmd())
+}
+
+func TestAssignToMeAsksFirst(t *testing.T) {
+	m, calls := assignModel(t, nil)
+	m = send(t, m, press("a"))
+	if !strings.Contains(m.title(), "assign D-3 to you? y/n") || len(*calls) != 0 {
+		t.Fatalf("title = %q, calls = %v: want a prompt and no call yet", m.title(), *calls)
+	}
+	next, cmd := m.Update(press("y"))
+	m = run(t, next.(Model), cmd)
+	if strings.Join(*calls, ",") != "D-3=me" {
+		t.Errorf("calls = %v, want D-3 assigned to me", *calls)
+	}
+	if m.state != stateLoading || !strings.Contains(m.status, "assigned D-3 to you") {
+		t.Errorf("state=%v status=%q, want a reload with a confirmation", m.state, m.status)
+	}
+}
+
+func TestAssignToMeCancelled(t *testing.T) {
+	m, calls := assignModel(t, nil)
+	next, cmd := send(t, m, press("a")).Update(press("n"))
+	m = next.(Model)
+	if cmd != nil || len(*calls) != 0 || m.confirmAssign != "" || m.status != "not assigned" {
+		t.Errorf("calls=%v confirm=%q status=%q, want cancelled", *calls, m.confirmAssign, m.status)
+	}
+	if m.neededOnly {
+		t.Error("the n that cancelled also toggled the needs-me filter")
+	}
+}
+
+func TestAssignToMeFails(t *testing.T) {
+	m, _ := assignModel(t, errors.New("HTTP 403: no permission"))
+	next, cmd := send(t, m, press("a")).Update(press("y"))
+	m = run(t, next.(Model), cmd)
+	if m.state != stateReady || !strings.Contains(m.status, "could not assign D-3: HTTP 403") {
+		t.Errorf("state=%v status=%q", m.state, m.status)
+	}
+}
+
+func TestAssignToMeSkipsMyOwnIssue(t *testing.T) {
+	m, calls := assignModel(t, nil)
+	m = send(t, m, press("up")) // D-2 is mine
+	m = send(t, m, press("a"))
+	if m.confirmAssign != "" || len(*calls) != 0 || !strings.Contains(m.status, "already yours") {
+		t.Errorf("confirm=%q calls=%v status=%q", m.confirmAssign, *calls, m.status)
+	}
+}
+
+func TestAssignDisabledWithoutOption(t *testing.T) {
+	m := send(t, loadedAttention(t), press("a"))
+	if m.confirmAssign != "" || strings.Contains(m.help.View(m.keys), "assign") {
+		t.Error("a must do nothing, and stay out of the help, when assigning is off")
 	}
 }

@@ -15,7 +15,9 @@ jiraffe · Website Backlog · Sprint 12 · digest · by column · 26 issues
 ! WEB-1311   In progress    PO 2d        Alex               BE - Documentation
 ```
 
-jiraffe only reads from Jira. It never creates, edits or comments.
+jiraffe only reads from Jira, with one opt-in exception: with
+`allow_assign: true` it can assign an issue to you. It never creates,
+edits, transitions or comments.
 
 ## Install
 
@@ -64,6 +66,9 @@ stale_days: 5
 # Draw Nerd Font glyphs instead of plain Unicode ones. Run jiraffe --glyphs
 # to see whether your terminal font has them.
 # nerd_font: true
+# Let the a key assign the selected issue to you (asks y/n first). This is
+# jiraffe's only write to Jira; leave it out to stay read-only.
+# allow_assign: true
 ```
 
 Unknown keys are rejected, so a token pasted into the file fails loudly.
@@ -99,7 +104,8 @@ whole board.
 | `space` | fold/unfold the current group |
 | `g` | group by column → parent → assignee |
 | `v` | switch digest (open issues) / all cards |
-| `a` | show only issues that need me |
+| `n` | show only issues that need me |
+| `a` | assign the issue to me, after a `y`/`n` question (needs `allow_assign: true`) |
 | `/` | filter by key, summary, status, assignee or parent |
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
@@ -150,6 +156,14 @@ the URL), then:
   browser.
 - **macOS:** `open`.
 - **Linux:** `xdg-open`.
+
+### Assigning to yourself
+
+With `allow_assign: true` in the config, `a` asks `assign DEMO-652 to you?
+y/n` in the title line. `y` assigns the selected issue to you and reloads
+the board; any other key cancels. Issues that are already yours are
+skipped. Your API token needs permission to assign issues in the project;
+otherwise Jira's error shows in the title line.
 
 ### Attachments
 

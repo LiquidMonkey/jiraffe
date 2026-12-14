@@ -75,6 +75,14 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		return printPlain(context.Background(), src, *all, cfg.NerdFont, stdout)
 	}
 	opener := browser.Opener{Configured: cfg.Browser, Env: browser.SystemEnv()}
+	var assign func(issueKey, accountID string) error
+	if cfg.AllowAssign {
+		assign = func(issueKey, accountID string) error {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			return client.AssignIssue(ctx, issueKey, accountID)
+		}
+	}
 	opts := ui.Options{
 		Open: func(issueKey string) error {
 			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
@@ -82,6 +90,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		// The browser's own Jira login authorizes the download, so the
 		// API token never leaves jiraffe.
 		NerdFont: cfg.NerdFont,
+		Assign:   assign,
 		OpenAttachment: func(a domain.Attachment) error {
 			return opener.Open(jira.AttachmentURL(cfg.BaseURL, a))
 		},

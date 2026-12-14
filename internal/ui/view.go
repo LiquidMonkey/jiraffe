@@ -95,6 +95,9 @@ func (m Model) title() string {
 		count = fmt.Sprintf("%d of %d issues", n, m.board.Total)
 	}
 	parts = append(parts, count)
+	if m.confirmAssign != "" {
+		parts = append(parts, statusStyle.Render(fmt.Sprintf("assign %s to you? y/n", m.confirmAssign)))
+	}
 	if m.status != "" {
 		parts = append(parts, statusStyle.Render(m.status))
 	}

@@ -14,6 +14,8 @@ type keyMap struct {
 	Group  key.Binding
 	View   key.Binding
 	Needed key.Binding
+	// Assign assigns the selected issue to me, after a y/n confirmation.
+	Assign key.Binding
 	// OpenBrowser opens the issue in the browser; Open shows details.
 	OpenBrowser key.Binding
 	// Attachment opens attachment 1-9 of the selected issue.
@@ -47,8 +49,12 @@ func newKeyMap(nav table.KeyMap) keyMap {
 			key.WithHelp("v", "digest/all"),
 		),
 		Needed: key.NewBinding(
+			key.WithKeys("n"),
+			key.WithHelp("n", "needs me"),
+		),
+		Assign: key.NewBinding(
 			key.WithKeys("a"),
-			key.WithHelp("a", "needs me"),
+			key.WithHelp("a", "assign to me"),
 		),
 		OpenBrowser: key.NewBinding(
 			key.WithKeys("o"),
@@ -93,7 +99,7 @@ func newKeyMap(nav table.KeyMap) keyMap {
 
 // ShortHelp implements help.KeyMap.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Open, k.Close, k.OpenBrowser, k.Search, k.Needed, k.Group, k.View, k.Help, k.Quit}
+	return []key.Binding{k.Open, k.Close, k.OpenBrowser, k.Search, k.Needed, k.Assign, k.Group, k.View, k.Help, k.Quit}
 }
 
 // FullHelp implements help.KeyMap.
@@ -103,7 +109,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 		{k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom},
 		{k.Open, k.Close, k.Switch, k.Fold},
 		{k.OpenBrowser, k.Attachment, k.Search, k.Refresh},
-		{k.Needed, k.Group, k.View},
+		{k.Needed, k.Assign, k.Group, k.View},
 		{k.Help, k.Quit},
 	}
 }
