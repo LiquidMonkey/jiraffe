@@ -99,7 +99,7 @@ func panelLine(w, pad int, bg color.Color, spans ...span) string {
 
 // assignDialog is the y/n popup asking to assign an issue to me.
 func (m Model) assignDialog() string {
-	w := min(72, max(30, m.width-8))
+	w := min(72, max(20, m.width-4))
 	is, _ := m.issueByKey(m.confirmAssign)
 	assignee := is.Assignee
 	if assignee == "" {
@@ -159,7 +159,11 @@ func (m Model) titleHead() string {
 func (m Model) title() string {
 	parts := []string{m.titleHead()}
 	if m.board.Sprint != "" {
-		parts = append(parts, st.TitleAccent.Render(m.board.Sprint))
+		sprint := st.TitleAccent.Render(m.board.Sprint)
+		if !m.board.SprintStarted {
+			sprint += st.Faint.Render(" (not started)")
+		}
+		parts = append(parts, sprint)
 	}
 	view := "digest"
 	if m.showAll {

@@ -57,7 +57,7 @@ type styles struct {
 
 	Title, Badge, TitleAccent, Faint, Status lipgloss.Style
 	ColumnHead, Group, Cursor, BlurCursor    lipgloss.Style
-	Key, Needed, Mine                        lipgloss.Style
+	Key, Needed, Stale, Mine                 lipgloss.Style
 	Section, CommentHead                     lipgloss.Style
 	HelpKey, HelpDesc                        lipgloss.Style
 }
@@ -81,6 +81,7 @@ func newStyles(th theme) styles {
 		BlurCursor:  s.Underline(true),
 		Key:         s.Foreground(th.IssueKey),
 		Needed:      s.Foreground(th.Warn).Bold(true),
+		Stale:       s.Foreground(th.Warn),
 		Mine:        s.Foreground(th.Mine),
 		Section:     s.Foreground(th.Accent).Bold(true),
 		CommentHead: s.Bold(true),

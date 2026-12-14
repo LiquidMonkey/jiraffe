@@ -21,9 +21,12 @@ import (
 type Board struct {
 	Name string
 	// Sprint is the shown sprint's name on scrum boards, else empty.
-	Sprint  string
-	Columns []domain.Column
-	Issues  []domain.Issue
+	Sprint string
+	// SprintStarted is false for a future sprint, which Jira lists under
+	// the backlog.
+	SprintStarted bool
+	Columns       []domain.Column
+	Issues        []domain.Issue
 	// Total is the number of issues in scope; larger than len(Issues) when
 	// not every page was fetched.
 	Total int
@@ -252,6 +255,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleSearchKey(msg)
 	}
 	if m.confirmAssign != "" {
+		// ctrl+c always quits; q only cancels, like any other key.
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
 		return m.handleConfirmAssign(msg)
 	}
 	switch {

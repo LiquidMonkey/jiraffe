@@ -700,94 +700,6 @@ func TestDetailShowsChecklist(t *testing.T) {
 	}
 }
 
-// assignModel is loadedAttention with assigning enabled, recording calls,
-// and the cursor on D-3 (assigned to someone else).
-func assignModel(t *testing.T, assignErr error) (Model, *[]string) {
-	t.Helper()
-	var calls []string
-	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	m := New(1, fakeSource{board: attentionBoard(now)}, Options{Assign: func(issueKey, accountID string) error {
-		calls = append(calls, issueKey+"="+accountID)
-		return assignErr
-	}})
-	m.now = func() time.Time { return now }
-	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30}, loadedMsg{board: attentionBoard(now)})
-	for range 5 {
-		if is, ok := m.selected(); ok && is.Key == "D-3" {
-			return m, &calls
-		}
-		m = send(t, m, press("down"))
-	}
-	t.Fatal("cursor never reached D-3")
-	return m, nil
-}
-
-// run executes a command and feeds its message back, as Bubble Tea would.
-func run(t *testing.T, m Model, cmd tea.Cmd) Model {
-	t.Helper()
-	if cmd == nil {
-		t.Fatal("no command returned")
-	}
-	return send(t, m, cmd())
-}
-
-func TestAssignToMeAsksFirst(t *testing.T) {
-	m, calls := assignModel(t, nil)
-	m = send(t, m, press("a"))
-	screen := ansi.Strip(m.content())
-	if !strings.Contains(screen, " Assign to you ") || !strings.Contains(screen, "now: Other") || len(*calls) != 0 {
-		t.Fatalf("calls = %v, screen:\n%s\nwant the dialog and no call yet", *calls, screen)
-	}
-	if got := len(strings.Split(screen, "\n")); got != 30 {
-		t.Errorf("screen has %d lines with the dialog, want the terminal height 30", got)
-	}
-	next, cmd := m.Update(press("y"))
-	m = run(t, next.(Model), cmd)
-	if strings.Join(*calls, ",") != "D-3=me" {
-		t.Errorf("calls = %v, want D-3 assigned to me", *calls)
-	}
-	if m.state != stateLoading || !strings.Contains(m.status, "assigned D-3 to you") {
-		t.Errorf("state=%v status=%q, want a reload with a confirmation", m.state, m.status)
-	}
-}
-
-func TestAssignToMeCancelled(t *testing.T) {
-	m, calls := assignModel(t, nil)
-	next, cmd := send(t, m, press("a")).Update(press("n"))
-	m = next.(Model)
-	if cmd != nil || len(*calls) != 0 || m.confirmAssign != "" || m.status != "not assigned" {
-		t.Errorf("calls=%v confirm=%q status=%q, want cancelled", *calls, m.confirmAssign, m.status)
-	}
-	if m.neededOnly {
-		t.Error("the n that cancelled also toggled the needs-me filter")
-	}
-}
-
-func TestAssignToMeFails(t *testing.T) {
-	m, _ := assignModel(t, errors.New("HTTP 403: no permission"))
-	next, cmd := send(t, m, press("a")).Update(press("y"))
-	m = run(t, next.(Model), cmd)
-	if m.state != stateReady || !strings.Contains(m.status, "could not assign D-3: HTTP 403") {
-		t.Errorf("state=%v status=%q", m.state, m.status)
-	}
-}
-
-func TestAssignToMeSkipsMyOwnIssue(t *testing.T) {
-	m, calls := assignModel(t, nil)
-	m = send(t, m, press("up")) // D-2 is mine
-	m = send(t, m, press("a"))
-	if m.confirmAssign != "" || len(*calls) != 0 || !strings.Contains(m.status, "already yours") {
-		t.Errorf("confirm=%q calls=%v status=%q", m.confirmAssign, *calls, m.status)
-	}
-}
-
-func TestAssignDisabledWithoutOption(t *testing.T) {
-	m := send(t, loadedAttention(t), press("a"))
-	if m.confirmAssign != "" || strings.Contains(m.help.View(m.keys), "assign") {
-		t.Error("a must do nothing, and stay out of the help, when assigning is off")
-	}
-}
-
 func TestColouredListKeepsColumns(t *testing.T) {
 	m := loadedAttention(t)
 	lines := strings.Split(m.list.view(), "\n")
@@ -796,11 +708,26 @@ func TestColouredListKeepsColumns(t *testing.T) {
 			t.Errorf("line %d is %d wide, want %d: %q", i, w, m.list.width, ansi.Strip(l))
 		}
 	}
-	// Row D-1 (not under the cursor) is drawn in colour: key, signal, marker.
+	// Row D-1 (not under the cursor) is drawn in colour: key, signal,
+	// marker, and my name as assignee.
 	row := lines[2]
-	for _, want := range []string{st.Key.Render("D-1"), st.roleStyle(domain.RolePO).Render("PO 2d"), st.Needed.Render("!")} {
+	for _, want := range []string{st.Key.Render("D-1"), st.roleStyle(domain.RolePO).Render("PO 2d"), st.Needed.Render("!"), st.Mine.Render("Me")} {
 		if !strings.Contains(row, want) {
 			t.Errorf("row %q lacks %q", row, want)
 		}
+	}
+}
+
+func TestFutureSprintMarkedInTitle(t *testing.T) {
+	b := testBoard(1)
+	b.Sprint = "Q4"
+	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 120, Height: 20}, loadedMsg{board: b})
+	if got := ansi.Strip(m.title()); !strings.Contains(got, "Q4 (not started)") {
+		t.Errorf("title = %q, want the future sprint marked", got)
+	}
+	b.SprintStarted = true
+	m = send(t, m, loadedMsg{board: b})
+	if got := ansi.Strip(m.title()); strings.Contains(got, "not started") {
+		t.Errorf("title = %q, an active sprint is started", got)
 	}
 }

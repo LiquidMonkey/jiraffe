@@ -63,3 +63,28 @@ func TestAssignIssueRejectsBadInputWithoutRequest(t *testing.T) {
 		}
 	}
 }
+
+func TestAssignIssueDoesNotFollowRedirects(t *testing.T) {
+	var requests []string
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		requests = append(requests, r.Method+" "+r.URL.Path)
+		if r.URL.Path == "/rest/api/2/issue/DEMO-1/assignee" {
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	})
+	err := c.AssignIssue(context.Background(), "DEMO-1", "me")
+	if err == nil || !strings.Contains(err.Error(), "HTTP 302") || len(requests) != 1 {
+		t.Errorf("err = %v, requests = %v; want an HTTP 302 error and no second request", err, requests)
+	}
+}
+
+func TestAssignIssueRejectsOK(t *testing.T) {
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})
+	if err := c.AssignIssue(context.Background(), "DEMO-1", "me"); err == nil {
+		t.Error("a 200 is not Jira's assign answer; want an error")
+	}
+}

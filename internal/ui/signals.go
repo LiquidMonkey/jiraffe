@@ -25,7 +25,7 @@ func signalParts(a domain.Attention, cl domain.Checklist, now time.Time, nerd bo
 		parts = append(parts, signalPart{a.LastBy.Label() + " " + shortAge(now.Sub(a.LastAt)), st.roleStyle(a.LastBy)})
 	}
 	if a.Stale {
-		parts = append(parts, signalPart{fmt.Sprintf("%s%dd", StaleGlyph.For(nerd), int(a.InStatus.Hours()/24)), st.Needed.Bold(false)})
+		parts = append(parts, signalPart{fmt.Sprintf("%s%dd", StaleGlyph.For(nerd), int(a.InStatus.Hours()/24)), st.Stale})
 	}
 	if a.ChecklistOpen {
 		parts = append(parts, signalPart{fmt.Sprintf("%s%d/%d", ChecklistGlyph.For(nerd), cl.Done(), cl.Total), lipgloss.NewStyle().Foreground(st.th.Checklist)})

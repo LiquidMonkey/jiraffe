@@ -77,13 +77,14 @@ func (s *Source) Board(ctx context.Context, includeDone bool) (ui.Board, error) 
 	}
 	s.addChecklists(ctx, res.Issues)
 	return ui.Board{
-		Name:      meta.name,
-		Sprint:    sprintLabel(meta.sprint),
-		Columns:   meta.columns,
-		Issues:    res.Issues,
-		Total:     res.Total,
-		Me:        s.rules.MyAccountID,
-		StaleDays: s.staleDays,
+		Name:          meta.name,
+		Sprint:        meta.sprint.Name,
+		SprintStarted: meta.sprint.Active,
+		Columns:       meta.columns,
+		Issues:        res.Issues,
+		Total:         res.Total,
+		Me:            s.rules.MyAccountID,
+		StaleDays:     s.staleDays,
 	}, nil
 }
 
@@ -231,13 +232,4 @@ func sprintNames(sprints []jira.Sprint) string {
 		names = append(names, fmt.Sprintf("%q (%d)", sp.Name, sp.ID))
 	}
 	return strings.Join(names, ", ")
-}
-
-// sprintLabel is the sprint as the title shows it; a sprint that has not
-// started says so, since Jira lists it under the backlog.
-func sprintLabel(sp jira.Sprint) string {
-	if sp.Name == "" || sp.Active {
-		return sp.Name
-	}
-	return sp.Name + " (not started)"
 }

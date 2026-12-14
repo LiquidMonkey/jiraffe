@@ -145,7 +145,7 @@ func TestScrumBoardScopedToActiveSprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Name != "Demo" || b.Sprint != "Sprint 9" || b.Me != "me" || b.StaleDays != 5 || len(b.Columns) != 1 {
+	if b.Name != "Demo" || b.Sprint != "Sprint 9" || !b.SprintStarted || b.Me != "me" || b.StaleDays != 5 || len(b.Columns) != 1 {
 		t.Errorf("board = %+v", b)
 	}
 	if f.count("/rest/agile/1.0/board/7/sprint/9/issue") != 1 || f.count("/rest/agile/1.0/board/7/issue") != 0 {
@@ -170,8 +170,8 @@ func TestScrumBoardFallsBackToFutureSprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Sprint != "Q4 (not started)" || f.count("/rest/agile/1.0/board/7/sprint/9/issue") != 1 {
-		t.Errorf("sprint=%q, want the first future sprint", b.Sprint)
+	if b.Sprint != "Q4" || b.SprintStarted || f.count("/rest/agile/1.0/board/7/sprint/9/issue") != 1 {
+		t.Errorf("sprint=%q started=%v, want the first future sprint, not started", b.Sprint, b.SprintStarted)
 	}
 }
 

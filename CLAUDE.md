@@ -64,6 +64,9 @@ Manual check against a real board needs `JIRA_API_TOKEN` injected via
 
 ## Conventions
 
+- Colours in the UI go through the `theme` struct (`internal/ui/theme.go`), via the styles in
+  `st`. Never hard-code a colour in a view; add a theme field. The default theme uses the 16
+  ANSI colours so it follows the terminal theme.
 - Symbols in the UI go through `ui.Glyphs` (`internal/ui/glyphs.go`): a Nerd Font glyph
   plus a plain-Unicode fallback, picked by the `nerd_font` setting. Never hard-code an
   emoji or a Nerd Font codepoint; add a `Glyph` and the README glyph table row.

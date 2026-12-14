@@ -34,7 +34,11 @@ func (c *Client) AssignIssue(ctx context.Context, issueKey, accountID string) er
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.http.Do(req)
+	// Never follow a redirect: Go turns a redirected PUT into a GET, whose
+	// 200 would look like a successful assign. A 3xx fails below instead.
+	hc := *c.http
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := hc.Do(req)
 	if err != nil {
 		return fmt.Errorf("assign %s: %w", issueKey, err)
 	}
@@ -43,7 +47,8 @@ func (c *Client) AssignIssue(ctx context.Context, issueKey, accountID string) er
 	if resp.StatusCode == http.StatusUnauthorized {
 		return ErrUnauthorized
 	}
-	if resp.StatusCode != http.StatusNoContent && resp.StatusCode != http.StatusOK {
+	// Jira answers a successful assign with 204 and nothing else.
+	if resp.StatusCode != http.StatusNoContent {
 		return fmt.Errorf("assign %s: jira returned HTTP %d: %s", issueKey, resp.StatusCode, errorMessage(resp.Body))
 	}
 	return nil
