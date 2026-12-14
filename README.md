@@ -108,6 +108,12 @@ show the whole board.
   (internal colleague), `PO` (product owner or anyone outside), `?` (user
   could not be looked up). Bot and automation comments are ignored.
   `⧖6d` means an in-progress issue has not changed status for 6 days.
+  `☐1/3` means 1 of 3 checklist items is ticked on an unfinished issue. It
+  only shows while items are open, and it does not set the `!` marker.
+- **Checklist:** read from the `checklist` issue property that a checklist
+  app keeps. The detail pane shows the count, open mandatory items and the
+  item texts. Jira does not say which items are ticked; open the issue for
+  that. Boards without the app show no checklist.
 - **`!` marker:** the issue waits on you. Either someone else commented last
   on an issue that is yours or unassigned, or your own in-progress issue
   went stale. The detail pane says which.
@@ -123,6 +129,7 @@ jiraffe uses plain Unicode by default, which every font has. With
 | Meaning | Default | `nerd_font: true` |
 |---------|---------|-------------------|
 | Stale: days in status | `⧖` U+29D6 | `nf-md-timer_sand` U+F051F |
+| Checklist: items ticked of total | `☐` U+2610 | `nf-md-format_list_checks` U+F0756 |
 
 `jiraffe --glyphs` prints them in your terminal. If the Nerd Font column
 shows a box or nothing, your font lacks them: leave `nerd_font` off.

@@ -11,8 +11,11 @@ type Glyph struct {
 // StaleGlyph marks the days an issue has sat in an active status.
 var StaleGlyph = Glyph{Name: "stale: days in status", Nerd: "\U000F051F", Plain: "⧖"} // nf-md-timer_sand
 
+// ChecklistGlyph marks ticked of total checklist items.
+var ChecklistGlyph = Glyph{Name: "checklist: items ticked of total", Nerd: "\U000F0756", Plain: "☐"} // nf-md-format_list_checks
+
 // Glyphs lists every glyph jiraffe uses, for jiraffe --glyphs.
-var Glyphs = []Glyph{StaleGlyph}
+var Glyphs = []Glyph{StaleGlyph, ChecklistGlyph}
 
 // For returns the Nerd Font or the plain version.
 func (g Glyph) For(nerd bool) string {

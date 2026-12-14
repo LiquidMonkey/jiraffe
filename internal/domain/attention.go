@@ -79,6 +79,9 @@ type Attention struct {
 	// Stale is true for in-progress issues that have not moved for the
 	// configured number of days.
 	Stale bool
+	// ChecklistOpen is true for unfinished issues with unticked checklist
+	// items.
+	ChecklistOpen bool
 	// Needed is true when the issue is waiting on me: someone else
 	// commented last on an issue that is mine or unassigned, or my own
 	// in-progress issue went stale.
@@ -104,6 +107,8 @@ func Assess(is Issue, me string, staleDays int, now time.Time) Attention {
 	a.Stale = is.StatusCategory == CategoryInProgress &&
 		!is.StatusChanged.IsZero() &&
 		a.InStatus >= time.Duration(staleDays)*24*time.Hour
+
+	a.ChecklistOpen = is.StatusCategory != CategoryDone && is.Checklist.Unchecked > 0
 
 	mine := me != "" && is.AssigneeID == me
 	unassigned := is.AssigneeID == ""

@@ -18,6 +18,8 @@ import (
 type fakeJira struct {
 	t         *testing.T
 	boardType string
+	// checklistFails makes the checklist search fail.
+	checklistFails bool
 	// userFails makes the user lookup for these accountIds fail once.
 	userFails map[string]bool
 
@@ -59,6 +61,15 @@ func (f *fakeJira) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			fmt.Sprintf(comment, "po", "atlassian", "Product Owner", 4),
 			fmt.Sprintf(comment, "col", "atlassian", "Colleague", 3),
 			fmt.Sprintf(comment, "me", "atlassian", "Me", 2))
+	case p == "/rest/api/2/search/jql":
+		if f.checklistFails {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		if got := r.URL.Query().Get("jql"); got != "key in (A-1)" {
+			f.t.Errorf("checklist jql = %q", got)
+		}
+		fmt.Fprint(w, `{"isLast":true,"issues":[{"key":"A-1","properties":{"checklist":{"allItems":2,"uncheckedItems":1,"items":"a b"}}}]}`)
 	case p == "/rest/api/2/user":
 		id := r.URL.Query().Get("accountId")
 		f.mu.Lock()
@@ -189,5 +200,29 @@ func TestFailedLookupRetriedOnNextLoad(t *testing.T) {
 	}
 	if got := roles(b.Issues[0]); !strings.Contains(got, "Product Owner=PO") {
 		t.Errorf("failed lookup was cached, got %q", got)
+	}
+}
+
+func TestChecklistsAdded(t *testing.T) {
+	s, _ := newTestSource(t, "kanban")
+	b, err := s.Board(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := domain.Checklist{Total: 2, Unchecked: 1, Items: "a b"}
+	if got := b.Issues[0].Checklist; got != want {
+		t.Errorf("checklist = %+v, want %+v", got, want)
+	}
+}
+
+func TestChecklistFailureKeepsBoard(t *testing.T) {
+	s, f := newTestSource(t, "kanban")
+	f.checklistFails = true
+	b, err := s.Board(context.Background(), false)
+	if err != nil {
+		t.Fatalf("board failed with checklist error: %v", err)
+	}
+	if len(b.Issues) != 1 || b.Issues[0].Checklist != (domain.Checklist{}) {
+		t.Errorf("issues = %+v", b.Issues)
 	}
 }

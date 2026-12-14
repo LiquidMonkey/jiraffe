@@ -68,6 +68,7 @@ func (s *Source) Board(ctx context.Context, includeDone bool) (ui.Board, error) 
 		}
 		s.resolveRoles(ctx, res.Issues[i].Comments)
 	}
+	s.addChecklists(ctx, res.Issues)
 	return ui.Board{
 		Name:      meta.name,
 		Sprint:    meta.sprint.Name,
@@ -91,6 +92,23 @@ func (s *Source) completeComments(ctx context.Context, is *domain.Issue) error {
 	}
 	is.Comments = comments
 	return nil
+}
+
+// addChecklists fills in each issue's checklist. Checklists come from an
+// optional Jira app, so a failed fetch leaves them empty instead of failing
+// the board.
+func (s *Source) addChecklists(ctx context.Context, issues []domain.Issue) {
+	keys := make([]string, 0, len(issues))
+	for _, is := range issues {
+		keys = append(keys, is.Key)
+	}
+	lists, err := s.client.Checklists(ctx, keys)
+	if err != nil {
+		return
+	}
+	for i := range issues {
+		issues[i].Checklist = lists[issues[i].Key]
+	}
 }
 
 // resolveRoles sets each comment's Role, looking up every author once per

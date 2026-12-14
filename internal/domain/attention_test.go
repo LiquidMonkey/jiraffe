@@ -92,3 +92,28 @@ func TestAssessFutureStatusDateClampsToZero(t *testing.T) {
 		t.Errorf("InStatus = %v, want 0", a.InStatus)
 	}
 }
+
+func TestAssessChecklistOpen(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	open := Checklist{Total: 2, Unchecked: 1}
+	tests := []struct {
+		name string
+		is   Issue
+		want bool
+	}{
+		{"open item on active issue", Issue{StatusCategory: CategoryInProgress, Checklist: open}, true},
+		{"open item on to-do issue", Issue{StatusCategory: CategoryToDo, Checklist: open}, true},
+		{"done issue ignored", Issue{StatusCategory: CategoryDone, Checklist: open}, false},
+		{"all items ticked", Issue{StatusCategory: CategoryInProgress, Checklist: Checklist{Total: 2}}, false},
+		{"no checklist", Issue{StatusCategory: CategoryInProgress}, false},
+	}
+	for _, tt := range tests {
+		a := Assess(tt.is, "me", 5, now)
+		if a.ChecklistOpen != tt.want {
+			t.Errorf("%s: ChecklistOpen = %v, want %v", tt.name, a.ChecklistOpen, tt.want)
+		}
+		if a.Needed {
+			t.Errorf("%s: a checklist alone must not mark the issue as waiting on me", tt.name)
+		}
+	}
+}

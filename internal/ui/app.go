@@ -366,7 +366,7 @@ func (m *Model) rebuild() {
 	now := m.now()
 	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, bool) {
 		a := m.attn[is.Key]
-		return SignalText(a, now, m.opts.NerdFont), a.Needed
+		return SignalText(a, is.Checklist, now, m.opts.NerdFont), a.Needed
 	}))
 }
 

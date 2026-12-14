@@ -50,6 +50,18 @@ func renderDetail(is domain.Issue, a domain.Attention, width int, now time.Time)
 	b.WriteString(wrap.Render(desc))
 	b.WriteString("\n\n")
 
+	if cl := is.Checklist; cl.Total > 0 {
+		b.WriteString(detailSectionStyle.Render(fmt.Sprintf("Checklist (%d/%d done)", cl.Done(), cl.Total)))
+		b.WriteString("\n")
+		if cl.UncheckedMandatory > 0 {
+			b.WriteString(wrap.Render(neededStyle.Render(fmt.Sprintf("%d mandatory item(s) open", cl.UncheckedMandatory))) + "\n")
+		}
+		if cl.Items != "" {
+			b.WriteString(wrap.Render(cl.Items) + "\n")
+		}
+		b.WriteString(wrap.Render(detailMetaStyle.Render("Jira does not say which items are ticked; press o to see them.")) + "\n\n")
+	}
+
 	if len(is.Attachments) > 0 {
 		b.WriteString(detailSectionStyle.Render(fmt.Sprintf("Attachments (%d)", len(is.Attachments))))
 		b.WriteString("\n")

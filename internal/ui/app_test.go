@@ -655,15 +655,47 @@ func TestDetailShowsGroupOnHeader(t *testing.T) {
 
 func TestSignalTextGlyphs(t *testing.T) {
 	a := domain.Attention{Stale: true, InStatus: 6 * 24 * time.Hour}
-	if got := SignalText(a, time.Now(), false); got != "⧖6d" {
+	if got := SignalText(a, domain.Checklist{}, time.Now(), false); got != "⧖6d" {
 		t.Errorf("plain = %q", got)
 	}
-	got := SignalText(a, time.Now(), true)
+	got := SignalText(a, domain.Checklist{}, time.Now(), true)
 	if got != "\U000F051F6d" {
 		t.Errorf("nerd = %q", got)
 	}
 	// The list pads columns by display width; the glyph must count as one.
 	if w := lipgloss.Width(got); w != 3 {
 		t.Errorf("nerd signal width = %d, want 3", w)
+	}
+}
+
+func TestSignalTextChecklist(t *testing.T) {
+	cl := domain.Checklist{Total: 3, Unchecked: 2}
+	a := domain.Attention{HasComment: true, LastBy: domain.RolePO, LastAt: time.Now().Add(-49 * time.Hour), ChecklistOpen: true}
+	if got := SignalText(a, cl, time.Now(), false); got != "PO 2d ☐1/3" {
+		t.Errorf("plain = %q", got)
+	}
+	if got := SignalText(a, cl, time.Now(), true); got != "PO 2d \U000F07561/3" {
+		t.Errorf("nerd = %q", got)
+	}
+	a.ChecklistOpen = false
+	if got := SignalText(a, cl, time.Now(), false); got != "PO 2d" {
+		t.Errorf("closed checklist shown: %q", got)
+	}
+}
+
+func TestDetailShowsChecklist(t *testing.T) {
+	is := domain.Issue{Key: "D-1", Summary: "s", Checklist: domain.Checklist{
+		Total: 3, Unchecked: 2, Mandatory: 2, UncheckedMandatory: 1, Items: "Check spacing Check colour",
+	}}
+	got := ansi.Strip(renderDetail(is, domain.Attention{}, 80, time.Now()))
+	for _, want := range []string{"Checklist (1/3 done)", "1 mandatory item(s) open", "Check spacing Check colour", "press o"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("detail lacks %q:\n%s", want, got)
+		}
+	}
+
+	is.Checklist = domain.Checklist{}
+	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, 80, time.Now())), "Checklist") {
+		t.Error("checklist section shown for an issue without a checklist")
 	}
 }

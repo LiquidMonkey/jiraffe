@@ -40,6 +40,26 @@ type Issue struct {
 	CommentTotal int
 	// Attachments are the issue's files, in the order Jira lists them.
 	Attachments []Attachment
+	// Checklist is the checklist app's summary; zero when the issue has
+	// no checklist items.
+	Checklist Checklist
+}
+
+// Checklist summarises an issue's checklist, kept by a Jira app in the
+// "checklist" issue property. The property holds counts and the item texts,
+// but not which items are ticked.
+type Checklist struct {
+	Total              int
+	Unchecked          int
+	Mandatory          int
+	UncheckedMandatory int
+	// Items is every item's text joined by spaces, as the app stores it.
+	Items string
+}
+
+// Done is how many items are ticked.
+func (c Checklist) Done() int {
+	return c.Total - c.Unchecked
 }
 
 // Attachment is a file attached to an issue.

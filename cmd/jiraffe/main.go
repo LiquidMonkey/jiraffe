@@ -123,7 +123,7 @@ func printPlain(ctx context.Context, src *source.Source, includeDone, nerd bool,
 		if assignee == "" {
 			assignee = "-"
 		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", needed, is.Key, is.Status, ui.SignalText(a, now, nerd), assignee, is.Summary)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%s\t%s\n", needed, is.Key, is.Status, ui.SignalText(a, is.Checklist, now, nerd), assignee, is.Summary)
 	}
 	if err := tw.Flush(); err != nil {
 		return err
