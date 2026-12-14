@@ -76,6 +76,7 @@ Unknown keys are rejected, so a token pasted into the file fails loudly.
 ## Use
 
 ```sh
+jiraffe                        # start screen: recent boards, search Jira boards
 jiraffe <board-id>             # interactive
 jiraffe --plain <board-id>     # plain table on stdout, open issues
 jiraffe --plain --all <board-id>
@@ -90,8 +91,8 @@ The board id is the number in the board URL:
 Scrum boards show the active sprint, like Jira's board page. With no
 active sprint they show the next future sprint (the first under the
 backlog), marked "not started" in the title. `--sprint` picks one yourself:
-a sprint id, its name, or a part of one name, case ignored. Flags go before
-the board id. Kanban boards, and scrum boards with no open sprint, show the
+a sprint id, its name, or a part of one name, case ignored. Flags may go
+before or after the board id. Kanban boards, and scrum boards with no open sprint, show the
 whole board.
 
 ### Keys
@@ -107,6 +108,7 @@ whole board.
 | `v` | switch digest (open issues) / all cards |
 | `n` | show only issues that need me |
 | `A` | mark all shown issues as seen (clears the `●` markers) |
+| `b` | back to the start screen (board list) |
 | `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
 | `/` | filter by key, summary, status, assignee or parent |
 | `o` | open the issue in the browser |
@@ -133,6 +135,16 @@ whole board.
 
 Jira Cloud hides other users' email addresses, so roles come from Jira group
 membership (`po_groups`, then `internal_group_prefixes`).
+
+### Start screen
+
+`jiraffe` without a board id shows the boards you opened recently, newest
+first (`recent_boards: true`). `enter` opens one. `/` searches Jira for
+boards by name, and by project key when the text looks like one (`GOUD`);
+`esc` goes back to the recent list. Typing a number opens that board id.
+`d` forgets a board: it leaves the recent list and its seen times are
+deleted. That only changes jiraffe's own history; Jira is not touched. In a
+board, `b` comes back here.
 
 ### Changed since you last looked
 

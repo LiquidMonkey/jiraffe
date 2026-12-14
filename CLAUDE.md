@@ -6,11 +6,12 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 
 ## Layout
 
-- `cmd/jiraffe` — entry point, flags (`--plain`, `--all`)
+- `cmd/jiraffe` — entry point, flags (`--plain`, `--all`; flags may follow the board id)
 - `internal/jira` — REST client + DTOs; `sanitize.go` strips terminal control chars
 - `internal/source` — loads a board (config, sprint scope, issues, comments)
 - `internal/domain` — issue model, grouping, attention signals, wiki markup
-- `internal/ui` — Bubble Tea model (`app.go`), list/detail/search views, keys
+- `internal/ui` — `Root` (`root.go`) switches the start screen (`picker.go`) and a board
+  (`Model`, `app.go`); list/detail/search views, keys
 - `internal/config`, `internal/browser` — config file, opening issues
 - `internal/store` — local state file (recent boards, seen times; ADR 0004), never sent to Jira
 

@@ -3,6 +3,7 @@
 // Usage:
 //
 //	jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>
+//	jiraffe                      start screen: recent boards, board search
 //	jiraffe --glyphs
 //	jiraffe --init-config
 //
@@ -44,7 +45,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("jiraffe", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	fs.Usage = func() {
-		fmt.Fprintln(fs.Output(), "usage: jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>\n       jiraffe --glyphs\n       jiraffe --init-config")
+		fmt.Fprintln(fs.Output(), "usage: jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>\n       jiraffe                (start screen: recent boards, board search)\n       jiraffe --glyphs\n       jiraffe --init-config")
 		fs.PrintDefaults()
 	}
 	plain := fs.Bool("plain", false, "print issues as a plain table instead of starting the TUI")
@@ -52,7 +53,8 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	sprint := fs.String("sprint", "", "scrum boards: show this sprint, by id or (part of its) name; default the active sprint, else the next future one")
 	glyphs := fs.Bool("glyphs", false, "show the glyphs jiraffe uses, to check whether your font has them")
 	initConfig := fs.Bool("init-config", false, "write a config file with every setting at its default, then exit; never overwrites")
-	if err := fs.Parse(args); err != nil {
+	pos, err := parseAnywhere(fs, args)
+	if err != nil {
 		return err
 	}
 	if *initConfig {
@@ -66,13 +68,23 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	if *glyphs {
 		return printGlyphs(stdout)
 	}
-	if fs.NArg() != 1 {
+	// No board id: the start screen, except for --plain, which prints one
+	// board and so needs its id.
+	boardID := 0
+	switch {
+	case len(pos) > 1:
 		fs.Usage()
-		return errors.New("expected exactly one board id")
-	}
-	boardID, err := strconv.Atoi(fs.Arg(0))
-	if err != nil || boardID <= 0 {
-		return fmt.Errorf("board id must be a positive number, got %q", fs.Arg(0))
+		return errors.New("expected one board id")
+	case len(pos) == 1:
+		boardID, err = strconv.Atoi(pos[0])
+		if err != nil || boardID <= 0 {
+			return fmt.Errorf("board id must be a positive number, got %q", pos[0])
+		}
+	case *plain:
+		fs.Usage()
+		return errors.New("--plain needs a board id")
+	case *sprint != "":
+		return errors.New("--sprint needs a board id")
 	}
 
 	cfg, err := config.Load(getenv, os.ReadFile)
@@ -81,9 +93,8 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	client := jira.New(cfg.BaseURL, cfg.Email, cfg.Token, nil)
 
-	src := source.New(client, boardID, *sprint, cfg)
 	if *plain {
-		return printPlain(context.Background(), src, *all, cfg.NerdFont, stdout)
+		return printPlain(context.Background(), source.New(client, boardID, *sprint, cfg), *all, cfg.NerdFont, stdout)
 	}
 	opener := browser.Opener{Configured: cfg.Browser, Env: browser.SystemEnv()}
 	var assign func(issueKey, accountID string) error
@@ -110,9 +121,45 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	// One local state file holds the recent boards and seen times; with
 	// both settings off jiraffe neither reads nor writes it.
-	var history ui.History
+	var state *store.Store
 	if cfg.RecentBoards || cfg.TrackChanges {
-		history = store.NewHistory(store.New(store.Path(getenv)), boardID, cfg.RecentBoards, cfg.TrackChanges)
+		state = store.New(store.Path(getenv))
+	}
+	launch := ui.Launcher{
+		Open: func(id int) (ui.Source, ui.History) {
+			// --sprint picks a sprint of the board named on the command
+			// line only.
+			sp := ""
+			if id == boardID {
+				sp = *sprint
+			}
+			var h ui.History
+			if state != nil {
+				h = store.NewHistory(state, id, cfg.RecentBoards, cfg.TrackChanges)
+			}
+			return source.New(client, id, sp, cfg), h
+		},
+		Search: func(query string) ([]ui.BoardRef, error) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			found, err := client.SearchBoards(ctx, query)
+			out := make([]ui.BoardRef, len(found))
+			for i, b := range found {
+				out[i] = ui.BoardRef{ID: b.ID, Name: b.Name, Scrum: b.Scrum, Project: b.Project}
+			}
+			return out, err
+		},
+	}
+	if state != nil && cfg.RecentBoards {
+		launch.Recent = func() ([]ui.BoardRef, error) {
+			recent, err := state.Recent()
+			out := make([]ui.BoardRef, len(recent))
+			for i, b := range recent {
+				out[i] = ui.BoardRef{ID: b.ID, Name: b.Name, LastOpened: b.LastOpened}
+			}
+			return out, err
+		}
+		launch.Forget = state.Forget
 	}
 	opts := ui.Options{
 		Open: func(issueKey string) error {
@@ -125,13 +172,30 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		// Transitions and Transition are set together, or not at all.
 		Transitions: transitions,
 		Transition:  transition,
-		History:     history,
 		OpenAttachment: func(a domain.Attachment) error {
 			return opener.Open(jira.AttachmentURL(cfg.BaseURL, a))
 		},
 	}
-	_, err = tea.NewProgram(ui.New(boardID, src, opts)).Run()
+	_, err = tea.NewProgram(ui.NewRoot(launch, opts, boardID)).Run()
 	return err
+}
+
+// parseAnywhere parses flags before and after positional arguments, so
+// "jiraffe 112 --plain" works like "jiraffe --plain 112". The flag package
+// alone stops at the first positional argument.
+func parseAnywhere(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return pos, nil
+		}
+		pos = append(pos, args[0])
+		args = args[1:]
+	}
 }
 
 // printGlyphs shows every glyph in both versions, so users can see in their

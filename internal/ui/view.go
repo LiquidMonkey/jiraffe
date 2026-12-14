@@ -60,7 +60,11 @@ func (m Model) content() string {
 	case stateLoading:
 		return fmt.Sprintf("%s\n\n%s loading issues…\n", m.titleHead(), m.spinner.View())
 	case stateFailed:
-		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\nPress q to quit.\n", m.titleHead(), m.err)
+		hint := "Press q to quit."
+		if m.opts.Back {
+			hint = "Press b for the board list, or q to quit."
+		}
+		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\n%s\n", m.titleHead(), m.err, hint)
 	}
 	screen := fmt.Sprintf("%s\n\n%s\n%s", m.title(), m.body(), m.footer())
 	box := m.dialogView()
@@ -173,7 +177,12 @@ func (m Model) dialogView() string {
 // popup draws a dialog: a title badge, a card with the issue lines, the
 // menu or list lines, and a line of keys.
 func (m Model) popup(title string, card, items [][]span, keys []span) string {
-	w := min(72, max(20, m.width-4))
+	return popupBox(m.width, title, card, items, keys)
+}
+
+// popupBox draws a dialog for a screen width wide.
+func popupBox(width int, title string, card, items [][]span, keys []span) string {
+	w := min(72, max(20, width-4))
 	th := st.th
 	fill := lipgloss.NewStyle().Background(th.Panel)
 	cardLine := func(spans ...span) string {

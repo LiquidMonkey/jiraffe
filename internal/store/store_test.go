@@ -186,3 +186,15 @@ func TestFileIsPrivateAndNoTempLeft(t *testing.T) {
 		t.Errorf("dir holds %d files, want only state.json", len(entries))
 	}
 }
+
+func TestRecent(t *testing.T) {
+	s, now := newStore(t)
+	NewHistory(s, 1, true, true).Opened("One")
+	*now = t0.Add(time.Hour)
+	NewHistory(s, 2, true, true).Opened("Two")
+	NewHistory(s, 3, false, true).Changed([]domain.Issue{issue("D-1", t0)}) // tracked, not recent
+	got, err := s.Recent()
+	if err != nil || len(got) != 2 || got[0].ID != 2 || got[1].ID != 1 || got[0].Name != "Two" {
+		t.Errorf("Recent = %+v, %v; want 2 then 1", got, err)
+	}
+}

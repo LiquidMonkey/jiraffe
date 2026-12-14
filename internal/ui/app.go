@@ -55,7 +55,13 @@ type Options struct {
 	// History is the board's local memory (recent list, seen times); nil
 	// keeps nothing.
 	History History
+	// Back enables the b key, which returns to the board list. Set by
+	// the Root model.
+	Back bool
 }
+
+// backMsg asks the Root model to show the board list again.
+type backMsg struct{}
 
 // History is what the UI needs from the local state (internal/store).
 type History interface {
@@ -203,6 +209,7 @@ func New(boardID int, source Source, opts Options) Model {
 	keys.Attachment.SetEnabled(opts.OpenAttachment != nil)
 	keys.Edit.SetEnabled(opts.canAssign() || opts.canTransition())
 	keys.SeenAll.SetEnabled(opts.History != nil && opts.History.Tracking())
+	keys.Back.SetEnabled(opts.Back)
 	list.mark = ChangedGlyph.For(opts.NerdFont)
 	return Model{
 		boardID: boardID,
@@ -326,6 +333,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.help.ShowAll = !m.help.ShowAll
 		m.layout() // full help is taller, so the panes must shrink
 		return m, nil
+	case key.Matches(msg, m.keys.Back):
+		return m, func() tea.Msg { return backMsg{} }
 	}
 	if m.state != stateReady {
 		return m, nil

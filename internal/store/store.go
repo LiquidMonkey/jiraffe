@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"time"
 )
@@ -105,6 +106,33 @@ func (s *Store) Update(boardID int, fn func(*Board)) (Board, error) {
 	}
 	// A broken file was replaced; still say so once.
 	return out, loadErr
+}
+
+// RecentBoard is a board in the recent list.
+type RecentBoard struct {
+	ID         int
+	Name       string
+	LastOpened time.Time
+}
+
+// Recent lists the boards marked recent, last opened first.
+func (s *Store) Recent() ([]RecentBoard, error) {
+	st, err := s.Load()
+	var out []RecentBoard
+	for id, b := range st.Boards {
+		n, convErr := strconv.Atoi(id)
+		if convErr != nil || n <= 0 || !b.Recent || b.LastOpened.Before(s.now().Add(-KeepFor)) {
+			continue
+		}
+		out = append(out, RecentBoard{ID: n, Name: b.Name, LastOpened: b.LastOpened})
+	}
+	slices.SortFunc(out, func(a, b RecentBoard) int {
+		if c := b.LastOpened.Compare(a.LastOpened); c != 0 {
+			return c
+		}
+		return a.ID - b.ID
+	})
+	return out, err
 }
 
 // Forget removes a board and everything remembered about it.

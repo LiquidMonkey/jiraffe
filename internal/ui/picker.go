@@ -1,0 +1,336 @@
+package ui
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+	"time"
+
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
+)
+
+// picker is the start screen: recent boards, a search in Jira, or a board
+// id typed in. Forgetting a board only changes jiraffe's own history.
+type picker struct {
+	launch Launcher
+	now    func() time.Time
+
+	recent []BoardRef
+	// results holds the last search; query is what it searched for. With
+	// an empty query the recent list shows.
+	results []BoardRef
+	query   string
+	// seq numbers searches, so a slow answer to an older one is dropped.
+	seq     int
+	loading bool
+
+	input  textinput.Model
+	typing bool
+
+	cursor int
+	// forget is the board waiting for its y/n; zero when none.
+	forget BoardRef
+	status string
+
+	width, height int
+}
+
+type (
+	recentMsg struct {
+		list []BoardRef
+		err  error
+	}
+	searchMsg struct {
+		seq  int
+		list []BoardRef
+		err  error
+	}
+)
+
+func newPicker(l Launcher) picker {
+	in := textinput.New()
+	in.Prompt = "/"
+	in.Placeholder = "board name, project key or board id"
+	return picker{launch: l, now: time.Now, input: in}
+}
+
+// reset clears a search and popup, for coming back from a board.
+func (p picker) reset() picker {
+	p.results, p.query, p.typing, p.forget, p.status = nil, "", false, BoardRef{}, ""
+	p.cursor = 0
+	p.input.Blur()
+	p.input.SetValue("")
+	return p
+}
+
+func (p picker) resize(w, h int) picker {
+	p.width, p.height = w, h
+	p.input.SetWidth(max(10, w-2))
+	return p
+}
+
+// Init loads the recent list.
+func (p picker) Init() tea.Cmd {
+	list := p.launch.Recent
+	if list == nil {
+		return func() tea.Msg { return recentMsg{} }
+	}
+	return func() tea.Msg {
+		l, err := list()
+		return recentMsg{list: l, err: err}
+	}
+}
+
+// shown is the list on screen: search results, or the recent boards.
+func (p picker) shown() []BoardRef {
+	if p.query != "" {
+		return p.results
+	}
+	return p.recent
+}
+
+func (p picker) update(msg tea.Msg) (picker, tea.Cmd) {
+	switch msg := msg.(type) {
+	case recentMsg:
+		p.recent = msg.list
+		if msg.err != nil {
+			p.status = "history: " + msg.err.Error()
+		}
+		p.cursor = min(p.cursor, max(0, len(p.shown())-1))
+		// Nothing to pick: start typing straight away.
+		if len(p.recent) == 0 && p.query == "" {
+			p.typing = true
+			return p, p.input.Focus()
+		}
+		return p, nil
+
+	case searchMsg:
+		if msg.seq != p.seq {
+			return p, nil
+		}
+		p.loading = false
+		if msg.err != nil {
+			p.status = "could not search boards: " + msg.err.Error()
+			return p, nil
+		}
+		p.results, p.cursor = msg.list, 0
+		if len(msg.list) == 0 {
+			p.status = fmt.Sprintf("no boards match %q", p.query)
+		}
+		return p, nil
+
+	case tea.KeyPressMsg:
+		return p.handleKey(msg)
+	}
+	if p.typing {
+		var cmd tea.Cmd
+		p.input, cmd = p.input.Update(msg)
+		return p, cmd
+	}
+	return p, nil
+}
+
+func (p picker) handleKey(msg tea.KeyPressMsg) (picker, tea.Cmd) {
+	k := msg.String()
+	if k == "ctrl+c" {
+		return p, tea.Quit
+	}
+	p.status = ""
+	if p.forget.ID != 0 {
+		return p.answerForget(k)
+	}
+	if p.typing {
+		return p.handleTyping(msg)
+	}
+	list := p.shown()
+	switch {
+	case k == "q":
+		return p, tea.Quit
+	case k == "up" || k == "k":
+		p.cursor = max(0, p.cursor-1)
+	case k == "down" || k == "j":
+		p.cursor = min(max(0, len(list)-1), p.cursor+1)
+	case k == "enter" && len(list) > 0:
+		id := list[p.cursor].ID
+		return p, func() tea.Msg { return openBoardMsg{id: id} }
+	case k == "/":
+		p.typing = true
+		p.input.SetValue(p.query)
+		return p, p.input.Focus()
+	case len(k) == 1 && k[0] >= '0' && k[0] <= '9':
+		// A digit starts typing a board id.
+		p.typing = true
+		p.input.SetValue(k)
+		p.input.CursorEnd()
+		return p, p.input.Focus()
+	case k == "esc" && p.query != "":
+		p.query, p.results, p.cursor = "", nil, 0
+	case k == "d" && p.query == "" && len(list) > 0 && p.launch.Forget != nil:
+		p.forget = list[p.cursor]
+	}
+	return p, nil
+}
+
+// handleTyping edits the search line: enter opens a board id or searches,
+// esc stops typing.
+func (p picker) handleTyping(msg tea.KeyPressMsg) (picker, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		p.typing = false
+		p.input.Blur()
+		return p, nil
+	case "enter":
+		text := strings.TrimSpace(p.input.Value())
+		p.typing = false
+		p.input.Blur()
+		if text == "" {
+			p.query, p.results, p.cursor = "", nil, 0
+			return p, nil
+		}
+		if id, err := strconv.Atoi(text); err == nil {
+			if id <= 0 {
+				p.status = "a board id is a positive number"
+				return p, nil
+			}
+			return p, func() tea.Msg { return openBoardMsg{id: id} }
+		}
+		return p.search(text)
+	}
+	var cmd tea.Cmd
+	p.input, cmd = p.input.Update(msg)
+	return p, cmd
+}
+
+func (p picker) search(text string) (picker, tea.Cmd) {
+	if p.launch.Search == nil {
+		p.status = "board search is not available"
+		return p, nil
+	}
+	p.seq++
+	p.query, p.results, p.cursor, p.loading = text, nil, 0, true
+	seq, search := p.seq, p.launch.Search
+	return p, func() tea.Msg {
+		l, err := search(text)
+		return searchMsg{seq: seq, list: l, err: err}
+	}
+}
+
+// answerForget takes the y/n for forgetting a board in jiraffe.
+func (p picker) answerForget(k string) (picker, tea.Cmd) {
+	b := p.forget
+	p.forget = BoardRef{}
+	if k != "y" {
+		p.status = "kept " + boardLabel(b)
+		return p, nil
+	}
+	if err := p.launch.Forget(b.ID); err != nil {
+		p.status = "could not forget " + boardLabel(b) + ": " + err.Error()
+		return p, nil
+	}
+	p.status = "forgot " + boardLabel(b) + " in jiraffe"
+	return p, p.Init()
+}
+
+func boardLabel(b BoardRef) string {
+	if b.Name == "" {
+		return fmt.Sprintf("board %d", b.ID)
+	}
+	return b.Name
+}
+
+// View draws the start screen.
+func (p picker) View() tea.View {
+	v := tea.NewView(p.content())
+	v.AltScreen = true
+	v.WindowTitle = "jiraffe · boards"
+	return v
+}
+
+func (p picker) content() string {
+	parts := []string{st.Badge.Render(" jiraffe ") + " " + st.Title.Render("boards")}
+	if p.status != "" {
+		parts = append(parts, st.Status.Render(p.status))
+	}
+	lines := []string{fit(strings.Join(parts, st.Faint.Render(" · ")), p.width), ""}
+
+	list := p.shown()
+	switch {
+	case p.query != "":
+		lines = append(lines, st.Section.Render(fmt.Sprintf("Boards matching %q", p.query)))
+	case p.launch.Recent != nil:
+		lines = append(lines, st.Section.Render("Recent boards"))
+	}
+	switch {
+	case p.loading:
+		lines = append(lines, st.Faint.Render("  searching…"))
+	case len(list) == 0 && p.query == "":
+		lines = append(lines, st.Faint.Render("  none yet: press / to search Jira, or type a board id"))
+	}
+	for i, b := range list {
+		lines = append(lines, p.row(b, i == p.cursor))
+	}
+
+	body := strings.Join(lines, "\n")
+	footer := p.footer()
+	// Pad so the footer sits at the bottom.
+	if pad := p.height - lipgloss.Height(body) - lipgloss.Height(footer); pad > 0 {
+		body += strings.Repeat("\n", pad)
+	}
+	screen := body + "\n" + footer
+	if p.forget.ID == 0 || p.width == 0 || p.height == 0 {
+		return screen
+	}
+	return overlay(screen, p.forgetDialog(), p.width, p.height)
+}
+
+func (p picker) row(b BoardRef, selected bool) string {
+	kind := "kanban"
+	if b.Scrum {
+		kind = "scrum"
+	}
+	meta := kind
+	if b.Project != "" {
+		meta += " · " + b.Project
+	}
+	if !b.LastOpened.IsZero() {
+		meta = "opened " + relTime(p.now(), b.LastOpened)
+	}
+	line := fit("  "+fit(st.Key.Render(strconv.Itoa(b.ID)), 7)+" "+fit(boardLabel(b), max(10, p.width-40))+" "+st.Faint.Render(meta), p.width)
+	if selected && !p.typing {
+		return st.Cursor.Render(ansi.Strip(line))
+	}
+	return line
+}
+
+func (p picker) footer() string {
+	if p.typing {
+		return p.input.View()
+	}
+	key := func(k, desc string) string { return st.HelpKey.Render(k) + " " + st.HelpDesc.Render(desc) }
+	parts := []string{key("enter", "open"), key("/", "search Jira"), key("0-9", "board id")}
+	if p.query != "" {
+		parts = append(parts, key("esc", "recent boards"))
+	} else if p.launch.Forget != nil && len(p.recent) > 0 {
+		parts = append(parts, key("d", "forget"))
+	}
+	parts = append(parts, key("q", "quit"))
+	return strings.Join(parts, st.HelpDesc.Render(" • "))
+}
+
+// forgetDialog asks y/n before forgetting a board; it says Jira is not
+// touched, since "remove a board" could read as deleting it.
+func (p picker) forgetDialog() string {
+	keyStyle, muted := st.TitleAccent, st.PopupMuted
+	b := p.forget
+	return popupBox(p.width, " Forget board ",
+		[][]span{
+			{{strconv.Itoa(b.ID), keyStyle}, plain("  " + boardLabel(b))},
+			{{"removes it from the recent list, with its seen times", muted}},
+			{{"only in jiraffe: Jira is not changed", muted}},
+		},
+		nil,
+		[]span{{"y", keyStyle}, {" forget    ", muted}, plain("any other key"), {" cancel", muted}})
+}

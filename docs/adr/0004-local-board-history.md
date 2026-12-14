@@ -1,4 +1,4 @@
-# 0004. Local board history: recent boards and changed markers
+# 0004. Local board history: recent boards, start screen, changed markers
 
 Date: 2026-12-14
 
@@ -14,7 +14,8 @@ Two features need memory between runs:
   user last saw them. Jira has no per-user "seen" state that jiraffe can
   read, so the last-seen time must be kept locally.
 - A start screen for `jiraffe` without a board id, listing recently opened
-  boards (built in a later step on the same state).
+  boards, with a board search in Jira and a way to remove boards from the
+  list.
 
 jiraffe kept no files so far. Files that only grow, one per board, would
 be clutter nobody cleans up.
@@ -53,6 +54,14 @@ Option 2, `internal/store`.
   reload, so the user's own write is not flagged.
 - `--plain` neither reads nor writes the state, so scripts do not mark
   issues seen.
+- `jiraffe` without a board id opens the start screen: the recent boards,
+  `/` to search Jira boards (`GET /rest/agile/1.0/board` by name, and by
+  project key when the text looks like one), a typed number to open a board
+  id, and `d` to forget a board after a y/n. Forgetting deletes the board's
+  entry in the state file only; the dialog says Jira is not changed. `b`
+  in a board returns to the start screen. A root model switches between
+  the two; a board's messages carry a generation number, so a slow load of
+  a board the user already left is dropped.
 - The state is local only. It is never sent to Jira (ADR 0002 and 0003 list
   the only writes).
 
@@ -63,5 +72,7 @@ Option 2, `internal/store`.
 - Any update counts as a change, including automation and fields jiraffe
   does not show. Which field changed is not shown; that would need the
   changelog.
-- Removing a board from the recent list (start screen, later) deletes its
-  seen times too, through `Store.Forget`.
+- Removing a board from the recent list deletes its seen times too
+  (`Store.Forget`), so a board opened again later starts without markers.
+- With `recent_boards: false` the start screen only offers search and a
+  typed board id.
