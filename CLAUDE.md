@@ -15,12 +15,17 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 
 ## Hard rules
 
-- **Read-only against Jira, except assigning.** Only GET requests, plus the one PUT in
-  `jira.AssignIssue` (ADR 0002), which runs only with `allow_assign: true` and after a y/n
-  confirmation. Never add other writes (create/edit/comment/transition) or a generic write
-  helper. Never test writes against a real board: `httptest` only.
+- **Read-only against Jira, except two writes.** Only GET requests, plus the PUT in
+  `jira.AssignIssue` (ADR 0002) and the POST in `jira.TransitionIssue` (ADR 0003), each
+  enabled by its own value in `allow_edits` (`assign`, `status`). Both sit behind the `e`
+  edit menu and a y/n confirmation. Never add other writes (create/edit fields/comment) or
+  a generic write helper; a new write needs its own method, `allow_edits` value and ADR. Never test writes against a
+  real board: `httptest` only.
 - **Token from `JIRA_API_TOKEN` only.** Never read it from a file, never log or print it.
   Config rejects unknown keys on purpose (catches a pasted token) — keep that.
+- **`internal/config/default.yaml` lists every setting at its default** (written by
+  `--init-config`). A new setting goes in there too; `TestDefaultFileMatchesDefaults`
+  fails when file and code disagree.
 - **All Jira text is untrusted.** Every string from Jira (fields, comments, error bodies)
   goes through the sanitizer in `internal/jira` before it reaches the terminal. New
   fields need the same treatment and a test.

@@ -43,7 +43,7 @@ func run(t *testing.T, m Model, cmd tea.Cmd) Model {
 
 func TestAssignToMeAsksFirst(t *testing.T) {
 	m, calls := assignModel(t, nil)
-	m = send(t, m, press("a"))
+	m = send(t, m, press("e"), press("a"))
 	screen := ansi.Strip(m.content())
 	if !strings.Contains(screen, " Assign to you ") || !strings.Contains(screen, "now: Other") || len(*calls) != 0 {
 		t.Fatalf("calls = %v, screen:\n%s\nwant the dialog and no call yet", *calls, screen)
@@ -63,10 +63,10 @@ func TestAssignToMeAsksFirst(t *testing.T) {
 
 func TestAssignToMeCancelled(t *testing.T) {
 	m, calls := assignModel(t, nil)
-	next, cmd := send(t, m, press("a")).Update(press("n"))
+	next, cmd := send(t, m, press("e"), press("a")).Update(press("n"))
 	m = next.(Model)
-	if cmd != nil || len(*calls) != 0 || m.confirmAssign != "" || m.status != "not assigned" {
-		t.Errorf("calls=%v confirm=%q status=%q, want cancelled", *calls, m.confirmAssign, m.status)
+	if cmd != nil || len(*calls) != 0 || m.dialog.kind != dialogNone || m.status != "not assigned" {
+		t.Errorf("calls=%v dialog=%v status=%q, want cancelled", *calls, m.dialog.kind, m.status)
 	}
 	if m.neededOnly {
 		t.Error("the n that cancelled also toggled the needs-me filter")
@@ -75,7 +75,7 @@ func TestAssignToMeCancelled(t *testing.T) {
 
 func TestAssignToMeFails(t *testing.T) {
 	m, _ := assignModel(t, errors.New("HTTP 403: no permission"))
-	next, cmd := send(t, m, press("a")).Update(press("y"))
+	next, cmd := send(t, m, press("e"), press("a")).Update(press("y"))
 	m = run(t, next.(Model), cmd)
 	if m.state != stateReady || !strings.Contains(m.status, "could not assign D-3: HTTP 403") {
 		t.Errorf("state=%v status=%q", m.state, m.status)
@@ -85,22 +85,22 @@ func TestAssignToMeFails(t *testing.T) {
 func TestAssignToMeSkipsMyOwnIssue(t *testing.T) {
 	m, calls := assignModel(t, nil)
 	m = send(t, m, press("up")) // D-2 is mine
-	m = send(t, m, press("a"))
-	if m.confirmAssign != "" || len(*calls) != 0 || !strings.Contains(m.status, "already yours") {
-		t.Errorf("confirm=%q calls=%v status=%q", m.confirmAssign, *calls, m.status)
+	m = send(t, m, press("e"), press("a"))
+	if m.dialog.kind != dialogNone || len(*calls) != 0 || !strings.Contains(m.status, "already yours") {
+		t.Errorf("dialog=%v calls=%v status=%q", m.dialog.kind, *calls, m.status)
 	}
 }
 
 func TestAssignDisabledWithoutOption(t *testing.T) {
-	m := send(t, loadedAttention(t), press("a"))
-	if m.confirmAssign != "" || strings.Contains(m.help.View(m.keys), "assign") {
-		t.Error("a must do nothing, and stay out of the help, when assigning is off")
+	m := send(t, loadedAttention(t), press("e"), press("a"))
+	if m.dialog.kind != dialogNone || strings.Contains(m.help.View(m.keys), "edit") {
+		t.Error("e and a must do nothing, and e stay out of the help, when no write is on")
 	}
 }
 
 func TestCtrlCQuitsFromAssignPopup(t *testing.T) {
 	m, calls := assignModel(t, nil)
-	_, cmd := send(t, m, press("a")).Update(press("ctrl+c"))
+	_, cmd := send(t, m, press("e"), press("a")).Update(press("ctrl+c"))
 	if cmd == nil || len(*calls) != 0 {
 		t.Fatalf("cmd = %v, calls = %v: want quit and no assign", cmd, *calls)
 	}

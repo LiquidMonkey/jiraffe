@@ -14,8 +14,10 @@ type keyMap struct {
 	Group  key.Binding
 	View   key.Binding
 	Needed key.Binding
-	// Assign assigns the selected issue to me, after a y/n confirmation.
-	Assign key.Binding
+	// Edit opens the edit menu for the selected issue: the changes jiraffe
+	// writes to Jira (assign, status) all sit behind it, so the plain keys
+	// only change the view.
+	Edit key.Binding
 	// OpenBrowser opens the issue in the browser; Open shows details.
 	OpenBrowser key.Binding
 	// Attachment opens attachment 1-9 of the selected issue.
@@ -52,9 +54,9 @@ func newKeyMap(nav table.KeyMap) keyMap {
 			key.WithKeys("n"),
 			key.WithHelp("n", "needs me"),
 		),
-		Assign: key.NewBinding(
-			key.WithKeys("a"),
-			key.WithHelp("a", "assign to me"),
+		Edit: key.NewBinding(
+			key.WithKeys("e"),
+			key.WithHelp("e", "edit"),
 		),
 		OpenBrowser: key.NewBinding(
 			key.WithKeys("o"),
@@ -99,7 +101,7 @@ func newKeyMap(nav table.KeyMap) keyMap {
 
 // ShortHelp implements help.KeyMap.
 func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Open, k.Close, k.OpenBrowser, k.Search, k.Needed, k.Assign, k.Group, k.View, k.Help, k.Quit}
+	return []key.Binding{k.Open, k.Close, k.OpenBrowser, k.Search, k.Needed, k.Edit, k.Group, k.View, k.Help, k.Quit}
 }
 
 // FullHelp implements help.KeyMap.
@@ -109,7 +111,7 @@ func (k keyMap) FullHelp() [][]key.Binding {
 		{k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom},
 		{k.Open, k.Close, k.Switch, k.Fold},
 		{k.OpenBrowser, k.Attachment, k.Search, k.Refresh},
-		{k.Needed, k.Assign, k.Group, k.View},
+		{k.Needed, k.Edit, k.Group, k.View},
 		{k.Help, k.Quit},
 	}
 }

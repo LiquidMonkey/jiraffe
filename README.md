@@ -15,9 +15,9 @@ jiraffe · Website Backlog · Sprint 12 · digest · by column · 26 issues
 ! WEB-1311   In progress    PO 2d        Alex               BE - Documentation
 ```
 
-jiraffe only reads from Jira, with one opt-in exception: with
-`allow_assign: true` it can assign an issue to you. It never creates,
-edits, transitions or comments.
+jiraffe only reads from Jira, with two opt-in exceptions: with
+`allow_edits: [assign, status]` it can assign an issue to you and change an
+issue's status. It never creates, edits fields or comments.
 
 ## Install
 
@@ -46,29 +46,27 @@ jiraffe() {
 ### Config file
 
 `~/.config/jiraffe/config.yaml` (or `$XDG_CONFIG_HOME/jiraffe/config.yaml`,
-or the path in `JIRAFFE_CONFIG`). All keys are optional; `JIRA_URL` and
-`JIRA_EMAIL` override `url` and `email`.
+or the path in `JIRAFFE_CONFIG`). Create it with:
+
+```sh
+jiraffe --init-config
+```
+
+That writes every setting at its default value, with a comment per setting
+(the same file as [`internal/config/default.yaml`](internal/config/default.yaml)),
+and never overwrites an existing file. Set `url` and `email`, then change
+what you need. `JIRA_URL` and `JIRA_EMAIL` override `url` and `email`. A
+setting left out of the file keeps its default.
 
 ```yaml
 url: https://example.atlassian.net
 email: you@example.com
-
-# Commenters in one of these Jira groups count as product owner (PO).
 po_groups: [flink-product-owner]
-# Commenters in a group starting with one of these count as internal (INT).
-# Anyone else counts as PO.
 internal_group_prefixes: [flink-]
-# In-progress issues without a status change for this many days are stale.
 stale_days: 5
-# Command that opens issues; the URL replaces {url} or is appended.
-# Leave out to auto-detect (see "Opening issues").
-# browser: [wslview]
-# Draw Nerd Font glyphs instead of plain Unicode ones. Run jiraffe --glyphs
-# to see whether your terminal font has them.
-# nerd_font: true
-# Let the a key assign the selected issue to you (asks y/n first). This is
-# jiraffe's only write to Jira; leave it out to stay read-only.
-# allow_assign: true
+browser: []          # e.g. [wslview]; empty: auto-detect
+nerd_font: false
+allow_edits: []      # any of: assign, status (see "Editing issues")
 ```
 
 Unknown keys are rejected, so a token pasted into the file fails loudly.
@@ -81,6 +79,7 @@ jiraffe --plain <board-id>     # plain table on stdout, open issues
 jiraffe --plain --all <board-id>
 jiraffe --sprint "Q4 2026" <board-id>   # a chosen sprint, by (part of its) name or id
 jiraffe --glyphs               # check whether your font has the Nerd Font glyphs
+jiraffe --init-config          # write a config file with all defaults
 ```
 
 The board id is the number in the board URL:
@@ -105,7 +104,7 @@ whole board.
 | `g` | group by column → parent → assignee |
 | `v` | switch digest (open issues) / all cards |
 | `n` | show only issues that need me |
-| `a` | assign the issue to me, after a `y`/`n` question (needs `allow_assign: true`) |
+| `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
 | `/` | filter by key, summary, status, assignee or parent |
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
@@ -157,13 +156,24 @@ the URL), then:
 - **macOS:** `open`.
 - **Linux:** `xdg-open`.
 
-### Assigning to yourself
+### Editing issues
 
-With `allow_assign: true` in the config, `a` opens a dialog asking whether
-to assign the selected issue to you. `y` assigns the selected issue to you and reloads
-the board; any other key cancels. Issues that are already yours are
-skipped. Your API token needs permission to assign issues in the project;
-otherwise Jira's error shows in the title line.
+The plain keys only change what you see. Changes to an issue in Jira sit
+behind `e`, which opens the edit menu for the selected issue. The menu shows
+only the actions enabled in the config, and `e` is hidden when none is.
+Every change asks `y`/`n` before anything is sent; any other key cancels.
+After a change the board reloads. When Jira refuses, its error shows in the
+title line.
+
+- **`e a`: assign to me** (`allow_edits: [assign]`). Asks whether to assign
+  the issue to you. Issues that are already yours are skipped. Your API
+  token needs permission to assign issues in the project.
+- **`e s`: change status** (`allow_edits: [status]`). jiraffe asks Jira
+  which transitions the workflow allows from the current status, and lists
+  them by target status. Pick one with `j`/`k` and `enter`, or its number,
+  then confirm with `y`. Transitions that need extra fields (a resolution,
+  for example) fail with Jira's error: use `o` and change those in the
+  browser.
 
 ### Attachments
 

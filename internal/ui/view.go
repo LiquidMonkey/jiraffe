@@ -63,10 +63,11 @@ func (m Model) content() string {
 		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\nPress q to quit.\n", m.titleHead(), m.err)
 	}
 	screen := fmt.Sprintf("%s\n\n%s\n%s", m.title(), m.body(), m.footer())
-	if m.confirmAssign == "" || m.width == 0 || m.height == 0 {
+	box := m.dialogView()
+	if box == "" || m.width == 0 || m.height == 0 {
 		return screen
 	}
-	return overlay(screen, m.assignDialog(), m.width, m.height)
+	return overlay(screen, box, m.width, m.height)
 }
 
 // span is a piece of dialog text with its own style; the line background
@@ -97,36 +98,102 @@ func panelLine(w, pad int, bg color.Color, spans ...span) string {
 	return b.String()
 }
 
-// assignDialog is the y/n popup asking to assign an issue to me.
-func (m Model) assignDialog() string {
-	w := min(72, max(20, m.width-4))
-	is, _ := m.issueByKey(m.confirmAssign)
+// dialogView renders the open popup, or "" when none is open.
+func (m Model) dialogView() string {
+	d := m.dialog
+	if d.kind == dialogNone {
+		return ""
+	}
+	is, _ := m.issueByKey(d.key)
 	assignee := is.Assignee
 	if assignee == "" {
 		assignee = "unassigned"
 	}
+	keyStyle, muted := st.TitleAccent, st.PopupMuted
+	issue := []span{{is.Key, keyStyle}, plain("  " + is.Summary)}
+	status := span{is.Status, st.statusStyle(is.StatusCategory)}
 
+	switch d.kind {
+	case dialogEdit:
+		var items [][]span
+		if m.opts.canAssign() {
+			items = append(items, []span{{"a", keyStyle}, plain("  assign to me")})
+		}
+		if m.opts.canTransition() {
+			items = append(items, []span{{"s", keyStyle}, plain("  change status")})
+		}
+		return m.popup(" Edit ",
+			[][]span{issue, {{"status: ", muted}, status, span{"   assignee: " + assignee, muted}}},
+			items,
+			[]span{{"any other key", st.PopupText}, {" close", muted}})
+
+	case dialogAssign:
+		return m.popup(" Assign to you ",
+			[][]span{issue, {{"now: " + assignee, muted}}},
+			nil,
+			[]span{{"y", keyStyle}, {" assign    ", muted}, plain("any other key"), {" cancel", muted}})
+
+	case dialogStatus:
+		items := make([][]span, 0, len(d.transitions))
+		for i, t := range d.transitions {
+			cursor := "  "
+			if i == d.cursor {
+				cursor = "> "
+			}
+			line := []span{{cursor, keyStyle}}
+			if i < 9 {
+				line = append(line, span{string(rune('1'+i)) + " ", keyStyle})
+			}
+			name, to := transitionLabel(t)
+			if name != "" {
+				line = append(line, plain(name), span{" to ", muted})
+			}
+			line = append(line, span{to, st.statusStyle(t.ToCategory)})
+			items = append(items, line)
+		}
+		return m.popup(" Change status ",
+			[][]span{issue, {{"now: ", muted}, status}},
+			items,
+			[]span{{"j/k", keyStyle}, {" choose  ", muted}, {"enter", keyStyle}, {"/", muted}, {"1-9", keyStyle}, {" pick  ", muted}, {"esc", keyStyle}, {" cancel", muted}})
+
+	case dialogTransition:
+		name, to := transitionLabel(d.picked)
+		next := []span{{"new: ", muted}, {to, st.statusStyle(d.picked.ToCategory)}}
+		if name != "" {
+			next = append(next, span{"  (" + name + ")", muted})
+		}
+		return m.popup(" Change status ",
+			[][]span{issue, {{"now: ", muted}, status}, next},
+			nil,
+			[]span{{"y", keyStyle}, {" move    ", muted}, plain("any other key"), {" cancel", muted}})
+	}
+	return ""
+}
+
+// popup draws a dialog: a title badge, a card with the issue lines, the
+// menu or list lines, and a line of keys.
+func (m Model) popup(title string, card, items [][]span, keys []span) string {
+	w := min(72, max(20, m.width-4))
 	th := st.th
 	fill := lipgloss.NewStyle().Background(th.Panel)
-	title := fill.Width(w).Align(lipgloss.Center).Render(st.Badge.Render(" Assign to you "))
-
-	keyStyle, muted := st.TitleAccent, st.PopupMuted
-	card := func(spans ...span) string {
+	cardLine := func(spans ...span) string {
 		// The card sits inside the panel, two columns in on each side.
 		return fill.Render("  ") + panelLine(w-4, 2, th.Card, spans...) + fill.Render("  ")
 	}
 	blank := panelLine(w, 0, th.Panel)
-	lines := []string{
-		title,
-		blank,
-		card(),
-		card(span{is.Key, keyStyle}, plain("  "+is.Summary)),
-		card(span{"now: " + assignee, muted}),
-		card(),
-		blank,
-		panelLine(w, 2, th.Panel, span{"y", keyStyle}, span{" assign    ", muted}, plain("any other key"), span{" cancel", muted}),
-		blank,
+
+	lines := []string{fill.Width(w).Align(lipgloss.Center).Render(st.Badge.Render(title)), blank, cardLine()}
+	for _, c := range card {
+		lines = append(lines, cardLine(c...))
 	}
+	lines = append(lines, cardLine(), blank)
+	for _, it := range items {
+		lines = append(lines, panelLine(w, 2, th.Panel, it...))
+	}
+	if len(items) > 0 {
+		lines = append(lines, blank)
+	}
+	lines = append(lines, panelLine(w, 2, th.Panel, keys...), blank)
 	return strings.Join(lines, "\n")
 }
 

@@ -9,11 +9,13 @@ package config
 
 import (
 	"bytes"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/url"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,6 +37,20 @@ var (
 	DefaultInternalGroupPrefixes = []string{"flink-"}
 	DefaultPOGroups              = []string{"flink-product-owner"}
 )
+
+// DefaultFile is the config file --init-config writes: every key with its
+// default value, so a user changes settings instead of looking them up.
+//
+//go:embed default.yaml
+var DefaultFile []byte
+
+// Edits jiraffe may write to Jira, as named in allow_edits.
+const (
+	EditAssign = "assign"
+	EditStatus = "status"
+)
+
+var knownEdits = []string{EditAssign, EditStatus}
 
 // DefaultStaleDays is how long an issue may sit in an active status before
 // it is flagged as stale.
@@ -60,9 +76,12 @@ type Config struct {
 	// NerdFont draws Nerd Font glyphs; off by default, since without the
 	// font they render as boxes.
 	NerdFont bool
-	// AllowAssign enables the one write jiraffe can do: assigning an issue
-	// to yourself. Off by default, so jiraffe stays read-only.
+	// AllowAssign (allow_edits: [assign]) enables assigning an issue to
+	// yourself. Off by default, so jiraffe stays read-only.
 	AllowAssign bool
+	// AllowTransition (allow_edits: [status]) enables changing an issue's
+	// status through a workflow transition. Off by default.
+	AllowTransition bool
 }
 
 // fileConfig is the YAML file's shape. Unknown keys are rejected, so a
@@ -75,7 +94,10 @@ type fileConfig struct {
 	StaleDays             *int     `yaml:"stale_days"`
 	Browser               []string `yaml:"browser"`
 	NerdFont              bool     `yaml:"nerd_font"`
-	AllowAssign           bool     `yaml:"allow_assign"`
+	AllowEdits            []string `yaml:"allow_edits"`
+	// LegacyAllowAssign is the setting allow_edits replaced; it is only
+	// read to point at the new one.
+	LegacyAllowAssign *bool `yaml:"allow_assign"`
 }
 
 // Path returns the config file path: $JIRAFFE_CONFIG, else
@@ -98,6 +120,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 	path := Path(getenv)
 	var fc fileConfig
 	raw, err := readFile(path)
+	noFile := errors.Is(err, fs.ErrNotExist)
 	switch {
 	case errors.Is(err, fs.ErrNotExist):
 		// No file: environment and defaults only.
@@ -121,7 +144,19 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		StaleDays:             DefaultStaleDays,
 		Browser:               fc.Browser,
 		NerdFont:              fc.NerdFont,
-		AllowAssign:           fc.AllowAssign,
+	}
+	if fc.LegacyAllowAssign != nil {
+		return Config{}, fmt.Errorf("%s: allow_assign was replaced by allow_edits: use allow_edits: [assign]", path)
+	}
+	for _, e := range fc.AllowEdits {
+		switch e {
+		case EditAssign:
+			cfg.AllowAssign = true
+		case EditStatus:
+			cfg.AllowTransition = true
+		default:
+			return Config{}, fmt.Errorf("%s: unknown edit %q in allow_edits, want any of: %s", path, e, strings.Join(knownEdits, ", "))
+		}
 	}
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	if fc.StaleDays != nil {
@@ -140,7 +175,11 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 	}
 	if len(missing) > 0 {
 		slices.Sort(missing)
-		return Config{}, fmt.Errorf("missing setting(s): %s", strings.Join(missing, ", "))
+		hint := ""
+		if noFile {
+			hint = "; run jiraffe --init-config to create " + path
+		}
+		return Config{}, fmt.Errorf("missing setting(s): %s%s", strings.Join(missing, ", "), hint)
 	}
 
 	u, err := url.Parse(cfg.BaseURL)
@@ -167,4 +206,25 @@ func orDefault(vals, def []string) []string {
 		return slices.Clone(def)
 	}
 	return vals
+}
+
+// Init writes DefaultFile to the config path, creating its directory. It
+// never overwrites: an existing file is an error. It returns the path.
+func Init(getenv func(string) string) (string, error) {
+	path := Path(getenv)
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return "", err
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return "", fmt.Errorf("%s already exists; edit it, or move it away first", path)
+	}
+	if err != nil {
+		return "", err
+	}
+	if _, err := f.Write(DefaultFile); err != nil {
+		f.Close()
+		return "", err
+	}
+	return path, f.Close()
 }
