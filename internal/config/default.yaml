@@ -52,3 +52,51 @@ allow_edits: []
 recent_boards: true
 # Mark issues Jira updated after you last saw them; opening one clears it.
 track_changes: true
+
+# Keys, per action: one key (o) or a list ([o, O]). Change only what bothers
+# you; actions you leave out keep these defaults. Key names follow Bubble
+# Tea: letters (A is shift+a), symbols ("<", quoted), and up, down, enter,
+# esc, tab, space, home, end, pgup, pgdown, ctrl+<letter>. A key may serve
+# one action per context (esc both closes details and clears the filter).
+# Not rebindable: ctrl+c (quit), 1-9 (attachments), esc in popups, the y/n
+# confirmations, the edit menu (a, s) and the start screen. quit also works
+# inside popups, so it cannot take a key a popup uses (y, n, esc, a, s, j, k,
+# arrows, enter, or a group_menu key).
+keybinding:
+  board:
+    up: [up, k]
+    down: [down, j]
+    page_up: [",", pgup]
+    page_down: [".", pgdown]
+    half_page_up: [u, ctrl+u]
+    half_page_down: [d, ctrl+d]
+    top: ["<", home]
+    bottom: [">", end]
+    details: [enter]          # on a group header: fold/unfold
+    close: [esc]              # close the details
+    pane: [tab]               # switch between list and details
+    zoom: ["+"]               # details: beside the list, wide, full
+    unzoom: ["_"]
+    next: ["]"]               # next / previous issue while details are open
+    prev: ["["]
+    scroll_down: [J]          # scroll the open details from the list
+    scroll_up: [K]
+    browser: [o]              # open the issue in the browser
+    edit: [e]                 # edit menu (writes to Jira, each asks y/n)
+    fold: [space]
+    fold_all: ["-"]
+    unfold_all: ["="]
+    group_menu: [g]           # opens the group_menu keys below
+    view: [v]                 # digest / all cards
+    needs_me: [n]
+    filter: ["/"]
+    clear_filter: [esc]
+    refresh: [r]
+    read_all: [A]             # mark all shown issues read
+    boards: [b]               # back to the start screen
+    keys: ["?"]               # all keys
+    quit: [q]
+  group_menu:
+    column: [c]
+    parent: [p]
+    assignee: [a]

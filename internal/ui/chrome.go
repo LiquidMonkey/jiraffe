@@ -237,7 +237,7 @@ func keysBoxOf(width int, groups []keyGroup) string {
 		}
 		lines = append(lines, panelLine(w, 2, th.Panel, line...))
 	}
-	lines = append(lines, blank, panelLine(w, 2, th.Panel, span{"any key closes", st.PopupMuted}), blank)
+	lines = append(lines, blank, panelLine(w, 2, th.Panel, span{"esc", st.TitleAccent}, span{" close", st.PopupMuted}), blank)
 	return strings.Join(lines, "\n")
 }
 

@@ -154,8 +154,42 @@ whole board.
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
 | `r` | refresh from Jira |
-| `?` | all keys (any key closes) |
-| `q` | quit |
+| `?` | all keys (`esc` closes) |
+| `q` | quit (also inside a popup; `esc` closes popups) |
+
+These are the defaults. The keys follow lazygit where it has an equivalent
+([ADR 0008](docs/adr/0008-lazygit-style-keymap.md)).
+
+### Changing keys
+
+Rebind any of the keys above in the config file's `keybinding` block. List
+only what you change; everything else keeps its default. An action takes one
+key or a list:
+
+```yaml
+keybinding:
+  board:
+    page_down: [f, pgdown]   # vim-style paging back
+    bottom: [G, end]
+    fold_all: z
+  group_menu:                # the keys inside the g menu
+    assignee: u
+```
+
+`jiraffe --init-config` writes every action with its default keys, so you
+can see the names. Key names follow Bubble Tea: letters (`A` is shift+a),
+symbols (quote them: `"<"`), and `up`, `down`, `enter`, `esc`, `tab`,
+`space`, `home`, `end`, `pgup`, `pgdown`, `ctrl+u` and so on. A key can serve
+only one action per context, so moving a key to another action means
+rebinding its old action too; jiraffe stops with a message that names both.
+`esc` is the one shared key: it closes the details, or else clears the
+filter.
+
+Not rebindable: `ctrl+c` (always quits), `1`–`9` (attachments), `esc` to
+close a popup, the `y`/`n` confirmations before a write to Jira, the edit
+menu's `a` and `s`, and the start screen. `quit` works inside popups too, so
+it cannot take a key a popup uses (`y`, `n`, `esc`, `a`, `s`, `j`, `k`,
+arrows, `enter`, or a `group_menu` key).
 
 ### Signals
 
@@ -274,7 +308,8 @@ the URL), then:
 The plain keys only change what you see. Changes to an issue in Jira sit
 behind `e`, which opens the edit menu for the selected issue. The menu shows
 only the actions enabled in the config, and `e` is hidden when none is.
-Every change asks `y`/`n` before anything is sent; any other key cancels.
+Every change asks `y`/`n` before anything is sent; `n` or `esc` cancels,
+other keys do nothing.
 After a change the board reloads. When Jira refuses, its error shows in the
 title line.
 

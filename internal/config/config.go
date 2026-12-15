@@ -21,6 +21,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
 // Environment variable names.
@@ -103,6 +105,9 @@ type Config struct {
 	// and details share the screen (one of Layouts).
 	Theme  string
 	Layout string
+	// Keys holds every rebindable action's keys: the defaults with the
+	// file's keybinding block laid over them.
+	Keys keymap.Map
 }
 
 // fileConfig is the YAML file's shape. Unknown keys are rejected, so a
@@ -120,9 +125,28 @@ type fileConfig struct {
 	TrackChanges          *bool    `yaml:"track_changes"`
 	Theme                 string   `yaml:"theme"`
 	Layout                string   `yaml:"layout"`
+	// Keybinding maps context → action → keys; actions left out keep
+	// their default.
+	Keybinding map[string]map[string]keyList `yaml:"keybinding"`
 	// LegacyAllowAssign is the setting allow_edits replaced; it is only
 	// read to point at the new one.
 	LegacyAllowAssign *bool `yaml:"allow_assign"`
+}
+
+// keyList is an action's keys: one key (o) or a list ([o, O]).
+type keyList []string
+
+func (k *keyList) UnmarshalYAML(n *yaml.Node) error {
+	if n.Kind == yaml.ScalarNode {
+		*k = keyList{n.Value}
+		return nil
+	}
+	var list []string
+	if err := n.Decode(&list); err != nil {
+		return err
+	}
+	*k = list
+	return nil
 }
 
 // Path returns the config file path: $JIRAFFE_CONFIG, else
@@ -179,6 +203,16 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 	}
 	if !slices.Contains(Layouts, cfg.Layout) {
 		return Config{}, fmt.Errorf("%s: unknown layout %q, want one of: %s", path, cfg.Layout, strings.Join(Layouts, ", "))
+	}
+	overrides := keymap.Map{}
+	for ctx, actions := range fc.Keybinding {
+		overrides[ctx] = map[string][]string{}
+		for action, keys := range actions {
+			overrides[ctx][action] = keys
+		}
+	}
+	if cfg.Keys, err = keymap.Resolve(overrides); err != nil {
+		return Config{}, fmt.Errorf("%s: %w", path, err)
 	}
 	if fc.LegacyAllowAssign != nil {
 		return Config{}, fmt.Errorf("%s: allow_assign was replaced by allow_edits: use allow_edits: [assign]", path)

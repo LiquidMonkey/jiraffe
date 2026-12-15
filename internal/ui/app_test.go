@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
+	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
 func testBoard(n int) Board {
@@ -319,9 +321,26 @@ func TestGroupMenu(t *testing.T) {
 	if !strings.Contains(ansi.Strip(m.title()), "by assignee") {
 		t.Errorf("title = %q", ansi.Strip(m.title()))
 	}
-	m = send(t, m, press("g"), press("x")) // other key closes, grouping kept
-	if m.dialog.kind != dialogNone || m.groupBy != domain.ByAssignee {
-		t.Errorf("after g x: dialog=%v groupBy=%v", m.dialog.kind, m.groupBy)
+	m = send(t, m, press("g"), press("x")) // other key: menu stays open
+	if m.dialog.kind != dialogGroup || m.groupBy != domain.ByAssignee {
+		t.Errorf("after g x: dialog=%v groupBy=%v, want the menu still open", m.dialog.kind, m.groupBy)
+	}
+	if m := send(t, m, press("esc")); m.dialog.kind != dialogNone || m.groupBy != domain.ByAssignee {
+		t.Errorf("after esc: dialog=%v groupBy=%v, want closed, grouping kept", m.dialog.kind, m.groupBy)
+	}
+}
+
+// Quit wins over every popup; esc is what closes one.
+func TestQuitWorksInsidePopups(t *testing.T) {
+	for _, open := range []string{"g", "?"} {
+		m := send(t, loadedDigest(t), press(open))
+		_, cmd := m.Update(press("q"))
+		if cmd == nil {
+			t.Fatalf("q after %s: no command, want quit", open)
+		}
+		if _, ok := cmd().(tea.QuitMsg); !ok {
+			t.Errorf("q after %s did not quit", open)
+		}
 	}
 }
 
@@ -382,6 +401,42 @@ func TestShiftJKScrollDetailsFromList(t *testing.T) {
 	}
 	if m = send(t, m, press("K")); m.detail.YOffset() != 1 {
 		t.Errorf("after K: offset=%d, want 1", m.detail.YOffset())
+	}
+}
+
+func TestReboundKeys(t *testing.T) {
+	km, err := keymap.Resolve(keymap.Map{
+		keymap.Board:     {keymap.FoldAll: {"z"}, keymap.Group: {"G"}, keymap.Bottom: {"g"}, keymap.Quit: {"Q"}},
+		keymap.GroupMenu: {keymap.ByAssignee: {"w"}},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := fakeSource{board: groupedBoard()}
+	b, _ := src.Board(context.Background(), false)
+	m := send(t, New(1, src, Options{Keys: km}), tea.WindowSizeMsg{Width: 100, Height: 30}, loadedMsg{board: b})
+
+	if m = send(t, m, press("-")); rowsText(m)[0] != "# Nog doen (1)" {
+		t.Errorf("old key - still folds: %q", rowsText(m))
+	}
+	if m = send(t, m, press("z")); rowsText(m)[0] != "> Nog doen (1)" {
+		t.Errorf("z did not fold all: %q", rowsText(m))
+	}
+	m = send(t, m, press("G"))
+	if m.dialog.kind != dialogGroup || !strings.Contains(ansi.Strip(m.View().Content), "w  assignee") {
+		t.Fatalf("G did not open the group menu showing w: dialog=%v", m.dialog.kind)
+	}
+	if m = send(t, m, press("w")); m.groupBy != domain.ByAssignee {
+		t.Errorf("w in the menu: groupBy = %v", m.groupBy)
+	}
+	if !regexp.MustCompile(`\bQ +quit\b`).MatchString(ansi.Strip(keysBox(m.width, m.height, m.keys.groups()))) {
+		t.Error("keys overlay does not show the rebound quit key")
+	}
+	if _, cmd := m.Update(press("q")); cmd != nil {
+		t.Error("q still quits after rebinding quit to Q")
+	}
+	if _, cmd := m.Update(press("ctrl+c")); cmd == nil {
+		t.Error("ctrl+c no longer quits")
 	}
 }
 

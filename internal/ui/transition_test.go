@@ -68,17 +68,20 @@ func TestEditMenuListsOnlyEnabledActions(t *testing.T) {
 	if !strings.Contains(screen, " Edit ") || !strings.Contains(screen, "change status") || strings.Contains(screen, "assign to me") {
 		t.Errorf("screen:\n%s\nwant the edit menu with change status only", screen)
 	}
-	m = send(t, m, press("a")) // assigning is off: closes the menu, nothing else
-	if m.dialog.kind != dialogNone {
-		t.Errorf("dialog = %v after a with assigning off", m.dialog.kind)
+	m = send(t, m, press("a")) // assigning is off: does nothing
+	if m.dialog.kind != dialogEdit {
+		t.Errorf("dialog = %v after a with assigning off, want the menu still open", m.dialog.kind)
 	}
 }
 
-func TestEditMenuClosesOnOtherKey(t *testing.T) {
+func TestEditMenuIgnoresOtherKeysAndCancels(t *testing.T) {
 	m, calls := transitionModel(t, nil, nil)
 	m = send(t, m, press("e"), press("v"))
-	if m.dialog.kind != dialogNone || m.showAll || len(*calls) != 0 {
-		t.Errorf("dialog=%v showAll=%v calls=%v: v must only close the menu", m.dialog.kind, m.showAll, *calls)
+	if m.dialog.kind != dialogEdit || m.showAll || len(*calls) != 0 {
+		t.Errorf("dialog=%v showAll=%v calls=%v: v must do nothing", m.dialog.kind, m.showAll, *calls)
+	}
+	if m := send(t, m, press("esc")); m.dialog.kind != dialogNone || len(*calls) != 0 {
+		t.Errorf("esc: dialog=%v calls=%v, want the menu closed", m.dialog.kind, *calls)
 	}
 }
 
@@ -116,8 +119,25 @@ func TestChangeStatusNumberPicks(t *testing.T) {
 		t.Errorf("dialog=%v picked=%+v, want 1 to pick the first listed", m.dialog.kind, m.dialog.picked)
 	}
 	m = send(t, m, press("9"))
-	if m.dialog.kind != dialogNone || m.status != "status not changed" {
-		t.Errorf("a key other than y must cancel the y/n")
+	if m.dialog.kind != dialogTransition {
+		t.Errorf("a key other than y, n, esc or q must leave the y/n open: dialog=%v", m.dialog.kind)
+	}
+	for _, k := range []string{"n", "esc"} {
+		if m := send(t, m, press(k)); m.dialog.kind != dialogNone || m.status != "status not changed" {
+			t.Errorf("%s: dialog=%v status=%q, want cancelled", k, m.dialog.kind, m.status)
+		}
+	}
+}
+
+func TestQuitFromConfirmationSendsNothing(t *testing.T) {
+	m, calls := transitionModel(t, nil, nil)
+	m = send(t, openPicker(t, m), press("1"))
+	_, cmd := m.Update(press("q"))
+	if cmd == nil {
+		t.Fatal("q in the y/n: no command, want quit")
+	}
+	if _, ok := cmd().(tea.QuitMsg); !ok || strings.Join(*calls, ",") != "list D-3" {
+		t.Errorf("quit=%v calls=%v, want quit and no transition run", ok, *calls)
 	}
 }
 

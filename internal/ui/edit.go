@@ -3,6 +3,7 @@ package ui
 import (
 	"strings"
 
+	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
@@ -11,6 +12,24 @@ import (
 // Every change jiraffe writes to Jira sits behind the e key (see
 // docs/adr/0003-edit-menu-and-status-transitions.md). e opens the edit
 // menu; a write only goes out after a y/n confirmation.
+//
+// Popups close the lazygit way: esc cancels (n too in a y/n), quit still
+// quits, and other keys do nothing (docs/adr/0010-popups-cancel-with-esc.md).
+
+// isCancel reports a key that closes a popup without acting.
+func isCancel(k string) bool { return k == "esc" }
+
+// answer reads a key in a y/n confirmation: yes for y, decided for y, n
+// or esc. Any other key leaves the question open.
+func answer(k string) (yes, decided bool) {
+	switch {
+	case k == "y":
+		return true, true
+	case k == "n" || isCancel(k):
+		return false, true
+	}
+	return false, false
+}
 
 type dialogKind int
 
@@ -28,14 +47,19 @@ const (
 	dialogGroup
 )
 
-// groupMenu lists the group-by menu's items, in menu order.
-var groupMenu = []struct {
-	key string
+// groupItem is one item of the group-by menu.
+type groupItem struct {
+	key key.Binding
 	by  domain.GroupBy
-}{
-	{"c", domain.ByColumn},
-	{"p", domain.ByParent},
-	{"a", domain.ByAssignee},
+}
+
+// groupMenu lists the group-by menu's items, in menu order.
+func (m Model) groupMenu() []groupItem {
+	return []groupItem{
+		{m.keys.ByColumn, domain.ByColumn},
+		{m.keys.ByParent, domain.ByParent},
+		{m.keys.ByAssignee, domain.ByAssignee},
+	}
 }
 
 // dialog is the popup state. The issue is kept by key, so a reload under
@@ -81,26 +105,33 @@ func (m Model) handleDialogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleEditMenu runs the chosen menu item; any other key closes the menu.
+// handleEditMenu runs the chosen menu item; esc closes the menu.
 func (m Model) handleEditMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	issueKey := m.dialog.key
-	m.dialog = dialog{}
 	switch {
+	case isCancel(msg.String()):
+		m.dialog = dialog{}
 	case msg.String() == "a" && m.opts.canAssign():
+		m.dialog = dialog{}
 		return m.askAssign(issueKey)
 	case msg.String() == "s" && m.opts.canTransition():
+		m.dialog = dialog{}
 		return m.askTransitions(issueKey)
 	}
 	return m, nil
 }
 
-// handleGroupMenu regroups by the chosen item; any other key closes the menu.
+// handleGroupMenu regroups by the chosen item; esc closes the menu.
 func (m Model) handleGroupMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	m.dialog = dialog{}
-	for _, g := range groupMenu {
-		if msg.String() != g.key {
+	if isCancel(msg.String()) {
+		m.dialog = dialog{}
+		return m, nil
+	}
+	for _, g := range m.groupMenu() {
+		if !key.Matches(msg, g.key) {
 			continue
 		}
+		m.dialog = dialog{}
 		m.groupBy = g.by
 		m.saveView()
 		m.rebuild()
@@ -130,11 +161,15 @@ func (m Model) askAssign(issueKey string) (tea.Model, tea.Cmd) {
 }
 
 // handleConfirmAssign takes the answer to the assign confirmation: y
-// assigns, any other key cancels.
+// assigns, n or esc cancels, other keys do nothing.
 func (m Model) handleConfirmAssign(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	yes, decided := answer(msg.String())
+	if !decided {
+		return m, nil
+	}
 	issueKey := m.dialog.key
 	m.dialog = dialog{}
-	if msg.String() != "y" {
+	if !yes {
 		m.status = "not assigned"
 		return m, nil
 	}
@@ -184,12 +219,12 @@ func (m Model) gotTransitions(msg transitionsMsg) (tea.Model, tea.Cmd) {
 }
 
 // handlePickStatus moves through the picker; enter or a number picks a
-// transition and asks y/n, esc or q cancels. Other keys do nothing.
+// transition and asks y/n, esc cancels. Other keys do nothing.
 func (m Model) handlePickStatus(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &m.dialog
 	k := msg.String()
 	switch {
-	case k == "esc" || k == "q":
+	case isCancel(k):
 		m.dialog = dialog{}
 		m.status = "status not changed"
 	case k == "up" || k == "k":
@@ -208,11 +243,15 @@ func (m Model) handlePickStatus(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 }
 
 // handleConfirmTransition takes the answer to the status confirmation: y
-// runs the transition, any other key cancels.
+// runs the transition, n or esc cancels, other keys do nothing.
 func (m Model) handleConfirmTransition(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	yes, decided := answer(msg.String())
+	if !decided {
+		return m, nil
+	}
 	issueKey, t := m.dialog.key, m.dialog.picked
 	m.dialog = dialog{}
-	if msg.String() != "y" {
+	if !yes {
 		m.status = "status not changed"
 		return m, nil
 	}

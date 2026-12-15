@@ -140,6 +140,10 @@ func (p picker) handleKey(msg tea.KeyPressMsg) (picker, tea.Cmd) {
 	}
 	p.status = ""
 	if p.forget.ID != 0 {
+		// q quits here too: esc or n keeps the board.
+		if k == "q" {
+			return p, tea.Quit
+		}
 		return p.answerForget(k)
 	}
 	if p.typing {
@@ -218,11 +222,16 @@ func (p picker) search(text string) (picker, tea.Cmd) {
 	}
 }
 
-// answerForget takes the y/n for forgetting a board in jiraffe.
+// answerForget takes the y/n for forgetting a board in jiraffe: n or esc
+// keeps it, other keys do nothing.
 func (p picker) answerForget(k string) (picker, tea.Cmd) {
+	yes, decided := answer(k)
+	if !decided {
+		return p, nil
+	}
 	b := p.forget
 	p.forget = BoardRef{}
-	if k != "y" {
+	if !yes {
 		p.status = "kept " + boardLabel(b)
 		return p, nil
 	}
@@ -335,5 +344,5 @@ func (p picker) forgetDialog() string {
 			{{"only in jiraffe: Jira is not changed", muted}},
 		},
 		nil,
-		[]span{{"y", keyStyle}, {" forget    ", muted}, plain("any other key"), {" cancel", muted}})
+		confirmKeys("forget"))
 }

@@ -222,15 +222,14 @@ func (m Model) dialogView() string {
 	switch d.kind {
 	case dialogGroup:
 		var items [][]span
-		for _, g := range groupMenu {
+		for _, g := range m.groupMenu() {
 			label := "  " + g.by.String()
 			if g.by == m.groupBy {
 				label += "  (now)"
 			}
-			items = append(items, []span{{g.key, keyStyle}, plain(label)})
+			items = append(items, []span{{g.key.Help().Key, keyStyle}, plain(label)})
 		}
-		return m.popup(" Group by ", nil, items,
-			[]span{{"any other key", st.PopupText}, {" close", muted}})
+		return m.popup(" Group by ", nil, items, closeKeys())
 
 	case dialogEdit:
 		var items [][]span
@@ -243,13 +242,13 @@ func (m Model) dialogView() string {
 		return m.popup(" Edit ",
 			card([]span{{"status: ", muted}, status, span{"   assignee: " + assignee, muted}}),
 			items,
-			[]span{{"any other key", st.PopupText}, {" close", muted}})
+			closeKeys())
 
 	case dialogAssign:
 		return m.popup(" Assign to you ",
 			card([]span{{"now: " + assignee, muted}}),
 			nil,
-			[]span{{"y", keyStyle}, {" assign    ", muted}, plain("any other key"), {" cancel", muted}})
+			confirmKeys("assign"))
 
 	case dialogStatus:
 		items := make([][]span, 0, len(d.transitions))
@@ -283,9 +282,20 @@ func (m Model) dialogView() string {
 		return m.popup(" Change status ",
 			card([]span{{"now: ", muted}, status}, next),
 			nil,
-			[]span{{"y", keyStyle}, {" move    ", muted}, plain("any other key"), {" cancel", muted}})
+			confirmKeys("move"))
 	}
 	return ""
+}
+
+// closeKeys is a menu's key line: esc closes it.
+func closeKeys() []span {
+	return []span{{"esc", st.TitleAccent}, {" close", st.PopupMuted}}
+}
+
+// confirmKeys is a y/n confirmation's key line; yes names what y does.
+func confirmKeys(yes string) []span {
+	keyStyle, muted := st.TitleAccent, st.PopupMuted
+	return []span{{"y", keyStyle}, {" " + yes + "    ", muted}, {"n", keyStyle}, {"/", muted}, {"esc", keyStyle}, {" cancel", muted}}
 }
 
 // popup draws a dialog: a title badge, a card with the issue lines, the

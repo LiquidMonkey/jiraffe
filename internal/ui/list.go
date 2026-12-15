@@ -12,6 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
+	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
 // rowIndent indents issue rows under their group header; it holds the two
@@ -93,21 +94,8 @@ type listModel struct {
 	keyWidth int
 }
 
-func newList() listModel {
-	km := table.DefaultKeyMap()
-	// Paging and top/bottom follow lazygit (, . < >), which keeps space
-	// (fold), g (group menu) and b (boards) free; keep the help in step.
-	km.PageDown.SetKeys(".", "pgdown")
-	km.PageDown.SetHelp(".", "page down")
-	km.PageUp.SetKeys(",", "pgup")
-	km.PageUp.SetHelp(",", "page up")
-	km.GotoTop.SetKeys("<", "home")
-	km.GotoTop.SetHelp("<", "top")
-	km.GotoBottom.SetKeys(">", "end")
-	km.GotoBottom.SetHelp(">", "bottom")
-	km.HalfPageUp.SetHelp("u", "half up")
-	km.HalfPageDown.SetHelp("d", "half down")
-	return listModel{keys: km, focused: true}
+func newList(km keymap.Map) listModel {
+	return listModel{keys: navKeyMap(km), focused: true}
 }
 
 // tier is the list's current layout.

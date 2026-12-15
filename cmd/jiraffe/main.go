@@ -188,6 +188,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	opts := ui.Options{
 		Layout: cfg.Layout,
+		Keys:   cfg.Keys,
 		Open: func(issueKey string) error {
 			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
 		},

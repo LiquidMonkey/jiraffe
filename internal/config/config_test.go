@@ -7,6 +7,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
 func env(m map[string]string) func(string) string {
@@ -55,6 +57,7 @@ func TestLoadEnvOnlyUsesDefaults(t *testing.T) {
 		TrackChanges:          true,
 		Theme:                 "ansi",
 		Layout:                "auto",
+		Keys:                  keymap.Defaults(),
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("cfg = %+v\nwant  %+v", cfg, want)
@@ -222,6 +225,36 @@ func TestThemeAndLayout(t *testing.T) {
 		_, err := Load(env(with(nil)), files(map[string]string{cfgPath: base + bad}))
 		if err == nil || !strings.Contains(err.Error(), "want one of") {
 			t.Errorf("%q: err = %v, want the list of values", bad, err)
+		}
+	}
+}
+
+func TestKeybinding(t *testing.T) {
+	base := "url: https://x.atlassian.net\nemail: a@example.com\n"
+	cfg, err := Load(env(with(nil)), files(map[string]string{cfgPath: base +
+		"keybinding:\n  board:\n    page_down: f\n    bottom: [G, end]\n  group_menu:\n    assignee: u\n"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Keys[keymap.Board][keymap.PageDown]; !reflect.DeepEqual(got, []string{"f"}) {
+		t.Errorf("page_down = %v, want [f] (a single key without a list)", got)
+	}
+	if got := cfg.Keys[keymap.Board][keymap.Bottom]; !reflect.DeepEqual(got, []string{"G", "end"}) {
+		t.Errorf("bottom = %v", got)
+	}
+	if got := cfg.Keys[keymap.Board][keymap.Quit]; !reflect.DeepEqual(got, []string{"q"}) {
+		t.Errorf("quit = %v, want the default", got)
+	}
+
+	for in, want := range map[string]string{
+		"keybinding:\n  board:\n    jump: x\n":     `unknown action "jump"`,
+		"keybinding:\n  board:\n    fold_all: g\n": `"g" is bound to both fold_all and group_menu`,
+		"keybinding:\n  board:\n    up: []\n":      "needs at least one key",
+		"keybinding:\n  board:\n    up: {k: 1}\n":  "parse",
+	} {
+		_, err := Load(env(with(nil)), files(map[string]string{cfgPath: base + in}))
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: err = %v, want %q", in, err, want)
 		}
 	}
 }

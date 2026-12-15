@@ -22,3 +22,5 @@ Not for code style, bug fixes, or single-file refactors.
 | [0006](0006-layout-for-small-terminals.md) | Layout that adapts to small terminals | Accepted |
 | [0007](0007-catppuccin-themes.md) | Catppuccin themes besides the ANSI default | Accepted |
 | [0008](0008-lazygit-style-keymap.md) | Lazygit-style keymap with menu chords | Accepted |
+| [0009](0009-rebindable-keys.md) | Rebindable keys | Accepted |
+| [0010](0010-popups-cancel-with-esc.md) | Popups close with esc, other keys do nothing | Accepted |

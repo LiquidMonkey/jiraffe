@@ -189,14 +189,19 @@ func TestFooterPinsHelpAndQuit(t *testing.T) {
 func TestKeysOverlay(t *testing.T) {
 	m := layoutModel(t, 80, 24, Options{}, "?")
 	out := ansi.Strip(m.content())
-	for _, want := range []string{"Keys", "group by", "refresh", "any key closes"} {
+	for _, want := range []string{"Keys", "group by", "refresh", "esc close"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("overlay lacks %q:\n%s", want, out)
 		}
 	}
 	m = send(t, m, press("j"))
-	if m.showKeys || m.list.cursor != 0 {
-		t.Errorf("a key should close the overlay and do nothing else: open=%v cursor=%d", m.showKeys, m.list.cursor)
+	if !m.showKeys || m.list.cursor != 0 {
+		t.Errorf("j should do nothing while the overlay is open: open=%v cursor=%d", m.showKeys, m.list.cursor)
+	}
+	for _, k := range []string{"esc", "?"} {
+		if m := send(t, m, press(k)); m.showKeys || m.list.cursor != 0 {
+			t.Errorf("%s should close the overlay and do nothing else: open=%v cursor=%d", k, m.showKeys, m.list.cursor)
+		}
 	}
 }
 

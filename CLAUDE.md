@@ -15,6 +15,8 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
   tiers in `list.go`, arrangements and zoom in `view.go`, title/footer/keys overlay in
   `chrome.go`; themes in `theme.go` and `catppuccin.go` (ADR 0007)
 - `internal/config`, `internal/browser` — config file, opening issues
+- `internal/keymap` — rebindable actions, default keys, `keybinding` validation (ADR 0009);
+  a new board action goes here and in `internal/config/default.yaml`
 - `internal/store` — local state file (recent boards, seen times; ADR 0004), never sent to Jira
 
 ## Hard rules

@@ -1,8 +1,12 @@
 package ui
 
 import (
+	"slices"
+
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/table"
+
+	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
 // keyMap holds jiraffe's own bindings plus the list's navigation bindings,
@@ -14,7 +18,7 @@ type keyMap struct {
 	// FoldAll and UnfoldAll fold or unfold every shown group.
 	FoldAll   key.Binding
 	UnfoldAll key.Binding
-	// Group opens the group-by menu (c column, p parent, a assignee).
+	// Group opens the group-by menu (ByColumn, ByParent, ByAssignee).
 	Group  key.Binding
 	View   key.Binding
 	Needed key.Binding
@@ -47,120 +51,102 @@ type keyMap struct {
 	ScrollUp   key.Binding
 	Help       key.Binding
 	Quit       key.Binding
+	// ByColumn, ByParent and ByAssignee are the group-by menu's items.
+	ByColumn   key.Binding
+	ByParent   key.Binding
+	ByAssignee key.Binding
 }
 
-func newKeyMap(nav table.KeyMap) keyMap {
+func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
+	// bind makes the binding for a board action; help names it, and its
+	// first key stands for all of them in the footer and keys overlay.
+	bind := func(action, help string) key.Binding {
+		keys := km.Keys(keymap.Board, action)
+		return key.NewBinding(key.WithKeys(keys...), key.WithHelp(keyLabel(keys), help))
+	}
+	// off is bind for a binding that starts disabled: layout turns it on
+	// when the details are open.
+	off := func(action, help string) key.Binding {
+		b := bind(action, help)
+		b.SetEnabled(false)
+		return b
+	}
+	menu := func(action, help string) key.Binding {
+		keys := km.Keys(keymap.GroupMenu, action)
+		return key.NewBinding(key.WithKeys(keys...), key.WithHelp(keyLabel(keys), help))
+	}
+	quit := bind(keymap.Quit, "quit")
+	// ctrl+c always quits, whatever quit is bound to.
+	quit.SetKeys(append(slices.Clone(quit.Keys()), "ctrl+c")...)
 	return keyMap{
-		nav: nav,
-		Open: key.NewBinding(
-			key.WithKeys("enter"),
-			key.WithHelp("enter", "details"),
-		),
-		Fold: key.NewBinding(
-			key.WithKeys("space"),
-			key.WithHelp("space", "fold"),
-		),
-		FoldAll: key.NewBinding(
-			key.WithKeys("-"),
-			key.WithHelp("-", "fold all"),
-		),
-		UnfoldAll: key.NewBinding(
-			key.WithKeys("="),
-			key.WithHelp("=", "unfold all"),
-		),
-		Group: key.NewBinding(
-			key.WithKeys("g"),
-			key.WithHelp("g", "group by…"),
-		),
-		View: key.NewBinding(
-			key.WithKeys("v"),
-			key.WithHelp("v", "digest/all"),
-		),
-		Needed: key.NewBinding(
-			key.WithKeys("n"),
-			key.WithHelp("n", "needs me"),
-		),
-		Edit: key.NewBinding(
-			key.WithKeys("e"),
-			key.WithHelp("e", "edit"),
-		),
-		Back: key.NewBinding(
-			key.WithKeys("b"),
-			key.WithHelp("b", "boards"),
-		),
-		ReadAll: key.NewBinding(
-			key.WithKeys("A"),
-			key.WithHelp("A", "all read"),
-		),
-		OpenBrowser: key.NewBinding(
-			key.WithKeys("o"),
-			key.WithHelp("o", "browser"),
-		),
+		nav:         nav,
+		Open:        bind(keymap.Details, "details"),
+		Fold:        bind(keymap.Fold, "fold"),
+		FoldAll:     bind(keymap.FoldAll, "fold all"),
+		UnfoldAll:   bind(keymap.UnfoldAll, "unfold all"),
+		Group:       bind(keymap.Group, "group by…"),
+		View:        bind(keymap.View, "digest/all"),
+		Needed:      bind(keymap.NeedsMe, "needs me"),
+		Edit:        bind(keymap.Edit, "edit"),
+		Back:        bind(keymap.Boards, "boards"),
+		ReadAll:     bind(keymap.ReadAll, "all read"),
+		OpenBrowser: bind(keymap.Browser, "browser"),
 		Attachment: key.NewBinding(
 			key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"),
 			key.WithHelp("1-9", "attachment"),
 		),
-		Refresh: key.NewBinding(
-			key.WithKeys("r"),
-			key.WithHelp("r", "refresh"),
-		),
-		Search: key.NewBinding(
-			key.WithKeys("/"),
-			key.WithHelp("/", "filter"),
-		),
-		ClearSearch: key.NewBinding(
-			key.WithKeys("esc"),
-			key.WithHelp("esc", "clear filter"),
-		),
-		Close: key.NewBinding(
-			key.WithKeys("esc"),
-			key.WithHelp("esc", "close"),
-			key.WithDisabled(),
-		),
-		Switch: key.NewBinding(
-			key.WithKeys("tab"),
-			key.WithHelp("tab", "pane"),
-			key.WithDisabled(),
-		),
-		Zoom: key.NewBinding(
-			key.WithKeys("+"),
-			key.WithHelp("+", "zoom"),
-			key.WithDisabled(),
-		),
-		Unzoom: key.NewBinding(
-			key.WithKeys("_"),
-			key.WithHelp("_", "unzoom"),
-			key.WithDisabled(),
-		),
-		Next: key.NewBinding(
-			key.WithKeys("]"),
-			key.WithHelp("]", "next"),
-			key.WithDisabled(),
-		),
-		Prev: key.NewBinding(
-			key.WithKeys("["),
-			key.WithHelp("[", "prev"),
-			key.WithDisabled(),
-		),
-		ScrollDown: key.NewBinding(
-			key.WithKeys("J"),
-			key.WithHelp("J", "scroll details down"),
-			key.WithDisabled(),
-		),
-		ScrollUp: key.NewBinding(
-			key.WithKeys("K"),
-			key.WithHelp("K", "scroll details up"),
-			key.WithDisabled(),
-		),
-		Help: key.NewBinding(
-			key.WithKeys("?"),
-			key.WithHelp("?", "keys"),
-		),
-		Quit: key.NewBinding(
-			key.WithKeys("q", "ctrl+c"),
-			key.WithHelp("q", "quit"),
-		),
+		Refresh:     bind(keymap.Refresh, "refresh"),
+		Search:      bind(keymap.Filter, "filter"),
+		ClearSearch: bind(keymap.ClearFilter, "clear filter"),
+		Close:       off(keymap.Close, "close"),
+		Switch:      off(keymap.Pane, "pane"),
+		Zoom:        off(keymap.Zoom, "zoom"),
+		Unzoom:      off(keymap.Unzoom, "unzoom"),
+		Next:        off(keymap.Next, "next"),
+		Prev:        off(keymap.Prev, "prev"),
+		ScrollDown:  off(keymap.ScrollDown, "scroll details down"),
+		ScrollUp:    off(keymap.ScrollUp, "scroll details up"),
+		Help:        bind(keymap.Keys, "keys"),
+		Quit:        quit,
+
+		ByColumn:   menu(keymap.ByColumn, "column"),
+		ByParent:   menu(keymap.ByParent, "parent"),
+		ByAssignee: menu(keymap.ByAssignee, "assignee"),
 	}
+}
+
+// navKeyMap is the list's movement bindings, from km.
+func navKeyMap(km keymap.Map) table.KeyMap {
+	bind := func(action, help string) key.Binding {
+		keys := km.Keys(keymap.Board, action)
+		return key.NewBinding(key.WithKeys(keys...), key.WithHelp(keyLabel(keys), help))
+	}
+	return table.KeyMap{
+		LineUp:       bind(keymap.Up, "up"),
+		LineDown:     bind(keymap.Down, "down"),
+		PageUp:       bind(keymap.PageUp, "page up"),
+		PageDown:     bind(keymap.PageDown, "page down"),
+		HalfPageUp:   bind(keymap.HalfPageUp, "half up"),
+		HalfPageDown: bind(keymap.HalfPageDown, "half down"),
+		GotoTop:      bind(keymap.Top, "top"),
+		GotoBottom:   bind(keymap.Bottom, "bottom"),
+	}
+}
+
+// arrows shows arrow keys as arrows in help.
+var arrows = map[string]string{"up": "↑", "down": "↓", "left": "←", "right": "→"}
+
+// keyLabel is how an action's keys show in help: the first key, or for an
+// arrow the arrow plus the next key ("↑/k").
+func keyLabel(keys []string) string {
+	a, ok := arrows[keys[0]]
+	if !ok {
+		return keys[0]
+	}
+	if len(keys) > 1 {
+		return a + "/" + keys[1]
+	}
+	return a
 }
 
 // footerKeys lists the bindings the footer offers, most useful first; it

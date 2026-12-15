@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
+	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
 // Board is what the UI needs from a fetch.
@@ -59,6 +60,9 @@ type Options struct {
 	// Layout is the layout setting: LayoutAuto (also for ""), LayoutSplit,
 	// LayoutPortrait or LayoutSingle.
 	Layout string
+	// Keys holds the keybinding setting, resolved (keymap.Resolve); nil
+	// means the default keys.
+	Keys keymap.Map
 }
 
 // backMsg asks the Root model to show the board list again.
@@ -205,11 +209,11 @@ type Model struct {
 
 // New returns the root model for one board.
 func New(boardID int, source Source, opts Options) Model {
-	list := newList()
+	list := newList(opts.Keys)
 	search := textinput.New()
 	search.Prompt = "/"
 	search.Placeholder = "filter by key, summary, assignee, parent"
-	keys := newKeyMap(list.keys)
+	keys := newKeyMap(list.keys, opts.Keys)
 	keys.OpenBrowser.SetEnabled(opts.Open != nil)
 	keys.Attachment.SetEnabled(opts.OpenAttachment != nil)
 	keys.Edit.SetEnabled(opts.canAssign() || opts.canTransition())
@@ -326,24 +330,23 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.searching {
 		return m.handleSearchKey(msg)
 	}
+	// Quit wins over any popup: esc is what closes one. Quitting from a
+	// confirmation sends nothing to Jira.
+	if key.Matches(msg, m.keys.Quit) {
+		return m, tea.Quit
+	}
 	if m.showKeys {
-		// Any key closes the keys overlay; ctrl+c still quits.
-		m.showKeys = false
-		if msg.String() == "ctrl+c" {
-			return m, tea.Quit
+		// esc or the keys key close the overlay. Other keys do nothing,
+		// so a stray key does not close it.
+		if isCancel(msg.String()) || key.Matches(msg, m.keys.Help) {
+			m.showKeys = false
 		}
 		return m, nil
 	}
 	if m.dialog.kind != dialogNone {
-		// ctrl+c always quits; q only cancels.
-		if msg.String() == "ctrl+c" {
-			return m, tea.Quit
-		}
 		return m.handleDialogKey(msg)
 	}
 	switch {
-	case key.Matches(msg, m.keys.Quit):
-		return m, tea.Quit
 	case key.Matches(msg, m.keys.Help):
 		m.showKeys = true
 		return m, nil
