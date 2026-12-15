@@ -136,7 +136,7 @@ func (m Model) handleGroupMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.saveView()
 		m.rebuild()
 		m.syncDetail()
-		break
+		return m, nil
 	}
 	return m, nil
 }

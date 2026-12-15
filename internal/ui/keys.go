@@ -57,13 +57,15 @@ type keyMap struct {
 	ByAssignee key.Binding
 }
 
+// binding makes the binding for an action in km; help names it, and its
+// first key stands for all of them in the footer and keys overlay.
+func binding(km keymap.Map, context, action, help string) key.Binding {
+	keys := km.Keys(context, action)
+	return key.NewBinding(key.WithKeys(keys...), key.WithHelp(keyLabel(keys), help))
+}
+
 func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
-	// bind makes the binding for a board action; help names it, and its
-	// first key stands for all of them in the footer and keys overlay.
-	bind := func(action, help string) key.Binding {
-		keys := km.Keys(keymap.Board, action)
-		return key.NewBinding(key.WithKeys(keys...), key.WithHelp(keyLabel(keys), help))
-	}
+	bind := func(action, help string) key.Binding { return binding(km, keymap.Board, action, help) }
 	// off is bind for a binding that starts disabled: layout turns it on
 	// when the details are open.
 	off := func(action, help string) key.Binding {
@@ -71,10 +73,7 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 		b.SetEnabled(false)
 		return b
 	}
-	menu := func(action, help string) key.Binding {
-		keys := km.Keys(keymap.GroupMenu, action)
-		return key.NewBinding(key.WithKeys(keys...), key.WithHelp(keyLabel(keys), help))
-	}
+	menu := func(action, help string) key.Binding { return binding(km, keymap.GroupMenu, action, help) }
 	quit := bind(keymap.Quit, "quit")
 	// ctrl+c always quits, whatever quit is bound to.
 	quit.SetKeys(append(slices.Clone(quit.Keys()), "ctrl+c")...)
@@ -117,10 +116,7 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 
 // navKeyMap is the list's movement bindings, from km.
 func navKeyMap(km keymap.Map) table.KeyMap {
-	bind := func(action, help string) key.Binding {
-		keys := km.Keys(keymap.Board, action)
-		return key.NewBinding(key.WithKeys(keys...), key.WithHelp(keyLabel(keys), help))
-	}
+	bind := func(action, help string) key.Binding { return binding(km, keymap.Board, action, help) }
 	return table.KeyMap{
 		LineUp:       bind(keymap.Up, "up"),
 		LineDown:     bind(keymap.Down, "down"),

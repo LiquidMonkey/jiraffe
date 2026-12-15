@@ -76,11 +76,7 @@ func GroupIssues(issues []Issue, by GroupBy, columns []Column) []Group {
 	case ByParent:
 		return groupByParent(issues)
 	case ByAssignee:
-		groups := collectByName(issues, GroupUnassigned, func(i Issue) string { return i.Assignee })
-		sortFallbackLast(groups, GroupUnassigned, func(a, b Group) int {
-			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
-		})
-		return groups
+		return groupByAssignee(issues)
 	}
 	return groupByColumn(issues, columns)
 }
@@ -113,6 +109,14 @@ func groupByColumn(issues []Issue, columns []Column) []Group {
 		}
 		groups = append(groups, Group{Name: name, Issues: b})
 	}
+	return groups
+}
+
+func groupByAssignee(issues []Issue) []Group {
+	groups := collectByName(issues, GroupUnassigned, func(i Issue) string { return i.Assignee })
+	sortFallbackLast(groups, GroupUnassigned, func(a, b Group) int {
+		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
 	return groups
 }
 
