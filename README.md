@@ -200,9 +200,11 @@ arrows, `enter`, or a `group_menu` key).
   `☐1/3` means 1 of 3 checklist items is ticked on an unfinished issue. It
   only shows while items are open, and it does not set the `!` marker.
 - **Checklist:** read from the `checklist` issue property that a checklist
-  app keeps. The detail pane shows the count, open mandatory items and the
-  item texts. Jira does not say which items are ticked; open the issue for
-  that. Boards without the app show no checklist.
+  app keeps. The detail pane shows the count, the item texts and, when the
+  app marks items as mandatory, how many of those are still open ("required
+  item(s) open"; a workflow rule can block Done until they are ticked).
+  Jira does not say which items are ticked; open the issue for that.
+  Boards without the app show no checklist.
 - **`!` marker:** the issue waits on you. Either someone else commented last
   on an issue that is yours or unassigned, or your own in-progress issue
   went stale. The detail pane says which.

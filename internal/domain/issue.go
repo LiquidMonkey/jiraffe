@@ -61,9 +61,11 @@ type Issue struct {
 // "checklist" issue property. The property holds counts and the item texts,
 // but not which items are ticked.
 type Checklist struct {
-	Total              int
-	Unchecked          int
-	Mandatory          int
+	Total     int
+	Unchecked int
+	// UncheckedMandatory counts open items the app marks mandatory; a
+	// workflow rule can block a transition until they are ticked. The UI
+	// calls them "required".
 	UncheckedMandatory int
 	// Items is every item's text joined by spaces, as the app stores it.
 	Items string

@@ -65,7 +65,7 @@ func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, 
 		b.WriteString(st.Section.Render(fmt.Sprintf("Checklist (%d/%d done)", cl.Done(), cl.Total)))
 		b.WriteString("\n")
 		if cl.UncheckedMandatory > 0 {
-			b.WriteString(wrap.Render(st.Needed.Render(fmt.Sprintf("%d mandatory item(s) open", cl.UncheckedMandatory))) + "\n")
+			b.WriteString(wrap.Render(st.Needed.Render(fmt.Sprintf("%d required item(s) open", cl.UncheckedMandatory))) + "\n")
 		}
 		if cl.Items != "" {
 			b.WriteString(wrap.Render(cl.Items) + "\n")

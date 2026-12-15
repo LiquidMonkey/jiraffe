@@ -43,7 +43,7 @@ func TestChecklists(t *testing.T) {
 	if calls != 2 {
 		t.Errorf("calls = %d, want 2 (two pages)", calls)
 	}
-	want := domain.Checklist{Total: 3, Unchecked: 2, Mandatory: 2, UncheckedMandatory: 1, Items: "Fix spacing[31m Check colour"}
+	want := domain.Checklist{Total: 3, Unchecked: 2, UncheckedMandatory: 1, Items: "Fix spacing[31m Check colour"}
 	if len(got) != 1 || got["DEMO-1"] != want {
 		t.Errorf("checklists = %+v\nwant DEMO-1 = %+v", got, want)
 	}

@@ -813,10 +813,10 @@ func TestSignalTextChecklist(t *testing.T) {
 
 func TestDetailShowsChecklist(t *testing.T) {
 	is := domain.Issue{Key: "D-1", Summary: "s", Checklist: domain.Checklist{
-		Total: 3, Unchecked: 2, Mandatory: 2, UncheckedMandatory: 1, Items: "Check spacing Check colour",
+		Total: 3, Unchecked: 2, UncheckedMandatory: 1, Items: "Check spacing Check colour",
 	}}
 	got := ansi.Strip(renderDetail(is, domain.Attention{}, false, 80, time.Now()))
-	for _, want := range []string{"Checklist (1/3 done)", "1 mandatory item(s) open", "Check spacing Check colour", "press o"} {
+	for _, want := range []string{"Checklist (1/3 done)", "1 required item(s) open", "Check spacing Check colour", "press o"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("detail lacks %q:\n%s", want, got)
 		}

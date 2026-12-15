@@ -34,7 +34,6 @@ type searchPage struct {
 type checklistDTO struct {
 	AllItems                int    `json:"allItems"`
 	UncheckedItems          int    `json:"uncheckedItems"`
-	AllMandatoryItems       int    `json:"allMandatoryItems"`
 	UncheckedMandatoryItems int    `json:"uncheckedMandatoryItems"`
 	Items                   string `json:"items"`
 }
@@ -43,7 +42,6 @@ func (d checklistDTO) toDomain() domain.Checklist {
 	return domain.Checklist{
 		Total:              max(d.AllItems, 0),
 		Unchecked:          min(max(d.UncheckedItems, 0), max(d.AllItems, 0)),
-		Mandatory:          max(d.AllMandatoryItems, 0),
 		UncheckedMandatory: max(d.UncheckedMandatoryItems, 0),
 		Items:              sanitize(d.Items),
 	}
