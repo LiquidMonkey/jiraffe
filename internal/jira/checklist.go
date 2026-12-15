@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -18,10 +17,6 @@ const checklistProperty = "checklist"
 
 // checklistBatch is how many issue keys go into one search request.
 const checklistBatch = 100
-
-// issueKeyPattern matches a Jira issue key. Only matching keys go into JQL,
-// so a key can never change the query.
-var issueKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*-[0-9]+$`)
 
 // searchPage is one page of GET /rest/api/2/search/jql.
 type searchPage struct {

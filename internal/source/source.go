@@ -126,14 +126,15 @@ func (s *Source) addChecklists(ctx context.Context, issues []domain.Issue) {
 func (s *Source) resolveRoles(ctx context.Context, comments []domain.Comment) {
 	for i := range comments {
 		c := &comments[i]
-		role, ok := s.roles[c.AuthorID]
-		if !ok {
-			role, ok = s.lookupRole(ctx, c.AuthorID, c.AuthorType)
-			if ok {
-				s.roles[c.AuthorID] = role
-			}
+		if role, ok := s.roles[c.AuthorID]; ok {
+			c.Role = role
+			continue
 		}
+		role, ok := s.lookupRole(ctx, c.AuthorID, c.AuthorType)
 		c.Role = role
+		if ok {
+			s.roles[c.AuthorID] = role
+		}
 	}
 }
 
@@ -166,10 +167,10 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	meta := &boardMeta{name: info.Name}
 	if !info.Scrum && s.sprint != "" {
 		return nil, fmt.Errorf("board %d is a kanban board: it has no sprints", s.boardID)
 	}
+	meta := &boardMeta{name: info.Name}
 	if info.Scrum {
 		sprints, err := s.client.OpenSprints(ctx, s.boardID)
 		if err != nil {

@@ -15,9 +15,8 @@ import (
 // and 0003): a new write needs its own method and ADR, and this must not
 // turn into a generic write helper.
 func (c *Client) AssignIssue(ctx context.Context, issueKey, accountID string) error {
-	// Only a well-formed key goes into the path (issueKeyPattern: checklist.go).
-	if !issueKeyPattern.MatchString(issueKey) {
-		return fmt.Errorf("not an issue key: %q", issueKey)
+	if err := checkIssueKey(issueKey); err != nil {
+		return err
 	}
 	if accountID == "" {
 		return errors.New("no account to assign to")

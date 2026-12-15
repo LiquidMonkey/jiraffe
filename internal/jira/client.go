@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -74,11 +75,37 @@ func sameOriginRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
+// issueKeyPattern matches a Jira issue key. Only matching keys go into a
+// request path or JQL, so a key can never change the request.
+var issueKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*-[0-9]+$`)
+
+// checkIssueKey rejects anything that is not a plain issue key.
+func checkIssueKey(issueKey string) error {
+	if !issueKeyPattern.MatchString(issueKey) {
+		return fmt.Errorf("not an issue key: %q", issueKey)
+	}
+	return nil
+}
+
+// isDigits reports a non-empty string of ASCII digits: the shape of
+// Jira's attachment and transition ids.
+func isDigits(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
 // BoardIssues is the result of fetching a board's issues.
 type BoardIssues struct {
 	Issues []domain.Issue
-	// Total is how many issues match the scope; it exceeds len(Issues) only
-	// when the maxIssues cap was hit.
+	// Total is how many issues match the scope; it exceeds len(Issues) when
+	// the maxIssues cap was hit, or Jira stopped sending pages early.
 	Total int
 }
 

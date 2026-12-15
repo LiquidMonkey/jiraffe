@@ -7,14 +7,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"regexp"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
-
-// transitionIDPattern: Jira transition ids are numbers. Anything else is
-// dropped, so only a plain number is ever sent back in a request body.
-var transitionIDPattern = regexp.MustCompile(`^[0-9]+$`)
 
 type transitionsDTO struct {
 	Transitions []struct {
@@ -36,8 +31,8 @@ type transitionsDTO struct {
 // these. Transitions with a non-numeric id, or that Jira marks unavailable,
 // are left out.
 func (c *Client) Transitions(ctx context.Context, issueKey string) ([]domain.Transition, error) {
-	if !issueKeyPattern.MatchString(issueKey) {
-		return nil, fmt.Errorf("not an issue key: %q", issueKey)
+	if err := checkIssueKey(issueKey); err != nil {
+		return nil, err
 	}
 	var dto transitionsDTO
 	path := fmt.Sprintf("/rest/api/2/issue/%s/transitions", url.PathEscape(issueKey))
@@ -46,7 +41,9 @@ func (c *Client) Transitions(ctx context.Context, issueKey string) ([]domain.Tra
 	}
 	out := make([]domain.Transition, 0, len(dto.Transitions))
 	for _, t := range dto.Transitions {
-		if !transitionIDPattern.MatchString(t.ID) {
+		// Transition ids are numbers. Anything else is dropped, so only a
+		// plain number is ever sent back in a request body.
+		if !isDigits(t.ID) {
 			continue
 		}
 		if t.IsAvailable != nil && !*t.IsAvailable {
@@ -68,11 +65,10 @@ func (c *Client) Transitions(ctx context.Context, issueKey string) ([]domain.Tra
 // (docs/adr/0003-edit-menu-and-status-transitions.md): do not turn it into
 // a generic write helper.
 func (c *Client) TransitionIssue(ctx context.Context, issueKey, transitionID string) error {
-	// Only a well-formed key goes into the path (issueKeyPattern: checklist.go).
-	if !issueKeyPattern.MatchString(issueKey) {
-		return fmt.Errorf("not an issue key: %q", issueKey)
+	if err := checkIssueKey(issueKey); err != nil {
+		return err
 	}
-	if !transitionIDPattern.MatchString(transitionID) {
+	if !isDigits(transitionID) {
 		return fmt.Errorf("not a transition id: %q", transitionID)
 	}
 	body, err := json.Marshal(map[string]map[string]string{"transition": {"id": transitionID}})

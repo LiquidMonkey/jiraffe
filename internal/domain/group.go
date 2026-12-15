@@ -164,12 +164,13 @@ func collectByName(issues []Issue, fallback string, nameOf func(Issue) string) [
 // sortFallbackLast sorts groups by cmp, with the fallback group last.
 func sortFallbackLast(groups []Group, fallback string, cmp func(a, b Group) int) {
 	slices.SortStableFunc(groups, func(a, b Group) int {
-		if (a.Name == fallback) != (b.Name == fallback) {
-			if a.Name == fallback {
-				return 1
-			}
-			return -1
+		aLast, bLast := a.Name == fallback, b.Name == fallback
+		if aLast == bLast {
+			return cmp(a, b)
 		}
-		return cmp(a, b)
+		if aLast {
+			return 1
+		}
+		return -1
 	})
 }

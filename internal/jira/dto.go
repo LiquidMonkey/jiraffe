@@ -9,12 +9,11 @@ import (
 // jiraTimeLayout is Jira's timestamp format, e.g. 2026-12-01T10:15:00.000+0100.
 const jiraTimeLayout = "2006-01-02T15:04:05.000-0700"
 
-// issuePage is one page of GET /rest/agile/1.0/board/{id}/issue.
+// issuePage is one page of GET /rest/agile/1.0/board/{id}/issue or
+// /board/{id}/sprint/{id}/issue.
 type issuePage struct {
-	StartAt    int        `json:"startAt"`
-	MaxResults int        `json:"maxResults"`
-	Total      int        `json:"total"`
-	Issues     []issueDTO `json:"issues"`
+	Total  int        `json:"total"`
+	Issues []issueDTO `json:"issues"`
 }
 
 type issueDTO struct {
@@ -84,18 +83,6 @@ func attachmentsToDomain(dtos []attachmentDTO) []domain.Attachment {
 	return out
 }
 
-func isDigits(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
-		}
-	}
-	return true
-}
-
 type commentDTO struct {
 	Author struct {
 		AccountID   string `json:"accountId"`
@@ -108,7 +95,6 @@ type commentDTO struct {
 
 // commentPage is GET /rest/api/2/issue/{key}/comment.
 type commentPage struct {
-	Total    int          `json:"total"`
 	Comments []commentDTO `json:"comments"`
 }
 
@@ -147,18 +133,18 @@ func (d issueDTO) toDomain() domain.Issue {
 		Status:         sanitize(d.Fields.Status.Name),
 		StatusID:       d.Fields.Status.ID,
 		StatusCategory: domain.StatusCategory(d.Fields.Status.StatusCategory.Key),
+		StatusChanged:  parseTime(d.Fields.StatusCategoryChangeDate),
+		Updated:        parseTime(d.Fields.Updated),
+		Description:    sanitize(d.Fields.Description),
+		Parent:         d.parentName(),
+		Comments:       commentsToDomain(d.Fields.Comment.Comments),
+		CommentTotal:   d.Fields.Comment.Total,
+		Attachments:    attachmentsToDomain(d.Fields.Attachment),
 	}
 	if d.Fields.Assignee != nil {
 		issue.Assignee = sanitize(d.Fields.Assignee.DisplayName)
 		issue.AssigneeID = d.Fields.Assignee.AccountID
 	}
-	issue.StatusChanged = parseTime(d.Fields.StatusCategoryChangeDate)
-	issue.Updated = parseTime(d.Fields.Updated)
-	issue.Description = sanitize(d.Fields.Description)
-	issue.Parent = d.parentName()
-	issue.Comments = commentsToDomain(d.Fields.Comment.Comments)
-	issue.CommentTotal = d.Fields.Comment.Total
-	issue.Attachments = attachmentsToDomain(d.Fields.Attachment)
 	return issue
 }
 
