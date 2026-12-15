@@ -154,6 +154,17 @@ func TestComments(t *testing.T) {
 	}
 }
 
+func TestCommentsRejectsMalformedKey(t *testing.T) {
+	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("request sent for a malformed key: %s", r.URL.Path)
+	})
+	for _, k := range []string{"..", "X/..", "demo-1", ""} {
+		if _, err := c.Comments(context.Background(), k); err == nil || !strings.Contains(err.Error(), "not an issue key") {
+			t.Errorf("Comments(%q) err = %v, want not an issue key", k, err)
+		}
+	}
+}
+
 func TestIssuesScope(t *testing.T) {
 	tests := []struct {
 		name     string

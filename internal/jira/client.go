@@ -231,6 +231,9 @@ const commentLimit = 20
 // Comments fetches the newest comments of an issue, returned oldest first.
 // Use it when the board payload truncated an issue's comments.
 func (c *Client) Comments(ctx context.Context, issueKey string) ([]domain.Comment, error) {
+	if err := checkIssueKey(issueKey); err != nil {
+		return nil, err
+	}
 	q := url.Values{}
 	q.Set("orderBy", "-created")
 	q.Set("maxResults", strconv.Itoa(commentLimit))
