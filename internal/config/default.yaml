@@ -24,6 +24,20 @@ browser: []
 # to see whether your terminal font has them.
 nerd_font: false
 
+# Colours. ansi uses your terminal's own 16 colours, so it follows the
+# terminal theme. The Catppuccin themes use their fixed palette; pick the
+# flavour your terminal uses: catppuccin-latte, catppuccin-frappe,
+# catppuccin-macchiato or catppuccin-mocha.
+theme: ansi
+
+# How the list and the details share the screen when details are open:
+#   auto      side by side when wide (110+ columns), details below the list
+#             when narrow but tall (34+ rows), else details full-screen
+#   split     side by side whenever there is room
+#   portrait  details below the list whenever there is room, else as auto
+#   single    details full-screen
+layout: auto
+
 # Changes jiraffe may write to Jira, from the e (edit) menu. Each asks y/n
 # before anything is sent. Empty: jiraffe only reads.
 #   assign   assign the selected issue to you

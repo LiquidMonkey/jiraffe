@@ -3,6 +3,7 @@ package ui
 import (
 	"fmt"
 	"image/color"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -10,30 +11,118 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
+// arrangement is how the list and the details share the screen.
+type arrangement int
+
+const (
+	arrList     arrangement = iota // details closed: list only
+	arrSplit                       // details beside the list
+	arrPortrait                    // details below the list
+	arrFull                        // details only
+)
+
+// Layout setting values (config.Layouts).
+const (
+	LayoutAuto     = "auto"
+	LayoutSplit    = "split"
+	LayoutPortrait = "portrait"
+	LayoutSingle   = "single"
+)
+
+// LayoutNames lists the layout setting's values, default first.
+var LayoutNames = []string{LayoutAuto, LayoutSplit, LayoutPortrait, LayoutSingle}
+
+// Zoom levels of the details, stepped with + and _.
+const (
+	zoomNormal = iota // list and details share the screen
+	zoomWide          // the list shrinks to a narrow strip or a few rows
+	zoomFull          // details only
+)
+
+// arrangement picks the layout from the terminal size, the layout setting
+// and the zoom.
+func (m Model) arrangement() arrangement {
+	if !m.detailOpen {
+		return arrList
+	}
+	if m.zoom >= zoomFull {
+		return arrFull
+	}
+	canSplit := m.width >= splitMinWidth
+	canPortrait := m.height >= portraitMinHeight
+	switch m.opts.Layout {
+	case LayoutSingle:
+		return arrFull
+	case LayoutSplit:
+		canPortrait = false
+	case LayoutPortrait:
+		if canPortrait {
+			return arrPortrait
+		}
+	}
+	switch {
+	case canSplit:
+		return arrSplit
+	case canPortrait:
+		return arrPortrait
+	}
+	return arrFull
+}
+
+// compactChrome reports whether the terminal is too short for the blank
+// line under the title.
+func (m Model) compactChrome() bool {
+	return m.height < compactChromeHeight
+}
+
 // layout sizes every component to the terminal and current mode.
 func (m *Model) layout() {
+	arr := m.arrangement()
+	if arr == arrFull {
+		m.focus = paneDetail // the list is not on screen
+	}
+	both := arr == arrSplit || arr == arrPortrait
 	m.keys.Close.SetEnabled(m.detailOpen)
-	m.keys.Switch.SetEnabled(m.split())
+	m.keys.Switch.SetEnabled(both)
 	m.keys.Open.SetEnabled(!m.detailOpen || m.focus == paneList)
-	m.help.SetWidth(m.width)
+	m.keys.Zoom.SetEnabled(m.detailOpen && arr != arrFull)
+	m.keys.Unzoom.SetEnabled(m.detailOpen && m.zoom > zoomNormal)
+	m.keys.Next.SetEnabled(m.detailOpen)
+	m.keys.Prev.SetEnabled(m.detailOpen)
 	m.search.SetWidth(max(10, m.width-2))
 
-	helpLines := lipgloss.Height(m.footer())
-	bodyHeight := max(1, m.height-chromeHeight-helpLines+1)
+	chrome := 3 // title, blank line, footer
+	if m.compactChrome() {
+		chrome = 2
+	}
+	bodyHeight := max(1, m.height-chrome)
 
-	listWidth := m.width
-	detailWidth := m.width
-	if m.split() {
+	listWidth, listHeight := m.width, bodyHeight
+	detailWidth, detailHeight := m.width, bodyHeight
+	m.list.mini = false
+	switch arr {
+	case arrSplit:
 		listWidth = m.width * listShare / 100
+		if m.zoom == zoomWide {
+			m.list.mini = true
+			listWidth = rowIndent + m.list.keyWidth + 4 + 11 // key, glyph, signal
+		}
 		// The border and its padding take two columns.
 		detailWidth = m.width - listWidth - 2
+	case arrPortrait:
+		listHeight = max(3, bodyHeight*2/5)
+		if m.zoom == zoomWide {
+			listHeight = max(3, bodyHeight/5)
+		}
+		// One line divides list and details.
+		detailHeight = max(1, bodyHeight-listHeight-1)
 	}
 
-	m.list.setSize(listWidth, bodyHeight)
+	m.list.setSize(listWidth, listHeight)
 	m.list.focused = m.focus == paneList
 
 	m.detail.SetWidth(detailWidth)
-	m.detail.SetHeight(bodyHeight)
+	m.detail.SetHeight(detailHeight)
 	if m.detailOpen {
 		// Width changed, so the text must be re-wrapped.
 		m.renderDetail(false)
@@ -56,6 +145,9 @@ func (m Model) boardName() string {
 }
 
 func (m Model) content() string {
+	if m.width > 0 && (m.width < minWidth || m.height < minHeight) {
+		return tooSmall(m.width, m.height)
+	}
 	switch m.state {
 	case stateLoading:
 		return fmt.Sprintf("%s\n\n%s loading issues…\n", m.titleHead(), m.spinner.View())
@@ -66,12 +158,19 @@ func (m Model) content() string {
 		}
 		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\n%s\n", m.titleHead(), m.err, hint)
 	}
-	screen := fmt.Sprintf("%s\n\n%s\n%s", m.title(), m.body(), m.footer())
+	gap := "\n\n"
+	if m.compactChrome() {
+		gap = "\n"
+	}
+	screen := m.title() + gap + m.body() + "\n" + m.footer()
 	box := m.dialogView()
+	if m.showKeys {
+		box = keysBox(m.width, m.height, m.keys.groups())
+	}
 	if box == "" || m.width == 0 || m.height == 0 {
 		return screen
 	}
-	return overlay(screen, box, m.width, m.height)
+	return overlay(fade(screen), box, m.width, m.height)
 }
 
 // span is a piece of dialog text with its own style; the line background
@@ -114,7 +213,8 @@ func (m Model) dialogView() string {
 		assignee = "unassigned"
 	}
 	keyStyle, muted := st.TitleAccent, st.PopupMuted
-	issue := []span{{is.Key, keyStyle}, plain("  " + is.Summary)}
+	issue := issueLines(is.Key, is.Summary, popupWidth(m.width))
+	card := func(more ...[]span) [][]span { return append(slices.Clone(issue), more...) }
 	status := span{is.Status, st.statusStyle(is.StatusCategory)}
 
 	switch d.kind {
@@ -127,13 +227,13 @@ func (m Model) dialogView() string {
 			items = append(items, []span{{"s", keyStyle}, plain("  change status")})
 		}
 		return m.popup(" Edit ",
-			[][]span{issue, {{"status: ", muted}, status, span{"   assignee: " + assignee, muted}}},
+			card([]span{{"status: ", muted}, status, span{"   assignee: " + assignee, muted}}),
 			items,
 			[]span{{"any other key", st.PopupText}, {" close", muted}})
 
 	case dialogAssign:
 		return m.popup(" Assign to you ",
-			[][]span{issue, {{"now: " + assignee, muted}}},
+			card([]span{{"now: " + assignee, muted}}),
 			nil,
 			[]span{{"y", keyStyle}, {" assign    ", muted}, plain("any other key"), {" cancel", muted}})
 
@@ -156,7 +256,7 @@ func (m Model) dialogView() string {
 			items = append(items, line)
 		}
 		return m.popup(" Change status ",
-			[][]span{issue, {{"now: ", muted}, status}},
+			card([]span{{"now: ", muted}, status}),
 			items,
 			[]span{{"j/k", keyStyle}, {" choose  ", muted}, {"enter", keyStyle}, {"/", muted}, {"1-9", keyStyle}, {" pick  ", muted}, {"esc", keyStyle}, {" cancel", muted}})
 
@@ -167,7 +267,7 @@ func (m Model) dialogView() string {
 			next = append(next, span{"  (" + name + ")", muted})
 		}
 		return m.popup(" Change status ",
-			[][]span{issue, {{"now: ", muted}, status}, next},
+			card([]span{{"now: ", muted}, status}, next),
 			nil,
 			[]span{{"y", keyStyle}, {" move    ", muted}, plain("any other key"), {" cancel", muted}})
 	}
@@ -180,9 +280,38 @@ func (m Model) popup(title string, card, items [][]span, keys []span) string {
 	return popupBox(m.width, title, card, items, keys)
 }
 
+// popupWidth is the width of a dialog on a screen width wide: at most 72,
+// else the screen less a column on each side.
+func popupWidth(width int) int {
+	return min(72, max(20, width-2))
+}
+
+// maxSummaryLines caps the issue summary in a dialog.
+const maxSummaryLines = 3
+
+// issueLines is a dialog's issue line: the key, then the summary wrapped
+// to the card, its later lines indented under the summary's start.
+func issueLines(issueKey, summary string, popup int) [][]span {
+	keyStyle := st.TitleAccent
+	indent := ansi.StringWidth(issueKey) + 2
+	// The card sits two columns inside the panel and pads two more.
+	room := max(10, popup-8-indent)
+	wrapped := strings.Split(ansi.Wrap(summary, room, ""), "\n")
+	if len(wrapped) > maxSummaryLines {
+		wrapped = wrapped[:maxSummaryLines]
+		last := maxSummaryLines - 1
+		wrapped[last] = ansi.Truncate(wrapped[last]+" …", room, "…")
+	}
+	lines := [][]span{{{issueKey, keyStyle}, plain("  " + wrapped[0])}}
+	for _, w := range wrapped[1:] {
+		lines = append(lines, []span{plain(strings.Repeat(" ", indent) + w)})
+	}
+	return lines
+}
+
 // popupBox draws a dialog for a screen width wide.
 func popupBox(width int, title string, card, items [][]span, keys []span) string {
-	w := min(72, max(20, width-4))
+	w := popupWidth(width)
 	th := st.th
 	fill := lipgloss.NewStyle().Background(th.Panel)
 	cardLine := func(spans ...span) string {
@@ -215,61 +344,22 @@ func overlay(screen, box string, width, height int) string {
 	return lipgloss.NewCanvas(width, height).Compose(comp).Render()
 }
 
-// footer is the search input while searching, else the key help.
-func (m Model) footer() string {
-	if m.searching {
-		return m.search.View()
-	}
-	return m.help.View(m.keys)
-}
-
-// titleHead is the jiraffe badge and the board name.
-func (m Model) titleHead() string {
-	return st.Badge.Render(" jiraffe ") + " " + st.Title.Render(m.boardName())
-}
-
-// title is the top line: board, sprint, view, grouping and counts.
-func (m Model) title() string {
-	parts := []string{m.titleHead()}
-	if m.board.Sprint != "" {
-		sprint := st.TitleAccent.Render(m.board.Sprint)
-		if !m.board.SprintStarted {
-			sprint += st.Faint.Render(" (not started)")
-		}
-		parts = append(parts, sprint)
-	}
-	view := "digest"
-	if m.showAll {
-		view = "all cards"
-	}
-	if m.neededOnly {
-		view += " (needs me)"
-	}
-	parts = append(parts, st.Faint.Render(view), st.Faint.Render("by "+m.groupBy.String()))
-	if m.query != "" {
-		parts = append(parts, st.TitleAccent.Render(fmt.Sprintf("filter %q", m.query)))
-	}
-
-	n := len(m.visibleIssues())
-	count := fmt.Sprintf("%d issues", n)
-	if m.board.Total > len(m.board.Issues) {
-		count = fmt.Sprintf("%d of %d issues", n, m.board.Total)
-	}
-	parts = append(parts, st.Faint.Render(count))
-	if n := m.changedCount(); n > 0 {
-		parts = append(parts, st.Changed.Render(fmt.Sprintf("%d changed", n)))
-	}
-	if m.status != "" {
-		parts = append(parts, st.Status.Render(m.status))
-	}
-	return fit(strings.Join(parts, st.Faint.Render(" · ")), m.width)
-}
-
 func (m Model) body() string {
-	switch {
-	case m.split():
-		return lipgloss.JoinHorizontal(lipgloss.Top, m.list.view(), borderStyle.Render(m.detail.View()))
-	case m.detailOpen:
+	focused := m.focus == paneDetail
+	switch m.arrangement() {
+	case arrSplit:
+		border := st.Border
+		if focused {
+			border = st.BorderFocus
+		}
+		return lipgloss.JoinHorizontal(lipgloss.Top, m.list.view(), border.Render(m.detail.View()))
+	case arrPortrait:
+		divider := st.Divider
+		if focused {
+			divider = st.DividerFocus
+		}
+		return m.list.view() + "\n" + divider.Render(strings.Repeat("─", m.width)) + "\n" + m.detail.View()
+	case arrFull:
 		return m.detail.View()
 	}
 	return m.list.view()

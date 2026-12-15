@@ -6,13 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"charm.land/bubbles/v2/help"
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/spinner"
 	"charm.land/bubbles/v2/textinput"
 	"charm.land/bubbles/v2/viewport"
 	tea "charm.land/bubbletea/v2"
-	"charm.land/lipgloss/v2"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
@@ -58,6 +56,9 @@ type Options struct {
 	// Back enables the b key, which returns to the board list. Set by
 	// the Root model.
 	Back bool
+	// Layout is the layout setting: LayoutAuto (also for ""), LayoutSplit,
+	// LayoutPortrait or LayoutSingle.
+	Layout string
 }
 
 // backMsg asks the Root model to show the board list again.
@@ -130,18 +131,14 @@ type (
 )
 
 const (
-	// chromeHeight is the number of lines used outside the panes: title
-	// line, blank line, and help footer.
-	chromeHeight = 3
 	// splitMinWidth is the narrowest terminal that shows list and detail
-	// side by side; narrower terminals show the detail full-screen.
+	// side by side.
 	splitMinWidth = 110
+	// portraitMinHeight is the shortest terminal that shows the details
+	// below the list; shorter, narrow terminals show them full-screen.
+	portraitMinHeight = 34
 	// listShare is the list's share of the width in split mode, in percent.
 	listShare = 50
-)
-
-var (
-	borderStyle = lipgloss.NewStyle().Border(lipgloss.NormalBorder(), false, false, false, true).PaddingLeft(1)
 )
 
 // Model is the root Bubble Tea model.
@@ -195,12 +192,15 @@ type Model struct {
 	detailOpen bool
 	focus      pane
 	shownKey   string // issue currently rendered in the detail pane
+	// zoom is the details' zoom level (zoomNormal, zoomWide, zoomFull),
+	// kept for the session; showKeys shows the keys overlay.
+	zoom     int
+	showKeys bool
 
 	keys    keyMap
 	spinner spinner.Model
 	list    listModel
 	detail  viewport.Model
-	help    help.Model
 }
 
 // New returns the root model for one board.
@@ -216,6 +216,7 @@ func New(boardID int, source Source, opts Options) Model {
 	keys.SeenAll.SetEnabled(opts.History != nil && opts.History.Tracking())
 	keys.Back.SetEnabled(opts.Back)
 	list.mark = ChangedGlyph.For(opts.NerdFont)
+	list.nerd = opts.NerdFont
 	m := Model{
 		boardID: boardID,
 		source:  source,
@@ -228,7 +229,6 @@ func New(boardID int, source Source, opts Options) Model {
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		list:    list,
 		detail:  viewport.New(),
-		help:    newHelp(),
 	}
 	m.restoreView()
 	return m
@@ -326,6 +326,14 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.searching {
 		return m.handleSearchKey(msg)
 	}
+	if m.showKeys {
+		// Any key closes the keys overlay; ctrl+c still quits.
+		m.showKeys = false
+		if msg.String() == "ctrl+c" {
+			return m, tea.Quit
+		}
+		return m, nil
+	}
 	if m.dialog.kind != dialogNone {
 		// ctrl+c always quits; q only cancels.
 		if msg.String() == "ctrl+c" {
@@ -337,8 +345,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Quit):
 		return m, tea.Quit
 	case key.Matches(msg, m.keys.Help):
-		m.help.ShowAll = !m.help.ShowAll
-		m.layout() // full help is taller, so the panes must shrink
+		m.showKeys = true
 		return m, nil
 	case key.Matches(msg, m.keys.Back):
 		return m, func() tea.Msg { return backMsg{} }
@@ -396,6 +403,23 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Switch):
 		m.focus = 1 - m.focus
 		m.layout()
+		return m, nil
+	case key.Matches(msg, m.keys.Zoom):
+		m.zoom++
+		m.layout()
+		return m, nil
+	case key.Matches(msg, m.keys.Unzoom):
+		m.zoom--
+		m.layout()
+		return m, nil
+	case key.Matches(msg, m.keys.Next), key.Matches(msg, m.keys.Prev):
+		dir := 1
+		if key.Matches(msg, m.keys.Prev) {
+			dir = -1
+		}
+		if m.list.moveIssue(dir) {
+			m.syncDetail()
+		}
 		return m, nil
 	}
 
@@ -474,6 +498,7 @@ func (m *Model) rebuild() {
 	now := m.now()
 	m.list.me = m.board.Me
 	m.list.changed = m.changed
+	m.list.noAssignee = m.groupBy == domain.ByAssignee
 	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, string, bool) {
 		a := m.attn[is.Key]
 		return SignalText(a, is.Checklist, now, m.opts.NerdFont), styledSignal(a, is.Checklist, now, m.opts.NerdFont), a.Needed
@@ -543,18 +568,5 @@ func (m Model) selected() (domain.Issue, bool) {
 
 // split reports whether list and detail are shown side by side.
 func (m Model) split() bool {
-	return m.detailOpen && m.width >= splitMinWidth
-}
-
-// newHelp returns the key help in the theme's colours.
-func newHelp() help.Model {
-	h := help.New()
-	h.Styles.ShortKey = st.HelpKey
-	h.Styles.FullKey = st.HelpKey
-	h.Styles.ShortDesc = st.HelpDesc
-	h.Styles.FullDesc = st.HelpDesc
-	h.Styles.ShortSeparator = st.HelpDesc
-	h.Styles.FullSeparator = st.HelpDesc
-	h.Styles.Ellipsis = st.HelpDesc
-	return h
+	return m.arrangement() == arrSplit
 }

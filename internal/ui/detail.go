@@ -13,13 +13,23 @@ import (
 // latestComments is how many comments the detail pane shows, newest first.
 const latestComments = 3
 
+// narrowDetailWidth: narrower detail panes stack the key, summary and meta.
+const narrowDetailWidth = 60
+
 // renderDetail renders one issue for a pane of the given width.
 // changed adds a line saying Jira updated it since I last looked.
 func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, now time.Time) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	var b strings.Builder
 
-	b.WriteString(wrap.Render(st.Key.Bold(true).Render(is.Key) + "  " + st.Title.Render(is.Summary)))
+	// Narrow panes put the summary under the key and split the meta line,
+	// status and assignee first (docs/adr/0006-layout-for-small-terminals.md).
+	narrow := width < narrowDetailWidth
+	head := st.Key.Bold(true).Render(is.Key) + "  " + st.Title.Render(is.Summary)
+	if narrow {
+		head = st.Key.Bold(true).Render(is.Key) + "\n" + st.Title.Render(is.Summary)
+	}
+	b.WriteString(wrap.Render(head))
 	b.WriteString("\n")
 	if a.Needed {
 		b.WriteString(wrap.Render(st.Needed.Render("! waiting on you: "+neededReason(a))) + "\n")
@@ -31,11 +41,15 @@ func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, 
 	if assignee == "" {
 		assignee = "unassigned"
 	}
-	meta := fmt.Sprintf("%s · %s · updated %s", is.Status, assignee, relTime(now, is.Updated))
+	when := "updated " + relTime(now, is.Updated)
 	if !is.StatusChanged.IsZero() {
-		meta += fmt.Sprintf(" · in this status %s", shortAge(a.InStatus))
+		when += fmt.Sprintf(" · in this status %s", shortAge(a.InStatus))
 	}
-	b.WriteString(wrap.Render(st.Faint.Render(meta)))
+	meta := st.Faint.Render(fmt.Sprintf("%s · %s · %s", is.Status, assignee, when))
+	if narrow {
+		meta = st.statusStyle(is.StatusCategory).Render(is.Status) + st.Faint.Render(" · ") + assignee + "\n" + st.Faint.Render(when)
+	}
+	b.WriteString(wrap.Render(meta))
 	b.WriteString("\n\n")
 
 	b.WriteString(st.Section.Render("Description"))

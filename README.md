@@ -97,6 +97,8 @@ internal_group_prefixes: [flink-]
 stale_days: 5
 browser: []          # e.g. [wslview]; empty: auto-detect
 nerd_font: false
+theme: ansi          # or catppuccin-latte, -frappe, -macchiato, -mocha (see "Themes")
+layout: auto         # or split, portrait, single (see "Small terminals")
 allow_edits: []      # any of: assign, status (see "Editing issues")
 recent_boards: true  # see "Local state"
 track_changes: true
@@ -133,8 +135,10 @@ whole board.
 |-----|--------|
 | `j` / `k`, arrows | move |
 | `enter` | open details (on a group header: fold/unfold) |
-| `tab` | switch between list and details (wide terminals) |
+| `tab` | switch between list and details (when both show) |
 | `esc` | close details, or clear the filter |
+| `]` / `[` | next / previous issue while details are open |
+| `+` / `_` | zoom the details in / out: beside the list, wide, full |
 | `space` | fold/unfold the current group |
 | `g` | group by column → parent → assignee |
 | `v` | switch digest (open issues) / all cards |
@@ -146,7 +150,7 @@ whole board.
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
 | `r` | refresh from Jira |
-| `?` | all keys |
+| `?` | all keys (any key closes) |
 | `q` | quit |
 
 ### Signals
@@ -213,9 +217,41 @@ jiraffe uses plain Unicode by default, which every font has. With
 | Stale: days in status | `⧖` U+29D6 | `nf-md-timer_sand` U+F051F |
 | Checklist: items ticked of total | `☐` U+2610 | `nf-md-format_list_checks` U+F0756 |
 | Changed since you last looked | `●` U+25CF | `nf-oct-dot_fill` U+F444 |
+| Status: to do (narrow lists) | `○` U+25CB | `nf-fa-circle_o` U+F10C |
+| Status: in progress (narrow lists) | `◑` U+25D1 | `nf-fa-adjust` U+F042 |
+| Status: done (narrow lists) | `✓` U+2713 | `nf-fa-check` U+F00C |
 
 `jiraffe --glyphs` prints them in your terminal. If the Nerd Font column
 shows a box or nothing, your font lacks them: leave `nerd_font` off.
+
+### Small terminals
+
+The list fits its columns to the width it has, so the summary stays:
+
+- **100+ columns:** every column.
+- **72-99:** shorter status and signal, the assignee's first name.
+- **52-71:** the status as a glyph (`○` to do, `◑` in progress, `✓` done),
+  the assignee's initials.
+- **Under 52:** two lines per issue, the summary on the second.
+
+Grouped by assignee, the assignee column is left out. The title line drops
+the grouping and view first and keeps the counts; the footer keeps `?` and
+`q`. Below 40×8 jiraffe only says how much room it needs.
+
+With details open (`enter`), `layout: auto` puts them beside the list from
+110 columns, below the list on narrower terminals with at least 34 rows,
+and full-screen otherwise. `layout: split`, `portrait` or `single` picks
+one. `+` zooms the details (the list shrinks to a strip, then hides), `_`
+zooms back, and `]`/`[` page through issues without leaving the details.
+
+### Themes
+
+`theme: ansi` (the default) uses your terminal's 16 colours, so jiraffe
+follows the terminal theme. The [Catppuccin](https://catppuccin.com)
+themes use their own palette in true colour: pick the flavour your
+terminal uses, `catppuccin-latte`, `catppuccin-frappe`,
+`catppuccin-macchiato` or `catppuccin-mocha`. They colour text and popups
+only, never the terminal background.
 
 ### Opening issues
 

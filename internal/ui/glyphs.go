@@ -17,8 +17,16 @@ var ChecklistGlyph = Glyph{Name: "checklist: items ticked of total", Nerd: "\U00
 // ChangedGlyph marks an issue Jira updated after I last saw it.
 var ChangedGlyph = Glyph{Name: "changed since you last looked", Nerd: "\uF444", Plain: "●"} // nf-oct-dot_fill
 
+// Status glyphs stand in for the status column in narrow lists, one per
+// status category.
+var (
+	StatusToDoGlyph       = Glyph{Name: "status: to do", Nerd: "\uF10C", Plain: "○"}       // nf-fa-circle_o
+	StatusInProgressGlyph = Glyph{Name: "status: in progress", Nerd: "\uF042", Plain: "◑"} // nf-fa-adjust
+	StatusDoneGlyph       = Glyph{Name: "status: done", Nerd: "\uF00C", Plain: "✓"}        // nf-fa-check
+)
+
 // Glyphs lists every glyph jiraffe uses, for jiraffe --glyphs.
-var Glyphs = []Glyph{StaleGlyph, ChecklistGlyph, ChangedGlyph}
+var Glyphs = []Glyph{StaleGlyph, ChecklistGlyph, ChangedGlyph, StatusToDoGlyph, StatusInProgressGlyph, StatusDoneGlyph}
 
 // For returns the Nerd Font or the plain version.
 func (g Glyph) For(nerd bool) string {

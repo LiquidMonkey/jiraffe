@@ -298,7 +298,12 @@ func (p picker) row(b BoardRef, selected bool) string {
 	if !b.LastOpened.IsZero() {
 		meta = "opened " + relTime(p.now(), b.LastOpened)
 	}
-	line := fit("  "+fit(st.Key.Render(strconv.Itoa(b.ID)), 7)+" "+fit(boardLabel(b), max(10, p.width-40))+" "+st.Faint.Render(meta), p.width)
+	// Narrow screens drop the meta column, so the name keeps its room.
+	label := fit(boardLabel(b), max(10, p.width-40)) + " " + st.Faint.Render(meta)
+	if p.width < 70 {
+		label = boardLabel(b)
+	}
+	line := fit("  "+fit(st.Key.Render(strconv.Itoa(b.ID)), 7)+" "+label, p.width)
 	if selected && !p.typing {
 		return st.Cursor.Render(ansi.Strip(line))
 	}
@@ -309,15 +314,13 @@ func (p picker) footer() string {
 	if p.typing {
 		return p.input.View()
 	}
-	key := func(k, desc string) string { return st.HelpKey.Render(k) + " " + st.HelpDesc.Render(desc) }
-	parts := []string{key("enter", "open"), key("/", "search Jira"), key("0-9", "board id")}
+	hints := []hint{{"enter", "open"}, {"/", "search Jira"}, {"0-9", "board id"}}
 	if p.query != "" {
-		parts = append(parts, key("esc", "recent boards"))
+		hints = append(hints, hint{"esc", "recent boards"})
 	} else if p.launch.Forget != nil && len(p.recent) > 0 {
-		parts = append(parts, key("d", "forget"))
+		hints = append(hints, hint{"d", "forget"})
 	}
-	parts = append(parts, key("q", "quit"))
-	return strings.Join(parts, st.HelpDesc.Render(" • "))
+	return keyLine(p.width, hints, []hint{{"q", "quit"}})
 }
 
 // forgetDialog asks y/n before forgetting a board; it says Jira is not

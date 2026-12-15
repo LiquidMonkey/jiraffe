@@ -121,8 +121,8 @@ func TestLoadFailedShowsError(t *testing.T) {
 }
 
 func TestViewFitsTerminal(t *testing.T) {
-	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 140, Height: 10}, {Width: 60, Height: 40}, {Width: 200, Height: 50}} {
-		for _, mode := range []string{"list", "fullhelp", "detail"} {
+	for _, size := range []tea.WindowSizeMsg{{Width: 80, Height: 24}, {Width: 140, Height: 10}, {Width: 60, Height: 40}, {Width: 200, Height: 50}, {Width: 44, Height: 16}, {Width: 64, Height: 34}, {Width: 120, Height: 16}, {Width: 30, Height: 6}} {
+		for _, mode := range []string{"list", "fullhelp", "detail", "zoom"} {
 			name := fmt.Sprintf("%dx%d/%s", size.Width, size.Height, mode)
 			t.Run(name, func(t *testing.T) {
 				msgs := []tea.Msg{size, loadedMsg{board: testBoard(50)}}
@@ -131,6 +131,8 @@ func TestViewFitsTerminal(t *testing.T) {
 					msgs = append(msgs, press("?"))
 				case "detail":
 					msgs = append(msgs, press("down"), press("enter"))
+				case "zoom":
+					msgs = append(msgs, press("down"), press("enter"), press("+"))
 				}
 				out := send(t, New(1, nil, Options{}), msgs...).content()
 				if h := lipgloss.Height(out); h > size.Height {

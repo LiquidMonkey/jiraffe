@@ -154,7 +154,7 @@ func TestMyOwnWriteIsNotFlagged(t *testing.T) {
 func TestTrackingOff(t *testing.T) {
 	h := &fakeHistory{tracking: false, changed: []string{"D-1"}}
 	m := historyModel(t, h)
-	if strings.Contains(rowLine(m, "D-1"), "●") || strings.Contains(m.help.View(m.keys), "mark all seen") {
+	if strings.Contains(rowLine(m, "D-1"), "●") || strings.Contains(m.footer()+keysBox(200, 50, m.keys.groups()), "all seen") {
 		t.Error("no markers and no A key when tracking is off")
 	}
 	if m = send(t, m, press("A")); len(h.seen) != 0 {

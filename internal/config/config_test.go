@@ -53,6 +53,8 @@ func TestLoadEnvOnlyUsesDefaults(t *testing.T) {
 		StaleDays:             5,
 		RecentBoards:          true,
 		TrackChanges:          true,
+		Theme:                 "ansi",
+		Layout:                "auto",
 	}
 	if !reflect.DeepEqual(cfg, want) {
 		t.Errorf("cfg = %+v\nwant  %+v", cfg, want)
@@ -207,5 +209,19 @@ func TestHistorySettings(t *testing.T) {
 	cfg, err := Load(env(with(nil)), files(map[string]string{cfgPath: base + "recent_boards: false\ntrack_changes: false\n"}))
 	if err != nil || cfg.RecentBoards || cfg.TrackChanges {
 		t.Errorf("cfg=%+v err=%v, want both off", cfg, err)
+	}
+}
+
+func TestThemeAndLayout(t *testing.T) {
+	base := "url: https://x.atlassian.net\nemail: a@example.com\n"
+	cfg, err := Load(env(with(nil)), files(map[string]string{cfgPath: base + "theme: catppuccin-mocha\nlayout: portrait\n"}))
+	if err != nil || cfg.Theme != "catppuccin-mocha" || cfg.Layout != "portrait" {
+		t.Fatalf("cfg = %+v, err %v", cfg, err)
+	}
+	for _, bad := range []string{"theme: dracula\n", "layout: tiles\n"} {
+		_, err := Load(env(with(nil)), files(map[string]string{cfgPath: base + bad}))
+		if err == nil || !strings.Contains(err.Error(), "want one of") {
+			t.Errorf("%q: err = %v, want the list of values", bad, err)
+		}
 	}
 }

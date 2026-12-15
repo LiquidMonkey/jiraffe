@@ -11,7 +11,9 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 - `internal/source` — loads a board (config, sprint scope, issues, comments)
 - `internal/domain` — issue model, grouping, attention signals, wiki markup
 - `internal/ui` — `Root` (`root.go`) switches the start screen (`picker.go`) and a board
-  (`Model`, `app.go`); list/detail/search views, keys
+  (`Model`, `app.go`); list/detail/search views, keys. Layout by size (ADR 0006): list
+  tiers in `list.go`, arrangements and zoom in `view.go`, title/footer/keys overlay in
+  `chrome.go`; themes in `theme.go` and `catppuccin.go` (ADR 0007)
 - `internal/config`, `internal/browser` — config file, opening issues
 - `internal/store` — local state file (recent boards, seen times; ADR 0004), never sent to Jira
 

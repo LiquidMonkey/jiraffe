@@ -52,6 +52,18 @@ const (
 
 var knownEdits = []string{EditAssign, EditStatus}
 
+// Themes are the values of the theme setting, default first. The UI
+// package defines the same names (ui.ThemeNames); a test keeps them equal.
+var Themes = []string{"ansi", "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha"}
+
+// Layouts are the values of the layout setting, default first:
+//
+//	auto      split when wide, portrait when narrow and tall, else one pane
+//	split     list and details side by side whenever there is room
+//	portrait  details below the list whenever there is room
+//	single    one pane at a time
+var Layouts = []string{"auto", "split", "portrait", "single"}
+
 // DefaultStaleDays is how long an issue may sit in an active status before
 // it is flagged as stale.
 const DefaultStaleDays = 5
@@ -87,6 +99,10 @@ type Config struct {
 	// by default; both off means jiraffe writes no state file.
 	RecentBoards bool
 	TrackChanges bool
+	// Theme names the colour theme (one of Themes); Layout how the list
+	// and details share the screen (one of Layouts).
+	Theme  string
+	Layout string
 }
 
 // fileConfig is the YAML file's shape. Unknown keys are rejected, so a
@@ -102,6 +118,8 @@ type fileConfig struct {
 	AllowEdits            []string `yaml:"allow_edits"`
 	RecentBoards          *bool    `yaml:"recent_boards"`
 	TrackChanges          *bool    `yaml:"track_changes"`
+	Theme                 string   `yaml:"theme"`
+	Layout                string   `yaml:"layout"`
 	// LegacyAllowAssign is the setting allow_edits replaced; it is only
 	// read to point at the new one.
 	LegacyAllowAssign *bool `yaml:"allow_assign"`
@@ -153,6 +171,14 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		NerdFont:              fc.NerdFont,
 		RecentBoards:          fc.RecentBoards == nil || *fc.RecentBoards,
 		TrackChanges:          fc.TrackChanges == nil || *fc.TrackChanges,
+		Theme:                 firstNonEmpty(fc.Theme, Themes[0]),
+		Layout:                firstNonEmpty(fc.Layout, Layouts[0]),
+	}
+	if !slices.Contains(Themes, cfg.Theme) {
+		return Config{}, fmt.Errorf("%s: unknown theme %q, want one of: %s", path, cfg.Theme, strings.Join(Themes, ", "))
+	}
+	if !slices.Contains(Layouts, cfg.Layout) {
+		return Config{}, fmt.Errorf("%s: unknown layout %q, want one of: %s", path, cfg.Layout, strings.Join(Layouts, ", "))
 	}
 	if fc.LegacyAllowAssign != nil {
 		return Config{}, fmt.Errorf("%s: allow_assign was replaced by allow_edits: use allow_edits: [assign]", path)

@@ -183,7 +183,11 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		}
 		launch.Forget = state.Forget
 	}
+	if err := ui.SetTheme(cfg.Theme); err != nil {
+		return err
+	}
 	opts := ui.Options{
+		Layout: cfg.Layout,
 		Open: func(issueKey string) error {
 			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
 		},

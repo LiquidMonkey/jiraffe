@@ -93,7 +93,7 @@ func TestAssignToMeSkipsMyOwnIssue(t *testing.T) {
 
 func TestAssignDisabledWithoutOption(t *testing.T) {
 	m := send(t, loadedAttention(t), press("e"), press("a"))
-	if m.dialog.kind != dialogNone || strings.Contains(m.help.View(m.keys), "edit") {
+	if m.dialog.kind != dialogNone || strings.Contains(m.footer(), "edit") {
 		t.Error("e and a must do nothing, and e stay out of the help, when no write is on")
 	}
 }

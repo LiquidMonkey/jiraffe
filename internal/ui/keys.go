@@ -6,7 +6,7 @@ import (
 )
 
 // keyMap holds jiraffe's own bindings plus the list's navigation bindings,
-// so the help footer can show both.
+// so the footer and the keys overlay can show both.
 type keyMap struct {
 	nav    table.KeyMap
 	Open   key.Binding
@@ -31,8 +31,15 @@ type keyMap struct {
 	ClearSearch key.Binding
 	Close       key.Binding
 	Switch      key.Binding
-	Help        key.Binding
-	Quit        key.Binding
+	// Zoom and Unzoom step the details through split, wide and full;
+	// Next and Prev move to the next or previous issue while details are
+	// open (docs/adr/0006-layout-for-small-terminals.md).
+	Zoom   key.Binding
+	Unzoom key.Binding
+	Next   key.Binding
+	Prev   key.Binding
+	Help   key.Binding
+	Quit   key.Binding
 }
 
 func newKeyMap(nav table.KeyMap) keyMap {
@@ -44,7 +51,7 @@ func newKeyMap(nav table.KeyMap) keyMap {
 		),
 		Fold: key.NewBinding(
 			key.WithKeys("space"),
-			key.WithHelp("space", "fold group"),
+			key.WithHelp("space", "fold"),
 		),
 		Group: key.NewBinding(
 			key.WithKeys("g"),
@@ -68,15 +75,15 @@ func newKeyMap(nav table.KeyMap) keyMap {
 		),
 		SeenAll: key.NewBinding(
 			key.WithKeys("A"),
-			key.WithHelp("A", "mark all seen"),
+			key.WithHelp("A", "all seen"),
 		),
 		OpenBrowser: key.NewBinding(
 			key.WithKeys("o"),
-			key.WithHelp("o", "open in browser"),
+			key.WithHelp("o", "browser"),
 		),
 		Attachment: key.NewBinding(
 			key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"),
-			key.WithHelp("1-9", "open attachment"),
+			key.WithHelp("1-9", "attachment"),
 		),
 		Refresh: key.NewBinding(
 			key.WithKeys("r"),
@@ -92,17 +99,37 @@ func newKeyMap(nav table.KeyMap) keyMap {
 		),
 		Close: key.NewBinding(
 			key.WithKeys("esc"),
-			key.WithHelp("esc", "close details"),
+			key.WithHelp("esc", "close"),
 			key.WithDisabled(),
 		),
 		Switch: key.NewBinding(
 			key.WithKeys("tab"),
-			key.WithHelp("tab", "switch pane"),
+			key.WithHelp("tab", "pane"),
+			key.WithDisabled(),
+		),
+		Zoom: key.NewBinding(
+			key.WithKeys("+"),
+			key.WithHelp("+", "zoom"),
+			key.WithDisabled(),
+		),
+		Unzoom: key.NewBinding(
+			key.WithKeys("_"),
+			key.WithHelp("_", "unzoom"),
+			key.WithDisabled(),
+		),
+		Next: key.NewBinding(
+			key.WithKeys("]"),
+			key.WithHelp("]", "next"),
+			key.WithDisabled(),
+		),
+		Prev: key.NewBinding(
+			key.WithKeys("["),
+			key.WithHelp("[", "prev"),
 			key.WithDisabled(),
 		),
 		Help: key.NewBinding(
 			key.WithKeys("?"),
-			key.WithHelp("?", "more keys"),
+			key.WithHelp("?", "keys"),
 		),
 		Quit: key.NewBinding(
 			key.WithKeys("q", "ctrl+c"),
@@ -111,20 +138,32 @@ func newKeyMap(nav table.KeyMap) keyMap {
 	}
 }
 
-// ShortHelp implements help.KeyMap.
-func (k keyMap) ShortHelp() []key.Binding {
-	return []key.Binding{k.Open, k.Close, k.OpenBrowser, k.Search, k.Needed, k.Edit, k.Group, k.View, k.Back, k.Help, k.Quit}
+// footerKeys lists the bindings the footer offers, most useful first; it
+// shows as many as fit. ? and q are pinned separately (pinnedKeys).
+func (k keyMap) footerKeys(detail bool) []key.Binding {
+	if detail {
+		return []key.Binding{k.Close, k.Next, k.Switch, k.Zoom, k.OpenBrowser, k.Edit, k.Search, k.Needed, k.Group, k.View, k.Back}
+	}
+	return []key.Binding{k.Open, k.OpenBrowser, k.Search, k.Needed, k.Edit, k.Group, k.View, k.Back, k.Refresh}
 }
 
-// FullHelp implements help.KeyMap.
-func (k keyMap) FullHelp() [][]key.Binding {
-	return [][]key.Binding{
-		{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown},
-		{k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom},
-		{k.Open, k.Close, k.Switch, k.Fold},
-		{k.OpenBrowser, k.Attachment, k.Search, k.Refresh},
-		{k.Needed, k.Edit, k.Group, k.View},
-		{k.SeenAll, k.Back},
-		{k.Help, k.Quit},
+// pinnedKeys are always shown, at the right end of the footer.
+func (k keyMap) pinnedKeys() []key.Binding {
+	return []key.Binding{k.Help, k.Quit}
+}
+
+// keyGroup is one column of the keys overlay.
+type keyGroup struct {
+	title    string
+	bindings []key.Binding
+}
+
+// groups lists every binding for the keys overlay, by purpose.
+func (k keyMap) groups() []keyGroup {
+	return []keyGroup{
+		{"Move", []key.Binding{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown, k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom}},
+		{"View", []key.Binding{k.Group, k.View, k.Needed, k.Search, k.ClearSearch, k.Fold}},
+		{"Issue", []key.Binding{k.Open, k.Close, k.Switch, k.Zoom, k.Unzoom, k.Next, k.Prev, k.OpenBrowser, k.Attachment, k.Edit}},
+		{"App", []key.Binding{k.Refresh, k.SeenAll, k.Back, k.Help, k.Quit}},
 	}
 }
