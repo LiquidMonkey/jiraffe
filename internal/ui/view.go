@@ -89,6 +89,8 @@ func (m *Model) layout() {
 	m.keys.Unzoom.SetEnabled(m.detailOpen && m.zoom > zoomNormal)
 	m.keys.Next.SetEnabled(m.detailOpen)
 	m.keys.Prev.SetEnabled(m.detailOpen)
+	m.keys.ScrollDown.SetEnabled(m.detailOpen)
+	m.keys.ScrollUp.SetEnabled(m.detailOpen)
 	m.search.SetWidth(max(10, m.width-2))
 
 	chrome := 3 // title, blank line, footer
@@ -218,6 +220,18 @@ func (m Model) dialogView() string {
 	status := span{is.Status, st.statusStyle(is.StatusCategory)}
 
 	switch d.kind {
+	case dialogGroup:
+		var items [][]span
+		for _, g := range groupMenu {
+			label := "  " + g.by.String()
+			if g.by == m.groupBy {
+				label += "  (now)"
+			}
+			items = append(items, []span{{g.key, keyStyle}, plain(label)})
+		}
+		return m.popup(" Group by ", nil, items,
+			[]span{{"any other key", st.PopupText}, {" close", muted}})
+
 	case dialogEdit:
 		var items [][]span
 		if m.opts.canAssign() {
@@ -320,11 +334,14 @@ func popupBox(width int, title string, card, items [][]span, keys []span) string
 	}
 	blank := panelLine(w, 0, th.Panel)
 
-	lines := []string{fill.Width(w).Align(lipgloss.Center).Render(st.Badge.Render(title)), blank, cardLine()}
-	for _, c := range card {
-		lines = append(lines, cardLine(c...))
+	lines := []string{fill.Width(w).Align(lipgloss.Center).Render(st.Badge.Render(title)), blank}
+	if len(card) > 0 {
+		lines = append(lines, cardLine())
+		for _, c := range card {
+			lines = append(lines, cardLine(c...))
+		}
+		lines = append(lines, cardLine(), blank)
 	}
-	lines = append(lines, cardLine(), blank)
 	for _, it := range items {
 		lines = append(lines, panelLine(w, 2, th.Panel, it...))
 	}

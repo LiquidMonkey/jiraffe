@@ -81,15 +81,3 @@ func TestDigestDoesNotModifyInput(t *testing.T) {
 		t.Errorf("input modified: %+v", in)
 	}
 }
-
-func TestGroupByNextCycles(t *testing.T) {
-	g := ByColumn
-	var seen []string
-	for range 4 {
-		seen = append(seen, g.String())
-		g = g.Next()
-	}
-	if want := []string{"column", "parent", "assignee", "column"}; !reflect.DeepEqual(seen, want) {
-		t.Errorf("cycle = %v, want %v", seen, want)
-	}
-}

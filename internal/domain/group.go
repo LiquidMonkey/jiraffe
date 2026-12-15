@@ -42,11 +42,6 @@ func ParseGroupBy(s string) (GroupBy, bool) {
 	return ByColumn, false
 }
 
-// Next cycles column → parent → assignee → column.
-func (g GroupBy) Next() GroupBy {
-	return (g + 1) % 3
-}
-
 // Fallback group names for issues without a value.
 const (
 	GroupOther      = "Other"

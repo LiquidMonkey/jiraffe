@@ -95,14 +95,16 @@ type listModel struct {
 
 func newList() listModel {
 	km := table.DefaultKeyMap()
-	// space folds groups, g groups and b goes back to the boards: keep
-	// them out of the list's own keys, and the help in step.
-	km.PageDown.SetKeys("f", "pgdown")
-	km.PageUp.SetKeys("pgup")
-	km.PageUp.SetHelp("pgup", "page up")
-	km.GotoTop.SetKeys("home")
-	km.GotoTop.SetHelp("home", "top")
-	km.GotoBottom.SetHelp("G/end", "bottom")
+	// Paging and top/bottom follow lazygit (, . < >), which keeps space
+	// (fold), g (group menu) and b (boards) free; keep the help in step.
+	km.PageDown.SetKeys(".", "pgdown")
+	km.PageDown.SetHelp(".", "page down")
+	km.PageUp.SetKeys(",", "pgup")
+	km.PageUp.SetHelp(",", "page up")
+	km.GotoTop.SetKeys("<", "home")
+	km.GotoTop.SetHelp("<", "top")
+	km.GotoBottom.SetKeys(">", "end")
+	km.GotoBottom.SetHelp(">", "bottom")
 	km.HalfPageUp.SetHelp("u", "half up")
 	km.HalfPageDown.SetHelp("d", "half down")
 	return listModel{keys: km, focused: true}

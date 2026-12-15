@@ -82,9 +82,9 @@ func (m *Model) markSeen(is domain.Issue) {
 	m.historyErr(m.opts.History.MarkSeen(is))
 }
 
-// markAllSeen clears the marker of every visible changed issue (the
+// markAllRead clears the marker of every visible changed issue (the
 // filter and needs-me view apply).
-func (m Model) markAllSeen() (tea.Model, tea.Cmd) {
+func (m Model) markAllRead() (tea.Model, tea.Cmd) {
 	var seen []domain.Issue
 	for _, is := range m.visibleIssues() {
 		if m.changed[is.Key] {
@@ -98,7 +98,7 @@ func (m Model) markAllSeen() (tea.Model, tea.Cmd) {
 	for _, is := range seen {
 		delete(m.changed, is.Key)
 	}
-	m.status = fmt.Sprintf("marked %d seen", len(seen))
+	m.status = fmt.Sprintf("marked %d read", len(seen))
 	m.historyErr(m.opts.History.MarkSeen(seen...))
 	return m, nil
 }

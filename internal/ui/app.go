@@ -213,7 +213,7 @@ func New(boardID int, source Source, opts Options) Model {
 	keys.OpenBrowser.SetEnabled(opts.Open != nil)
 	keys.Attachment.SetEnabled(opts.OpenAttachment != nil)
 	keys.Edit.SetEnabled(opts.canAssign() || opts.canTransition())
-	keys.SeenAll.SetEnabled(opts.History != nil && opts.History.Tracking())
+	keys.ReadAll.SetEnabled(opts.History != nil && opts.History.Tracking())
 	keys.Back.SetEnabled(opts.Back)
 	list.mark = ChangedGlyph.For(opts.NerdFont)
 	list.nerd = opts.NerdFont
@@ -382,18 +382,21 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openAttachment(int(msg.String()[0] - '1'))
 	case key.Matches(msg, m.keys.Edit):
 		return m.openEdit()
-	case key.Matches(msg, m.keys.SeenAll):
-		return m.markAllSeen()
+	case key.Matches(msg, m.keys.ReadAll):
+		return m.markAllRead()
 	case key.Matches(msg, m.keys.Needed):
 		m.neededOnly = !m.neededOnly
 		m.rebuild()
 		m.syncDetail()
 		return m, nil
 	case key.Matches(msg, m.keys.Group):
-		m.groupBy = m.groupBy.Next()
-		m.saveView()
-		m.rebuild()
-		m.syncDetail()
+		m.dialog = dialog{kind: dialogGroup}
+		return m, nil
+	case key.Matches(msg, m.keys.ScrollDown):
+		m.detail.ScrollDown(1)
+		return m, nil
+	case key.Matches(msg, m.keys.ScrollUp):
+		m.detail.ScrollUp(1)
 		return m, nil
 	case key.Matches(msg, m.keys.Close):
 		m.detailOpen = false
@@ -435,6 +438,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, m.keys.Fold) || (key.Matches(msg, m.keys.Open) && r.header):
 		m.toggleFold(r.group)
+		m.syncDetail()
+		return m, nil
+	case key.Matches(msg, m.keys.FoldAll), key.Matches(msg, m.keys.UnfoldAll):
+		m.setAllFolded(key.Matches(msg, m.keys.FoldAll), r.group)
 		m.syncDetail()
 		return m, nil
 	case key.Matches(msg, m.keys.Open):
@@ -534,6 +541,19 @@ func (m *Model) toggleFold(group string) {
 	m.folded[m.foldKey(group)] = !folded
 	m.rebuild()
 	m.list.cursorToGroup(group)
+}
+
+// setAllFolded folds or unfolds every shown group. The cursor stays on
+// current's header.
+func (m *Model) setAllFolded(fold bool, current string) {
+	for _, r := range m.list.rows {
+		if !r.header {
+			continue
+		}
+		m.folded[m.foldKey(r.group)] = fold
+	}
+	m.rebuild()
+	m.list.cursorToGroup(current)
 }
 
 // selected returns the issue under the cursor.

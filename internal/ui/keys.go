@@ -8,9 +8,13 @@ import (
 // keyMap holds jiraffe's own bindings plus the list's navigation bindings,
 // so the footer and the keys overlay can show both.
 type keyMap struct {
-	nav    table.KeyMap
-	Open   key.Binding
-	Fold   key.Binding
+	nav  table.KeyMap
+	Open key.Binding
+	Fold key.Binding
+	// FoldAll and UnfoldAll fold or unfold every shown group.
+	FoldAll   key.Binding
+	UnfoldAll key.Binding
+	// Group opens the group-by menu (c column, p parent, a assignee).
 	Group  key.Binding
 	View   key.Binding
 	Needed key.Binding
@@ -20,8 +24,8 @@ type keyMap struct {
 	Edit key.Binding
 	// Back returns to the board list (start screen).
 	Back key.Binding
-	// SeenAll marks every visible changed issue as seen.
-	SeenAll key.Binding
+	// ReadAll marks every visible changed issue as read.
+	ReadAll key.Binding
 	// OpenBrowser opens the issue in the browser; Open shows details.
 	OpenBrowser key.Binding
 	// Attachment opens attachment 1-9 of the selected issue.
@@ -33,13 +37,16 @@ type keyMap struct {
 	Switch      key.Binding
 	// Zoom and Unzoom step the details through split, wide and full;
 	// Next and Prev move to the next or previous issue while details are
-	// open (docs/adr/0006-layout-for-small-terminals.md).
-	Zoom   key.Binding
-	Unzoom key.Binding
-	Next   key.Binding
-	Prev   key.Binding
-	Help   key.Binding
-	Quit   key.Binding
+	// open (docs/adr/0006-layout-for-small-terminals.md). ScrollDown and
+	// ScrollUp scroll the open details without leaving the list.
+	Zoom       key.Binding
+	Unzoom     key.Binding
+	Next       key.Binding
+	Prev       key.Binding
+	ScrollDown key.Binding
+	ScrollUp   key.Binding
+	Help       key.Binding
+	Quit       key.Binding
 }
 
 func newKeyMap(nav table.KeyMap) keyMap {
@@ -53,9 +60,17 @@ func newKeyMap(nav table.KeyMap) keyMap {
 			key.WithKeys("space"),
 			key.WithHelp("space", "fold"),
 		),
+		FoldAll: key.NewBinding(
+			key.WithKeys("-"),
+			key.WithHelp("-", "fold all"),
+		),
+		UnfoldAll: key.NewBinding(
+			key.WithKeys("="),
+			key.WithHelp("=", "unfold all"),
+		),
 		Group: key.NewBinding(
 			key.WithKeys("g"),
-			key.WithHelp("g", "group by"),
+			key.WithHelp("g", "group by…"),
 		),
 		View: key.NewBinding(
 			key.WithKeys("v"),
@@ -73,9 +88,9 @@ func newKeyMap(nav table.KeyMap) keyMap {
 			key.WithKeys("b"),
 			key.WithHelp("b", "boards"),
 		),
-		SeenAll: key.NewBinding(
+		ReadAll: key.NewBinding(
 			key.WithKeys("A"),
-			key.WithHelp("A", "all seen"),
+			key.WithHelp("A", "all read"),
 		),
 		OpenBrowser: key.NewBinding(
 			key.WithKeys("o"),
@@ -127,6 +142,16 @@ func newKeyMap(nav table.KeyMap) keyMap {
 			key.WithHelp("[", "prev"),
 			key.WithDisabled(),
 		),
+		ScrollDown: key.NewBinding(
+			key.WithKeys("J"),
+			key.WithHelp("J", "scroll details down"),
+			key.WithDisabled(),
+		),
+		ScrollUp: key.NewBinding(
+			key.WithKeys("K"),
+			key.WithHelp("K", "scroll details up"),
+			key.WithDisabled(),
+		),
 		Help: key.NewBinding(
 			key.WithKeys("?"),
 			key.WithHelp("?", "keys"),
@@ -162,8 +187,8 @@ type keyGroup struct {
 func (k keyMap) groups() []keyGroup {
 	return []keyGroup{
 		{"Move", []key.Binding{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown, k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom}},
-		{"View", []key.Binding{k.Group, k.View, k.Needed, k.Search, k.ClearSearch, k.Fold}},
-		{"Issue", []key.Binding{k.Open, k.Close, k.Switch, k.Zoom, k.Unzoom, k.Next, k.Prev, k.OpenBrowser, k.Attachment, k.Edit}},
-		{"App", []key.Binding{k.Refresh, k.SeenAll, k.Back, k.Help, k.Quit}},
+		{"View", []key.Binding{k.Group, k.View, k.Needed, k.Search, k.ClearSearch, k.Fold, k.FoldAll, k.UnfoldAll}},
+		{"Issue", []key.Binding{k.Open, k.Close, k.Switch, k.Zoom, k.Unzoom, k.Next, k.Prev, k.ScrollDown, k.ScrollUp, k.OpenBrowser, k.Attachment, k.Edit}},
+		{"App", []key.Binding{k.Refresh, k.ReadAll, k.Back, k.Help, k.Quit}},
 	}
 }

@@ -24,7 +24,19 @@ const (
 	dialogStatus
 	// dialogTransition asks y/n before running the picked transition.
 	dialogTransition
+	// dialogGroup is the group-by menu. It writes nothing to Jira.
+	dialogGroup
 )
+
+// groupMenu lists the group-by menu's items, in menu order.
+var groupMenu = []struct {
+	key string
+	by  domain.GroupBy
+}{
+	{"c", domain.ByColumn},
+	{"p", domain.ByParent},
+	{"a", domain.ByAssignee},
+}
 
 // dialog is the popup state. The issue is kept by key, so a reload under
 // the popup does not change which issue it acts on.
@@ -62,6 +74,8 @@ func (m Model) handleDialogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handlePickStatus(msg)
 	case dialogTransition:
 		return m.handleConfirmTransition(msg)
+	case dialogGroup:
+		return m.handleGroupMenu(msg)
 	}
 	m.dialog = dialog{}
 	return m, nil
@@ -76,6 +90,22 @@ func (m Model) handleEditMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.askAssign(issueKey)
 	case msg.String() == "s" && m.opts.canTransition():
 		return m.askTransitions(issueKey)
+	}
+	return m, nil
+}
+
+// handleGroupMenu regroups by the chosen item; any other key closes the menu.
+func (m Model) handleGroupMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	m.dialog = dialog{}
+	for _, g := range groupMenu {
+		if msg.String() != g.key {
+			continue
+		}
+		m.groupBy = g.by
+		m.saveView()
+		m.rebuild()
+		m.syncDetail()
+		break
 	}
 	return m, nil
 }

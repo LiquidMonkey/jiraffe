@@ -303,23 +303,31 @@ func TestDigestGroupedByColumn(t *testing.T) {
 	}
 }
 
-func TestGroupKeyCyclesGrouping(t *testing.T) {
+func TestGroupMenu(t *testing.T) {
 	m := send(t, loadedDigest(t), press("g"))
+	if m.dialog.kind != dialogGroup || !strings.Contains(ansi.Strip(m.View().Content), "Group by") {
+		t.Fatalf("g did not open the group menu: dialog=%v", m.dialog.kind)
+	}
+	m = send(t, m, press("p"))
 	if got, want := rowsText(m), []string{"# D-10 Story B (1)", "D-1", "# D-9 Story A (1)", "D-2"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("by parent rows = %q, want %q", got, want)
 	}
-	m = send(t, m, press("g"))
+	m = send(t, m, press("g"), press("a"))
 	if got, want := rowsText(m), []string{"# Alex (1)", "D-2", "# Sam (1)", "D-1"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("by assignee rows = %q, want %q", got, want)
 	}
 	if !strings.Contains(ansi.Strip(m.title()), "by assignee") {
 		t.Errorf("title = %q", ansi.Strip(m.title()))
 	}
+	m = send(t, m, press("g"), press("x")) // other key closes, grouping kept
+	if m.dialog.kind != dialogNone || m.groupBy != domain.ByAssignee {
+		t.Errorf("after g x: dialog=%v groupBy=%v", m.dialog.kind, m.groupBy)
+	}
 }
 
 func TestRegroupKeepsSelectedIssue(t *testing.T) {
 	m := send(t, loadedDigest(t), press("down"), press("down"), press("down")) // D-2
-	m = send(t, m, press("g"), press("g"))
+	m = send(t, m, press("g"), press("a"))
 	if is, ok := m.selected(); !ok || is.Key != "D-2" {
 		t.Errorf("selected = %v %v, want D-2", is.Key, ok)
 	}
@@ -336,6 +344,44 @@ func TestSpaceAndEnterFoldGroups(t *testing.T) {
 	m = send(t, m, press("enter")) // enter on a header unfolds
 	if got := rowsText(m); got[0] != "# Nog doen (1)" || m.detailOpen {
 		t.Errorf("enter on header: rows=%q detailOpen=%v", got, m.detailOpen)
+	}
+}
+
+func TestFoldAndUnfoldAll(t *testing.T) {
+	m := send(t, loadedDigest(t), press("down"), press("-"))
+	if got, want := rowsText(m), []string{"> Nog doen (1)", "> Actief (1)"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("after fold all rows = %q, want %q", got, want)
+	}
+	if r, _ := m.list.current(); !r.header || r.group != "Nog doen" {
+		t.Errorf("cursor not on its group header: %+v", r)
+	}
+	m = send(t, m, press("down"), press("-")) // all folded already: stays folded
+	if got, want := rowsText(m), []string{"> Nog doen (1)", "> Actief (1)"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("fold all again, rows = %q, want %q", got, want)
+	}
+	m = send(t, m, press("="))
+	if got, want := rowsText(m), []string{"# Nog doen (1)", "D-1", "# Actief (1)", "D-2"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("after unfold all rows = %q, want %q", got, want)
+	}
+	if r, _ := m.list.current(); !r.header || r.group != "Actief" {
+		t.Errorf("cursor moved off its group: %+v", r)
+	}
+}
+
+func TestShiftJKScrollDetailsFromList(t *testing.T) {
+	b := groupedBoard()
+	b.Issues[0].Description = strings.Repeat("line\n", 80)
+	m := send(t, New(1, fakeSource{board: b}, Options{}), tea.WindowSizeMsg{Width: 200, Height: 30}, loadedMsg{board: b})
+	if m = send(t, m, press("down"), press("J")); m.detail.YOffset() != 0 {
+		t.Fatalf("J scrolled closed details: offset %d", m.detail.YOffset())
+	}
+	m = send(t, m, press("enter"), press("tab")) // details open, focus back on the list
+	m = send(t, m, press("J"), press("J"))
+	if m.detail.YOffset() != 2 || m.focus != paneList {
+		t.Errorf("after J J: offset=%d focus=%v, want 2 on the list", m.detail.YOffset(), m.focus)
+	}
+	if m = send(t, m, press("K")); m.detail.YOffset() != 1 {
+		t.Errorf("after K: offset=%d, want 1", m.detail.YOffset())
 	}
 }
 
@@ -634,7 +680,7 @@ func TestRefreshReloads(t *testing.T) {
 
 func TestListOffsetNeverLeavesBlankTail(t *testing.T) {
 	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 100, Height: 12}, loadedMsg{board: testBoard(30)})
-	m = send(t, m, press("G")) // bottom: scrolls far down
+	m = send(t, m, press(">")) // bottom: scrolls far down
 	// Grow the terminal: the list must pull rows back into view rather
 	// than keep the old offset and leave the end of the pane empty.
 	m = send(t, m, tea.WindowSizeMsg{Width: 100, Height: 40})

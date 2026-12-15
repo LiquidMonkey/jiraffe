@@ -134,16 +134,20 @@ whole board.
 | Key | Action |
 |-----|--------|
 | `j` / `k`, arrows | move |
+| `,` / `.`, `pgup` / `pgdown` | page up / down (`u` / `d`: half a page) |
+| `<` / `>`, `home` / `end` | top / bottom |
 | `enter` | open details (on a group header: fold/unfold) |
 | `tab` | switch between list and details (when both show) |
 | `esc` | close details, or clear the filter |
 | `]` / `[` | next / previous issue while details are open |
+| `J` / `K` | scroll the open details without leaving the list |
 | `+` / `_` | zoom the details in / out: beside the list, wide, full |
 | `space` | fold/unfold the current group |
-| `g` | group by column → parent → assignee |
+| `-` / `=` | fold / unfold all groups |
+| `g` | group-by menu: `c` column, `p` parent, `a` assignee |
 | `v` | switch digest (open issues) / all cards |
 | `n` | show only issues that need me |
-| `A` | mark all shown issues as seen (clears the `●` markers) |
+| `A` | mark all shown issues as read (clears the `●` markers) |
 | `b` | back to the start screen (board list) |
 | `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
 | `/` | filter by key, summary, status, assignee or parent |
@@ -181,7 +185,7 @@ boards by name, and by project key when the text looks like one (`GOUD`);
 A board opens with the grouping (`g`) and digest/all view (`v`) you
 last used on it. The text filter (`/`) and "needs me" (`n`) always start
 off, since a filter you forgot about would hide issues.
-`d` forgets a board: it leaves the recent list, and its seen times and
+`d` forgets a board: it leaves the recent list, and its read markers and
 remembered view are deleted. That only changes jiraffe's own history; Jira is not touched. In a
 board, `b` comes back here.
 
@@ -190,12 +194,12 @@ board, `b` comes back here.
 With `track_changes: true` (the default), `●` after the `!` column marks an
 issue that Jira updated after you last saw it: a comment, a status change,
 any edit. The title line counts them. Opening an issue in the detail pane
-marks it seen, and `A` marks every shown issue seen (the filter and `n`
+marks it read, and `A` marks every shown issue read (the filter and `n`
 apply). Changes you make yourself with `e` are not marked.
 
 Only changes after a first look count. The first time jiraffe shows a
-board, or an issue it has not seen before, nothing is marked: it is
-recorded as seen.
+board, or an issue it has not shown before, nothing is marked: it is
+recorded as read.
 
 ### Local state
 

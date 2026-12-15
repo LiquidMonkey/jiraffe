@@ -115,10 +115,10 @@ func TestOpeningDetailMarksSeen(t *testing.T) {
 	}
 }
 
-func TestMarkAllSeen(t *testing.T) {
+func TestMarkAllRead(t *testing.T) {
 	h := &fakeHistory{tracking: true, changed: []string{"D-1", "D-3"}}
 	m := send(t, historyModel(t, h), press("A"))
-	if len(m.changed) != 0 || len(h.seen) != 2 || m.status != "marked 2 seen" {
+	if len(m.changed) != 0 || len(h.seen) != 2 || m.status != "marked 2 read" {
 		t.Errorf("changed=%v seen=%v status=%q", m.changed, h.seen, m.status)
 	}
 	if m = send(t, m, press("A")); m.status != "nothing changed" {
@@ -176,7 +176,7 @@ func TestHistoryErrorShowsInTitle(t *testing.T) {
 func TestViewRemembered(t *testing.T) {
 	h := &fakeHistory{tracking: true}
 	m := historyModel(t, h)
-	m = send(t, m, press("g"), press("g")) // column → parent → assignee
+	m = send(t, m, press("g"), press("a"))
 	if h.view == nil || h.view[0] != "assignee" || h.view[1] != "" {
 		t.Fatalf("view = %v, want assignee, digest", h.view)
 	}

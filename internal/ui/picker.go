@@ -331,7 +331,7 @@ func (p picker) forgetDialog() string {
 	return popupBox(p.width, " Forget board ",
 		[][]span{
 			{{strconv.Itoa(b.ID), keyStyle}, plain("  " + boardLabel(b))},
-			{{"removes it from the recent list, with its seen times", muted}},
+			{{"removes it from the recent list, with its read markers", muted}},
 			{{"only in jiraffe: Jira is not changed", muted}},
 		},
 		nil,

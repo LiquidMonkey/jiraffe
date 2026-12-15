@@ -67,7 +67,7 @@ func TestListTierByWidth(t *testing.T) {
 }
 
 func TestGroupedByAssigneeDropsAssigneeColumn(t *testing.T) {
-	m := layoutModel(t, 120, 20, Options{}, "g", "g") // column → parent → assignee
+	m := layoutModel(t, 120, 20, Options{}, "g", "a")
 	if strings.Contains(ansi.Strip(m.list.view()), "Assignee ") {
 		t.Errorf("assignee column shown while grouped by assignee:\n%s", ansi.Strip(m.list.view()))
 	}

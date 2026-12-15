@@ -21,3 +21,4 @@ Not for code style, bug fixes, or single-file refactors.
 | [0005](0005-remember-board-view-not-filters.md) | Remember a board's view, never its filters | Accepted |
 | [0006](0006-layout-for-small-terminals.md) | Layout that adapts to small terminals | Accepted |
 | [0007](0007-catppuccin-themes.md) | Catppuccin themes besides the ANSI default | Accepted |
+| [0008](0008-lazygit-style-keymap.md) | Lazygit-style keymap with menu chords | Accepted |
