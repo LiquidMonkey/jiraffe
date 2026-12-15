@@ -127,7 +127,7 @@ func (m *Model) layout() {
 	m.detail.SetHeight(detailHeight)
 	if m.detailOpen {
 		// Width changed, so the text must be re-wrapped.
-		m.renderDetail(false)
+		m.showDetail(false)
 	}
 }
 

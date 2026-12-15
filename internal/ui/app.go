@@ -145,7 +145,8 @@ const (
 	listShare = 50
 )
 
-// Model is the root Bubble Tea model.
+// Model is the Bubble Tea model for one board; Root switches between it
+// and the start screen.
 type Model struct {
 	boardID int
 	source  Source
@@ -207,7 +208,7 @@ type Model struct {
 	detail  viewport.Model
 }
 
-// New returns the root model for one board.
+// New returns the model for one board.
 func New(boardID int, source Source, opts Options) Model {
 	list := newList(opts.Keys)
 	search := textinput.New()
@@ -286,29 +287,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case assignedMsg:
-		if msg.err != nil {
-			m.status = "could not assign " + msg.key + ": " + msg.err.Error()
-			return m, nil
-		}
-		m.noteWrite(msg.key)
-		next, cmd := m.reload()
-		nm := next.(Model)
-		nm.status = "assigned " + msg.key + " to you"
-		return nm, cmd
+		return m.afterWrite(msg.key, msg.err, "could not assign "+msg.key, "assigned "+msg.key+" to you")
 
 	case transitionsMsg:
 		return m.gotTransitions(msg)
 
 	case transitionedMsg:
-		if msg.err != nil {
-			m.status = "could not change the status of " + msg.key + ": " + msg.err.Error()
-			return m, nil
-		}
-		m.noteWrite(msg.key)
-		next, cmd := m.reload()
-		nm := next.(Model)
-		nm.status = "moved " + msg.key + " to " + msg.to
-		return nm, cmd
+		return m.afterWrite(msg.key, msg.err, "could not change the status of "+msg.key, "moved "+msg.key+" to "+msg.to)
 
 	case spinner.TickMsg:
 		// Stop ticking once loading ends, so an idle UI uses no CPU.
@@ -434,7 +419,12 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.detail, cmd = m.detail.Update(msg)
 		return m, cmd
 	}
+	return m.handleListKey(msg)
+}
 
+// handleListKey handles a key on the focused list: folding, opening the
+// details, and the list's own movement.
+func (m Model) handleListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	r, ok := m.list.current()
 	switch {
 	case !ok:
@@ -457,9 +447,23 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	if m.list.update(msg) {
 		m.syncDetail()
-		return m, nil
 	}
 	return m, nil
+}
+
+// afterWrite reports a write to Jira: on failure fail plus the error, else
+// it reloads the board and reports ok. The issue is noted first, so my own
+// change is not flagged as changed.
+func (m Model) afterWrite(issueKey string, err error, fail, ok string) (tea.Model, tea.Cmd) {
+	if err != nil {
+		m.status = fail + ": " + err.Error()
+		return m, nil
+	}
+	m.noteWrite(issueKey)
+	next, cmd := m.reload()
+	nm := next.(Model)
+	nm.status = ok
+	return nm, cmd
 }
 
 // reload fetches the board again for the current view.
@@ -559,7 +563,6 @@ func (m *Model) setAllFolded(fold bool, current string) {
 	m.list.cursorToGroup(current)
 }
 
-// selected returns the issue under the cursor.
 // openAttachment opens attachment n (0-based) of the selected issue.
 func (m Model) openAttachment(n int) (tea.Model, tea.Cmd) {
 	is, ok := m.selected()
@@ -585,11 +588,7 @@ func (m Model) issueByKey(issueKey string) (domain.Issue, bool) {
 	return domain.Issue{}, false
 }
 
+// selected returns the issue under the cursor.
 func (m Model) selected() (domain.Issue, bool) {
 	return m.list.selectedIssue()
-}
-
-// split reports whether list and detail are shown side by side.
-func (m Model) split() bool {
-	return m.arrangement() == arrSplit
 }

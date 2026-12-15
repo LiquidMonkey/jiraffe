@@ -186,6 +186,11 @@ func TestFooterPinsHelpAndQuit(t *testing.T) {
 	}
 }
 
+// split reports whether list and detail are shown side by side.
+func (m Model) split() bool {
+	return m.arrangement() == arrSplit
+}
+
 func TestKeysOverlay(t *testing.T) {
 	m := layoutModel(t, 80, 24, Options{}, "?")
 	out := ansi.Strip(m.content())

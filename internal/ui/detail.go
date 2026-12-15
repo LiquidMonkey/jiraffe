@@ -189,13 +189,13 @@ func (m Model) detailKey() string {
 // issue or group.
 func (m *Model) syncDetail() {
 	if m.detailOpen && m.detailKey() != m.shownKey {
-		m.renderDetail(true)
+		m.showDetail(true)
 	}
 }
 
-// renderDetail redraws the detail pane for the row under the cursor,
+// showDetail redraws the detail pane for the row under the cursor,
 // optionally scrolling back to the top.
-func (m *Model) renderDetail(toTop bool) {
+func (m *Model) showDetail(toTop bool) {
 	r, ok := m.list.current()
 	if !ok {
 		m.shownKey = ""

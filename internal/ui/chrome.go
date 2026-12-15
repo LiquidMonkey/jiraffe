@@ -50,6 +50,9 @@ func keyLine(width int, hints, pinned []hint) string {
 	}
 	pin := strings.Join(right, gap)
 	room := width - ansi.StringWidth(pin) - len(gap)
+	if room < 0 {
+		return fit(pin, width)
+	}
 	var left []string
 	used := 0
 	for _, h := range hints {
@@ -62,9 +65,6 @@ func keyLine(width int, hints, pinned []hint) string {
 		}
 		left = append(left, h.render())
 		used += w
-	}
-	if room < 0 {
-		return fit(pin, width)
 	}
 	line := strings.Join(left, gap)
 	return line + strings.Repeat(" ", max(len(gap), width-used-ansi.StringWidth(pin))) + pin
@@ -237,7 +237,7 @@ func keysBoxOf(width int, groups []keyGroup) string {
 		}
 		lines = append(lines, panelLine(w, 2, th.Panel, line...))
 	}
-	lines = append(lines, blank, panelLine(w, 2, th.Panel, span{"esc", st.TitleAccent}, span{" close", st.PopupMuted}), blank)
+	lines = append(lines, blank, panelLine(w, 2, th.Panel, closeKeys()...), blank)
 	return strings.Join(lines, "\n")
 }
 
