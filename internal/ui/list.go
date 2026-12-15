@@ -65,8 +65,7 @@ type row struct {
 	count     int    // headers: issues in the group
 	collapsed bool   // headers: group folded
 	issue     domain.Issue
-	signal    string // issues: attention summary, e.g. "PO 2d ⧖6d"
-	styled    string // issues: signal with colours
+	styled    string // issues: attention summary in colour, e.g. "PO 2d ⧖6d"
 	needed    bool   // issues: waiting on me
 }
 
@@ -501,8 +500,8 @@ func fit(s string, w int) string {
 }
 
 // buildRows turns groups into list rows. isCollapsed decides per group;
-// attn gives each issue's signal text and whether it waits on me.
-func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool, attn func(domain.Issue) (signal, styled string, needed bool)) []row {
+// attn gives each issue's coloured signal and whether it waits on me.
+func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool, attn func(domain.Issue) (styled string, needed bool)) []row {
 	var rows []row
 	for _, g := range groups {
 		folded := isCollapsed(g)
@@ -511,8 +510,8 @@ func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool, attn 
 			continue
 		}
 		for _, is := range g.Issues {
-			signal, styled, needed := attn(is)
-			rows = append(rows, row{group: g.Name, issue: is, signal: signal, styled: styled, needed: needed})
+			styled, needed := attn(is)
+			rows = append(rows, row{group: g.Name, issue: is, styled: styled, needed: needed})
 		}
 	}
 	return rows

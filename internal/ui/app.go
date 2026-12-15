@@ -270,8 +270,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.trackHistory()
 		m.assess()
 		m.rebuild()
+		// layout redraws open details in place, so a reload keeps their
+		// scroll position.
 		m.layout()
-		m.syncDetail()
 		return m, nil
 
 	case loadFailedMsg:
@@ -469,7 +470,6 @@ func (m Model) afterWrite(issueKey string, err error, fail, ok string) (tea.Mode
 // reload fetches the board again for the current view.
 func (m Model) reload() (tea.Model, tea.Cmd) {
 	m.state = stateLoading
-	m.shownKey = ""
 	return m, tea.Batch(m.spinner.Tick, m.fetchBoard())
 }
 
@@ -513,9 +513,9 @@ func (m *Model) rebuild() {
 	m.list.me = m.board.Me
 	m.list.changed = m.changed
 	m.list.noAssignee = m.groupBy == domain.ByAssignee
-	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, string, bool) {
+	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, bool) {
 		a := m.attn[is.Key]
-		return SignalText(a, is.Checklist, now, m.opts.NerdFont), styledSignal(a, is.Checklist, now, m.opts.NerdFont), a.Needed
+		return styledSignal(a, is.Checklist, now, m.opts.NerdFont), a.Needed
 	}))
 }
 

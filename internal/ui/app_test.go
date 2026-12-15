@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -440,6 +441,30 @@ func TestReboundKeys(t *testing.T) {
 	}
 }
 
+func TestReloadKeepsDetailScroll(t *testing.T) {
+	b := groupedBoard()
+	b.Issues[0].Description = strings.Repeat("line\n", 80) // D-1
+	b.Issues[1].Description = strings.Repeat("line\n", 80) // D-2
+	b.Issues[0].StatusID = "2"                             // D-1 and D-2 both in Actief, D-1 first
+	m := send(t, New(1, fakeSource{board: b}, Options{}), tea.WindowSizeMsg{Width: 200, Height: 30}, loadedMsg{board: b})
+	m = send(t, m, press("down"), press("enter"), press("tab"), press("J"), press("J"), press("J"))
+	if m.detail.YOffset() != 3 {
+		t.Fatalf("offset before reload = %d, want 3", m.detail.YOffset())
+	}
+
+	m = send(t, m, loadedMsg{board: b}) // same issue still there
+	if is, _ := m.selected(); is.Key != "D-1" || m.detail.YOffset() != 3 {
+		t.Errorf("after reload: selected %s offset %d, want D-1 still at 3", is.Key, m.detail.YOffset())
+	}
+
+	gone := b
+	gone.Issues = slices.Clone(b.Issues[1:]) // D-1 left the board
+	m = send(t, m, loadedMsg{board: gone})
+	if r, _ := m.list.current(); !r.header || m.detail.YOffset() != 0 {
+		t.Errorf("after D-1 left: row %+v offset %d, want the top header from the top", r, m.detail.YOffset())
+	}
+}
+
 func TestViewToggleFetchesAllCards(t *testing.T) {
 	m := loadedDigest(t)
 	tm, cmd := m.Update(press("v"))
@@ -518,8 +543,8 @@ func TestSignalsAndMarkers(t *testing.T) {
 			continue
 		}
 		w := want[r.issue.Key]
-		if r.signal != w.signal || r.needed != w.needed {
-			t.Errorf("%s: signal=%q needed=%v, want %q %v", r.issue.Key, r.signal, r.needed, w.signal, w.needed)
+		if got := ansi.Strip(r.styled); got != w.signal || r.needed != w.needed {
+			t.Errorf("%s: signal=%q needed=%v, want %q %v", r.issue.Key, got, r.needed, w.signal, w.needed)
 		}
 	}
 	out := ansi.Strip(m.list.view())
