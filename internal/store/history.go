@@ -29,12 +29,19 @@ func (h *History) Opened(name string) error {
 	if !h.recent {
 		return nil
 	}
-	_, err := h.store.Update(h.boardID, func(b *Board) {
+	return h.update(func(b *Board) {
 		b.Name = name
 		b.Recent = true
-		b.LastOpened = h.store.now()
 	})
-	return err
+}
+
+// update changes this board's entry. It also stamps LastOpened, else
+// pruning drops an entry that is in use.
+func (h *History) update(fn func(*Board)) error {
+	return h.store.Update(h.boardID, func(b *Board) {
+		b.LastOpened = h.store.now()
+		fn(b)
+	})
 }
 
 // LastView returns the board's last grouping and digest/all view; ok is
@@ -57,11 +64,9 @@ func (h *History) SaveView(groupBy string, all bool) error {
 	if !h.recent {
 		return nil
 	}
-	_, err := h.store.Update(h.boardID, func(b *Board) {
-		b.LastOpened = h.store.now() // else pruning drops a fresh entry
+	return h.update(func(b *Board) {
 		b.View = &View{GroupBy: groupBy, All: all}
 	})
-	return err
 }
 
 // Changed returns the keys of the issues Jira updated after the user last
@@ -72,10 +77,9 @@ func (h *History) Changed(issues []domain.Issue) (map[string]bool, error) {
 		return nil, nil
 	}
 	changed := map[string]bool{}
-	_, err := h.store.Update(h.boardID, func(b *Board) {
-		// Tracking also keeps the board alive when it is not in the
-		// recent list.
-		b.LastOpened = h.store.now()
+	// update stamps LastOpened, so tracking also keeps the board alive
+	// when it is not in the recent list.
+	err := h.update(func(b *Board) {
 		if b.Seen == nil {
 			b.Seen = map[string]time.Time{}
 		}
@@ -100,8 +104,7 @@ func (h *History) MarkSeen(issues ...domain.Issue) error {
 	if !h.track || len(issues) == 0 {
 		return nil
 	}
-	_, err := h.store.Update(h.boardID, func(b *Board) {
-		b.LastOpened = h.store.now() // else pruning drops a fresh entry
+	return h.update(func(b *Board) {
 		if b.Seen == nil {
 			b.Seen = map[string]time.Time{}
 		}
@@ -111,5 +114,4 @@ func (h *History) MarkSeen(issues ...domain.Issue) error {
 			}
 		}
 	})
-	return err
 }

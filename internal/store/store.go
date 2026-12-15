@@ -99,8 +99,8 @@ func (s *Store) Load() (State, error) {
 
 // Update changes one board's entry and saves. It reads the file again
 // first, so another jiraffe window's boards are kept. fn gets the entry,
-// new and empty when the board is unknown. It returns the saved entry.
-func (s *Store) Update(boardID int, fn func(*Board)) (Board, error) {
+// new and empty when the board is unknown.
+func (s *Store) Update(boardID int, fn func(*Board)) error {
 	st, loadErr := s.Load()
 	id := strconv.Itoa(boardID)
 	b := st.Boards[id]
@@ -110,12 +110,11 @@ func (s *Store) Update(boardID int, fn func(*Board)) (Board, error) {
 	}
 	fn(b)
 	s.prune(&st)
-	out := *b
 	if err := s.write(st); err != nil {
-		return out, err
+		return err
 	}
 	// A broken file was replaced; still say so once.
-	return out, loadErr
+	return loadErr
 }
 
 // RecentBoard is a board in the recent list.
