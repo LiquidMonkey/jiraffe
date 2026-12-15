@@ -33,6 +33,18 @@ var issues = []Issue{
 	{Key: "A-5", StatusID: "10204", StatusCategory: CategoryInProgress, Assignee: "sam"},
 }
 
+// rankedByParent is in board rank order. A parent on the board ranks by its
+// own position (S-5 above S-9, although S-9's subtasks come first); a parent
+// that is not (S-2) ranks by its first subtask.
+var rankedByParent = []Issue{
+	{Key: "A-1", Parent: "S-9 Story nine"},
+	{Key: "S-5"},
+	{Key: "A-2", Parent: "S-9 Story nine"},
+	{Key: "A-3", Parent: "S-2 Story two"},
+	{Key: "S-9"},
+	{Key: "A-4", Parent: "S-5 Story five"},
+}
+
 func TestGroupIssues(t *testing.T) {
 	tests := []struct {
 		name string
@@ -42,8 +54,10 @@ func TestGroupIssues(t *testing.T) {
 	}{
 		{"column order, empty Backlog skipped, unknown status last", ByColumn, issues,
 			[]string{"Nog doen: A-3", "Actief: A-2 A-5", "Gereed: A-1", "Other: A-4"}},
-		{"parent sorted case-insensitively, No parent last", ByParent, issues,
+		{"parent in order of first issue, No parent last", ByParent, issues,
 			[]string{"S-1 Search: A-1 A-3", "S-2 accessibility: A-4", "No parent: A-2 A-5"}},
+		{"parent in board rank order, not by name", ByParent, rankedByParent,
+			[]string{"S-5 Story five: A-4", "S-2 Story two: A-3", "S-9 Story nine: A-1 A-2", "No parent: S-5 S-9"}},
 		{"assignee sorted, Unassigned last", ByAssignee, issues,
 			[]string{"Alex: A-2 A-4", "sam: A-1 A-5", "Unassigned: A-3"}},
 		{"digest drops done", ByColumn, Digest(issues),

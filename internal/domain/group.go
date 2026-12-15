@@ -72,14 +72,20 @@ func Digest(issues []Issue) []Issue {
 //
 //   - ByColumn follows the board's column order; issues whose status is on
 //     no column go to a trailing "Other" group.
-//   - ByParent and ByAssignee sort groups by name, with "No parent" and
-//     "Unassigned" last.
+//   - ByParent follows board rank: a parent that is itself in issues ranks
+//     where it stands, any other parent where its first child stands.
+//   - ByAssignee sorts groups by name.
+//   - "No parent" and "Unassigned" come last.
 func GroupIssues(issues []Issue, by GroupBy, columns []Column) []Group {
 	switch by {
 	case ByParent:
-		return groupByName(issues, GroupNoParent, func(i Issue) string { return i.Parent })
+		return groupByParent(issues)
 	case ByAssignee:
-		return groupByName(issues, GroupUnassigned, func(i Issue) string { return i.Assignee })
+		groups := collectByName(issues, GroupUnassigned, func(i Issue) string { return i.Assignee })
+		sortFallbackLast(groups, GroupUnassigned, func(a, b Group) int {
+			return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		})
+		return groups
 	}
 	return groupByColumn(issues, columns)
 }
@@ -115,7 +121,29 @@ func groupByColumn(issues []Issue, columns []Column) []Group {
 	return groups
 }
 
-func groupByName(issues []Issue, fallback string, nameOf func(Issue) string) []Group {
+func groupByParent(issues []Issue) []Group {
+	pos := make(map[string]int, len(issues))
+	for i, is := range issues {
+		pos[is.Key] = i
+	}
+	// rank is the parent's own position when it is on the board, else the
+	// position of its first child (groups are collected in that order).
+	rank := func(g Group) int {
+		key, _, _ := strings.Cut(g.Name, " ")
+		if p, ok := pos[key]; ok {
+			return p
+		}
+		return pos[g.Issues[0].Key]
+	}
+
+	groups := collectByName(issues, GroupNoParent, func(i Issue) string { return i.Parent })
+	sortFallbackLast(groups, GroupNoParent, func(a, b Group) int { return rank(a) - rank(b) })
+	return groups
+}
+
+// collectByName buckets issues by nameOf, in order of first appearance;
+// issues with an empty name go to fallback.
+func collectByName(issues []Issue, fallback string, nameOf func(Issue) string) []Group {
 	index := map[string]int{}
 	var groups []Group
 	for _, is := range issues {
@@ -131,7 +159,11 @@ func groupByName(issues []Issue, fallback string, nameOf func(Issue) string) []G
 		}
 		groups[gi].Issues = append(groups[gi].Issues, is)
 	}
+	return groups
+}
 
+// sortFallbackLast sorts groups by cmp, with the fallback group last.
+func sortFallbackLast(groups []Group, fallback string, cmp func(a, b Group) int) {
 	slices.SortStableFunc(groups, func(a, b Group) int {
 		if (a.Name == fallback) != (b.Name == fallback) {
 			if a.Name == fallback {
@@ -139,7 +171,6 @@ func groupByName(issues []Issue, fallback string, nameOf func(Issue) string) []G
 			}
 			return -1
 		}
-		return strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+		return cmp(a, b)
 	})
-	return groups
 }
