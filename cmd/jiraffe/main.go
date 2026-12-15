@@ -90,23 +90,9 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	if *glyphs {
 		return printGlyphs(stdout)
 	}
-	// No board id: the start screen, except for --plain, which prints one
-	// board and so needs its id.
-	boardID := 0
-	switch {
-	case len(pos) > 1:
-		fs.Usage()
-		return errors.New("expected one board id")
-	case len(pos) == 1:
-		boardID, err = strconv.Atoi(pos[0])
-		if err != nil || boardID <= 0 {
-			return fmt.Errorf("board id must be a positive number, got %q", pos[0])
-		}
-	case *plain:
-		fs.Usage()
-		return errors.New("--plain needs a board id")
-	case *sprint != "":
-		return errors.New("--sprint needs a board id")
+	boardID, err := boardArg(fs, pos, *plain, *sprint)
+	if err != nil {
+		return err
 	}
 
 	cfg, err := config.Load(getenv, os.ReadFile)
@@ -118,29 +104,88 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	if *plain {
 		return printPlain(context.Background(), source.New(client, boardID, *sprint, cfg), *all, cfg.NerdFont, stdout)
 	}
+	if err := ui.SetTheme(cfg.Theme); err != nil {
+		return err
+	}
 	opener := browser.Opener{Configured: cfg.Browser, Env: browser.SystemEnv()}
-	var assign func(issueKey, accountID string) error
+	opts := ui.Options{
+		Layout: cfg.Layout,
+		Keys:   cfg.Keys,
+		Open: func(issueKey string) error {
+			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
+		},
+		NerdFont: cfg.NerdFont,
+		// The browser's own Jira login authorizes the download, so the
+		// API token never leaves jiraffe.
+		OpenAttachment: func(a domain.Attachment) error {
+			return opener.Open(jira.AttachmentURL(cfg.BaseURL, a))
+		},
+	}
+	addEdits(&opts, cfg, client)
+	launch := newLauncher(cfg, client, getenv, boardID, *sprint)
+	_, err = tea.NewProgram(ui.NewRoot(launch, opts, boardID)).Run()
+	return err
+}
+
+// jiraTimeout bounds each Jira call made from the TUI.
+const jiraTimeout = 30 * time.Second
+
+// jiraCtx is the context for one Jira call from the TUI.
+func jiraCtx() (context.Context, context.CancelFunc) {
+	return context.WithTimeout(context.Background(), jiraTimeout)
+}
+
+// boardArg reads the optional board id. No board id means the start
+// screen, except for --plain, which prints one board and so needs its id.
+func boardArg(fs *flag.FlagSet, pos []string, plain bool, sprint string) (int, error) {
+	switch {
+	case len(pos) > 1:
+		fs.Usage()
+		return 0, errors.New("expected one board id")
+	case len(pos) == 1:
+		boardID, err := strconv.Atoi(pos[0])
+		if err != nil || boardID <= 0 {
+			return 0, fmt.Errorf("board id must be a positive number, got %q", pos[0])
+		}
+		return boardID, nil
+	case plain:
+		fs.Usage()
+		return 0, errors.New("--plain needs a board id")
+	case sprint != "":
+		return 0, errors.New("--sprint needs a board id")
+	}
+	return 0, nil
+}
+
+// addEdits sets the writes allow_edits enables; the rest stay nil, which
+// hides them in the edit menu.
+func addEdits(opts *ui.Options, cfg config.Config, client *jira.Client) {
 	if cfg.AllowAssign {
-		assign = func(issueKey, accountID string) error {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		opts.Assign = func(issueKey, accountID string) error {
+			ctx, cancel := jiraCtx()
 			defer cancel()
 			return client.AssignIssue(ctx, issueKey, accountID)
 		}
 	}
-	var transitions func(issueKey string) ([]domain.Transition, error)
-	var transition func(issueKey, transitionID string) error
-	if cfg.AllowTransition {
-		transitions = func(issueKey string) ([]domain.Transition, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			return client.Transitions(ctx, issueKey)
-		}
-		transition = func(issueKey, transitionID string) error {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			defer cancel()
-			return client.TransitionIssue(ctx, issueKey, transitionID)
-		}
+	if !cfg.AllowTransition {
+		return
 	}
+	// Transitions and Transition are set together, or not at all.
+	opts.Transitions = func(issueKey string) ([]domain.Transition, error) {
+		ctx, cancel := jiraCtx()
+		defer cancel()
+		return client.Transitions(ctx, issueKey)
+	}
+	opts.Transition = func(issueKey, transitionID string) error {
+		ctx, cancel := jiraCtx()
+		defer cancel()
+		return client.TransitionIssue(ctx, issueKey, transitionID)
+	}
+}
+
+// newLauncher wires the start screen and board opening to Jira and the
+// local state file.
+func newLauncher(cfg config.Config, client *jira.Client, getenv func(string) string, boardID int, sprint string) ui.Launcher {
 	// One local state file holds the recent boards and seen times; with
 	// both settings off jiraffe neither reads nor writes it.
 	var state *store.Store
@@ -153,7 +198,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 			// line only.
 			sp := ""
 			if id == boardID {
-				sp = *sprint
+				sp = sprint
 			}
 			var h ui.History
 			if state != nil {
@@ -162,7 +207,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 			return source.New(client, id, sp, cfg), h
 		},
 		Search: func(query string) ([]ui.BoardRef, error) {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := jiraCtx()
 			defer cancel()
 			found, err := client.SearchBoards(ctx, query)
 			out := make([]ui.BoardRef, len(found))
@@ -183,28 +228,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		}
 		launch.Forget = state.Forget
 	}
-	if err := ui.SetTheme(cfg.Theme); err != nil {
-		return err
-	}
-	opts := ui.Options{
-		Layout: cfg.Layout,
-		Keys:   cfg.Keys,
-		Open: func(issueKey string) error {
-			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
-		},
-		// The browser's own Jira login authorizes the download, so the
-		// API token never leaves jiraffe.
-		NerdFont: cfg.NerdFont,
-		Assign:   assign,
-		// Transitions and Transition are set together, or not at all.
-		Transitions: transitions,
-		Transition:  transition,
-		OpenAttachment: func(a domain.Attachment) error {
-			return opener.Open(jira.AttachmentURL(cfg.BaseURL, a))
-		},
-	}
-	_, err = tea.NewProgram(ui.NewRoot(launch, opts, boardID)).Run()
-	return err
+	return launch
 }
 
 // parseAnywhere parses flags before and after positional arguments, so

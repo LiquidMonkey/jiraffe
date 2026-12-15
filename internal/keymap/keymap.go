@@ -172,7 +172,23 @@ func (m Map) Keys(context, action string) []string {
 	if ks := m[context][action]; len(ks) > 0 {
 		return ks
 	}
-	return Defaults()[context][action]
+	return defaultKeys(context, action)
+}
+
+// defaultKeys returns a copy of an action's default keys, nil when the
+// context or action does not exist.
+func defaultKeys(context, action string) []string {
+	for _, c := range defaults {
+		if c.context != context {
+			continue
+		}
+		for _, b := range c.bindings {
+			if b.action == action {
+				return slices.Clone(b.keys)
+			}
+		}
+	}
+	return nil
 }
 
 // Resolve lays overrides over the defaults and checks the result: every

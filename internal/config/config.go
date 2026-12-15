@@ -171,7 +171,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 	raw, err := readFile(path)
 	noFile := errors.Is(err, fs.ErrNotExist)
 	switch {
-	case errors.Is(err, fs.ErrNotExist):
+	case noFile:
 		// No file: environment and defaults only.
 	case err != nil:
 		return Config{}, fmt.Errorf("read %s: %w", path, err)
