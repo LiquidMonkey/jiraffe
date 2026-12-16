@@ -22,6 +22,7 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
 	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
@@ -105,6 +106,9 @@ type Config struct {
 	// and details share the screen (one of Layouts).
 	Theme  string
 	Layout string
+	// GroupBy is how a board groups its issues when it opens for the
+	// first time; a board remembers the grouping you last chose on it.
+	GroupBy domain.GroupBy
 	// Keys holds every rebindable action's keys: the defaults with the
 	// file's keybinding block laid over them.
 	Keys keymap.Map
@@ -125,6 +129,7 @@ type fileConfig struct {
 	TrackChanges          *bool    `yaml:"track_changes"`
 	Theme                 string   `yaml:"theme"`
 	Layout                string   `yaml:"layout"`
+	GroupBy               string   `yaml:"group_by"`
 	// Keybinding maps context → action → keys; actions left out keep
 	// their default.
 	Keybinding map[string]map[string]keyList `yaml:"keybinding"`
@@ -203,6 +208,13 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 	}
 	if !slices.Contains(Layouts, cfg.Layout) {
 		return Config{}, fmt.Errorf("%s: unknown layout %q, want one of: %s", path, cfg.Layout, strings.Join(Layouts, ", "))
+	}
+	if fc.GroupBy != "" {
+		g, ok := domain.ParseGroupBy(fc.GroupBy)
+		if !ok {
+			return Config{}, fmt.Errorf("%s: unknown group_by %q, want one of: %s", path, fc.GroupBy, strings.Join(domain.GroupByNames(), ", "))
+		}
+		cfg.GroupBy = g
 	}
 	overrides := keymap.Map{}
 	for ctx, actions := range fc.Keybinding {

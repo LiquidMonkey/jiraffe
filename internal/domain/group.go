@@ -34,10 +34,22 @@ func (g GroupBy) String() string {
 	return "column"
 }
 
+// groupings lists every GroupBy.
+var groupings = []GroupBy{ByColumn, ByParent, ByEpic, ByAssignee}
+
+// GroupByNames returns the String names of every grouping.
+func GroupByNames() []string {
+	out := make([]string, len(groupings))
+	for i, g := range groupings {
+		out[i] = g.String()
+	}
+	return out
+}
+
 // ParseGroupBy reads a grouping by its String name; ok is false for an
 // unknown name.
 func ParseGroupBy(s string) (GroupBy, bool) {
-	for _, g := range []GroupBy{ByColumn, ByParent, ByEpic, ByAssignee} {
+	for _, g := range groupings {
 		if g.String() == s {
 			return g, true
 		}

@@ -101,6 +101,7 @@ browser: []          # e.g. [wslview]; empty: auto-detect
 nerd_font: false
 theme: ansi          # or catppuccin-latte, -frappe, -macchiato, -mocha (see "Themes")
 layout: auto         # or split, portrait, single (see "Small terminals")
+group_by: column     # or parent, epic, assignee: a board's first grouping
 allow_edits: []      # any of: assign, status (see "Editing issues")
 recent_boards: true  # see "Local state"
 track_changes: true
@@ -223,7 +224,7 @@ first (`recent_boards: true`). `enter` opens one. `/` searches Jira for
 boards by name, and by project key when the text looks like one (`GOUD`);
 `esc` goes back to the recent list. Typing a number opens that board id.
 A board opens with the grouping (`g`) and digest/all view (`v`) you
-last used on it. The text filter (`/`) and "needs me" (`n`) always start
+last used on it; a board you never changed starts grouped by `group_by`. The text filter (`/`) and "needs me" (`n`) always start
 off, since a filter you forgot about would hide issues.
 `d` forgets a board: it leaves the recent list, and its read markers and
 remembered view are deleted. That only changes jiraffe's own history; Jira is not touched. In a

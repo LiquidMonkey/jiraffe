@@ -260,3 +260,13 @@ func TestUnknownSavedGroupingIsIgnored(t *testing.T) {
 		t.Errorf("groupBy = %v, want the default", m.groupBy)
 	}
 }
+
+func TestGroupBySettingIsTheStart(t *testing.T) {
+	if m := New(1, fakeSource{}, Options{GroupBy: domain.ByParent, History: &fakeHistory{}}); m.groupBy != domain.ByParent {
+		t.Errorf("groupBy = %v, want the setting for a board without a remembered view", m.groupBy)
+	}
+	h := &fakeHistory{view: &[2]string{"assignee", ""}}
+	if m := New(1, fakeSource{}, Options{GroupBy: domain.ByParent, History: h}); m.groupBy != domain.ByAssignee {
+		t.Errorf("groupBy = %v, want the board's remembered grouping", m.groupBy)
+	}
+}

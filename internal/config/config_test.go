@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
 	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
@@ -226,6 +227,18 @@ func TestThemeAndLayout(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "want one of") {
 			t.Errorf("%q: err = %v, want the list of values", bad, err)
 		}
+	}
+}
+
+func TestGroupBy(t *testing.T) {
+	base := "url: https://x.atlassian.net\nemail: a@example.com\n"
+	cfg, err := Load(env(with(nil)), files(map[string]string{cfgPath: base + "group_by: parent\n"}))
+	if err != nil || cfg.GroupBy != domain.ByParent {
+		t.Fatalf("GroupBy = %v, err %v, want parent", cfg.GroupBy, err)
+	}
+	_, err = Load(env(with(nil)), files(map[string]string{cfgPath: base + "group_by: swimlane\n"}))
+	if err == nil || !strings.Contains(err.Error(), "column, parent, epic, assignee") {
+		t.Errorf("err = %v, want the list of groupings", err)
 	}
 }
 

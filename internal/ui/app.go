@@ -60,6 +60,9 @@ type Options struct {
 	// Layout is the layout setting: LayoutAuto (also for ""), LayoutSplit,
 	// LayoutPortrait or LayoutSingle.
 	Layout string
+	// GroupBy is the grouping a board starts in, unless its History
+	// remembers another.
+	GroupBy domain.GroupBy
 	// Keys holds the keybinding setting, resolved (keymap.Resolve); nil
 	// means the default keys.
 	Keys keymap.Map
@@ -238,6 +241,7 @@ func New(boardID int, source Source, opts Options) Model {
 		keys:    keys,
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		list:    list,
+		groupBy: opts.GroupBy,
 		detail:  viewport.New(),
 	}
 	m.restoreView()

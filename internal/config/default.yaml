@@ -38,6 +38,11 @@ theme: ansi
 #   single    details full-screen
 layout: auto
 
+# How a board groups its issues the first time you open it: column, parent,
+# epic or assignee. After that a board opens with the grouping (g) you last
+# chose on it.
+group_by: column
+
 # Changes jiraffe may write to Jira, from the e (edit) menu. Each asks y/n
 # before anything is sent. Empty: jiraffe only reads.
 #   assign   assign the selected issue to you
