@@ -123,6 +123,11 @@ func (m Model) title() string {
 		changed = st.Changed.Render(fmt.Sprintf("%d changed", c))
 		changedShort = st.Changed.Render(fmt.Sprintf("%s%d", m.list.mark, c))
 	}
+	if c := m.movedCount(); c > 0 {
+		moved := st.Moved.Render(fmt.Sprintf("%s%d", m.list.moved, c))
+		changed = strings.TrimSpace(changed + " " + st.Moved.Render(fmt.Sprintf("%d moved", c)))
+		changedShort = strings.TrimSpace(changedShort + " " + moved)
+	}
 
 	join := func(parts ...string) string {
 		var keep []string

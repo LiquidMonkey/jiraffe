@@ -65,7 +65,7 @@ type styles struct {
 
 	Title, Badge, TitleAccent, Faint, Status lipgloss.Style
 	ColumnHead, Group, Cursor, BlurCursor    lipgloss.Style
-	Key, Needed, Stale, Mine, Changed        lipgloss.Style
+	Key, Needed, Stale, Mine, Changed, Moved lipgloss.Style
 	Section, CommentHead                     lipgloss.Style
 	HelpKey, HelpDesc                        lipgloss.Style
 	// Popup text on Panel and Card: normal and secondary.
@@ -109,6 +109,7 @@ func newStyles(th theme) styles {
 		Stale:        s.Foreground(th.Warn),
 		Mine:         s.Foreground(th.Mine),
 		Changed:      s.Foreground(th.Changed).Bold(true),
+		Moved:        s.Foreground(th.Changed),
 		Section:      s.Foreground(th.Accent).Bold(true),
 		CommentHead:  s.Bold(true),
 		HelpKey:      s.Foreground(th.Accent),

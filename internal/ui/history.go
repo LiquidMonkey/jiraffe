@@ -34,13 +34,19 @@ func (m *Model) trackHistory() {
 	}
 	m.wrote = nil
 	m.historyErr(h.MarkSeen(mine...))
-	changed, err := h.Changed(m.board.Issues)
+	seen, err := h.Seen(m.board.Issues)
 	m.historyErr(err)
-	if changed == nil {
-		changed = map[string]bool{}
+	m.changed = map[string]domain.Change{}
+	for _, is := range m.board.Issues {
+		s, ok := seen[is.Key]
+		if !ok {
+			continue
+		}
+		if c := domain.Diff(s, is, m.board.Me); c.Any() {
+			m.changed[is.Key] = c
+		}
 	}
-	m.changed = changed
-	m.justSeen = ""
+	m.justSeen = nil
 }
 
 // restoreView applies the board's remembered grouping and digest/all
@@ -76,38 +82,99 @@ func (m *Model) noteWrite(issueKey string) {
 	m.wrote[issueKey] = true
 }
 
+// seenChange is the change the detail pane cleared on opening an issue.
+type seenChange struct {
+	key    string
+	change domain.Change
+}
+
 // markSeen clears one issue's marker and records it.
 func (m *Model) markSeen(is domain.Issue) {
 	delete(m.changed, is.Key)
 	m.historyErr(m.opts.History.MarkSeen(is))
 }
 
-// markAllRead clears the marker of every visible changed issue (the
-// filter and needs-me view apply).
-func (m Model) markAllRead() (tea.Model, tea.Cmd) {
-	var seen []domain.Issue
-	for _, is := range m.visibleIssues() {
-		if m.changed[is.Key] {
-			seen = append(seen, is)
-		}
-	}
-	if len(seen) == 0 {
+// openReadMenu opens the mark-read popup, which offers to clear status
+// changes only or everything. The filter and needs-me view apply.
+func (m Model) openReadMenu() (tea.Model, tea.Cmd) {
+	if m.anyCount() == 0 {
 		m.status = "nothing changed"
 		return m, nil
 	}
-	for _, is := range seen {
-		delete(m.changed, is.Key)
-	}
-	m.status = fmt.Sprintf("marked %d read", len(seen))
-	m.historyErr(m.opts.History.MarkSeen(seen...))
+	m.dialog = dialog{kind: dialogRead}
 	return m, nil
 }
 
-// changedCount counts the visible issues with a marker.
+// handleReadMenu marks status changes (s) or everything (a) read; esc
+// closes the menu. The keys live in the popup and are fixed, as in the
+// edit menu.
+func (m Model) handleReadMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "esc":
+		m.dialog = dialog{}
+	case "s":
+		m.dialog = dialog{}
+		m.markStatusRead()
+	case "a":
+		m.dialog = dialog{}
+		m.markAllRead()
+	}
+	return m, nil
+}
+
+// markAllRead clears every marker of the visible issues.
+func (m *Model) markAllRead() {
+	var seen []domain.Issue
+	for _, is := range m.visibleIssues() {
+		if _, ok := m.changed[is.Key]; ok {
+			seen = append(seen, is)
+			delete(m.changed, is.Key)
+		}
+	}
+	m.status = fmt.Sprintf("marked %d read", len(seen))
+	m.historyErr(m.opts.History.MarkSeen(seen...))
+}
+
+// markStatusRead clears the status changes of the visible issues; other
+// changes keep their marker.
+func (m *Model) markStatusRead() {
+	var seen []domain.Issue
+	for _, is := range m.visibleIssues() {
+		c, ok := m.changed[is.Key]
+		if !ok || !c.StatusMoved {
+			continue
+		}
+		seen = append(seen, is)
+		c.StatusMoved, c.FromStatus = false, ""
+		m.changed[is.Key] = c
+		if !c.Any() {
+			delete(m.changed, is.Key)
+		}
+	}
+	m.status = fmt.Sprintf("marked %d status change(s) read", len(seen))
+	m.historyErr(m.opts.History.MarkStatusSeen(seen...))
+}
+
+// changedCount counts the visible issues with a content change (the
+// changed marker).
 func (m Model) changedCount() int {
+	return m.countChanges(domain.Change.Content)
+}
+
+// movedCount counts the visible issues whose status changed.
+func (m Model) movedCount() int {
+	return m.countChanges(func(c domain.Change) bool { return c.StatusMoved })
+}
+
+// anyCount counts the visible issues with any change.
+func (m Model) anyCount() int {
+	return m.countChanges(domain.Change.Any)
+}
+
+func (m Model) countChanges(match func(domain.Change) bool) int {
 	n := 0
 	for _, is := range m.visibleIssues() {
-		if m.changed[is.Key] {
+		if match(m.changed[is.Key]) {
 			n++
 		}
 	}

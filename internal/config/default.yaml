@@ -92,7 +92,7 @@ keybinding:
     filter: ["/"]
     clear_filter: [esc]
     refresh: [r]
-    read_all: [A]             # mark all shown issues read
+    read_all: [A]             # mark shown issues read: status changes or all
     boards: [b]               # back to the start screen
     keys: ["?"]               # all keys
     quit: [q]

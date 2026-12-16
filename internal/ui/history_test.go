@@ -17,10 +17,13 @@ import (
 type fakeHistory struct {
 	tracking bool
 	changed  []string
+	moved    []string // status changed only
 	err      error
 	opened   []string
 	seen     []string
-	view     *[2]string // group by, "all" or ""
+	// statusSeen records MarkStatusSeen.
+	statusSeen []string
+	view       *[2]string // group by, "all" or ""
 }
 
 func (f *fakeHistory) LastView() (string, bool, bool) {
@@ -40,14 +43,23 @@ func (f *fakeHistory) SaveView(g string, all bool) error {
 
 func (f *fakeHistory) Opened(name string) error { f.opened = append(f.opened, name); return f.err }
 func (f *fakeHistory) Tracking() bool           { return f.tracking }
-func (f *fakeHistory) Changed([]domain.Issue) (map[string]bool, error) {
+
+// Seen reports f.changed as updated without a snapshot (an unknown
+// change) and f.moved as a status change only.
+func (f *fakeHistory) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 	if !f.tracking {
 		return nil, nil
 	}
-	out := map[string]bool{}
-	for _, k := range f.changed {
-		if !slices.Contains(f.seen, k) {
-			out[k] = true
+	out := map[string]domain.Seen{}
+	for _, is := range issues {
+		switch {
+		case slices.Contains(f.seen, is.Key):
+		case slices.Contains(f.changed, is.Key):
+			out[is.Key] = domain.Seen{At: is.Updated.Add(-time.Hour)}
+		case slices.Contains(f.moved, is.Key) && !slices.Contains(f.statusSeen, is.Key):
+			snap := domain.Snap(is)
+			snap.StatusID, snap.Status = "old", "Old status"
+			out[is.Key] = domain.Seen{At: is.Updated, Snap: &snap}
 		}
 	}
 	return out, f.err
@@ -55,6 +67,12 @@ func (f *fakeHistory) Changed([]domain.Issue) (map[string]bool, error) {
 func (f *fakeHistory) MarkSeen(issues ...domain.Issue) error {
 	for _, is := range issues {
 		f.seen = append(f.seen, is.Key)
+	}
+	return f.err
+}
+func (f *fakeHistory) MarkStatusSeen(issues ...domain.Issue) error {
+	for _, is := range issues {
+		f.statusSeen = append(f.statusSeen, is.Key)
 	}
 	return f.err
 }
@@ -104,11 +122,11 @@ func TestOpeningDetailMarksSeen(t *testing.T) {
 	h := &fakeHistory{tracking: true, changed: []string{"D-1"}}
 	m := historyModel(t, h)
 	m = send(t, m, press("down"), press("enter")) // header, then D-1
-	if strings.Join(h.seen, ",") != "D-1" || m.changed["D-1"] {
+	if strings.Join(h.seen, ",") != "D-1" || has(m, "D-1") {
 		t.Fatalf("seen = %v, changed = %v; want D-1 marked seen", h.seen, m.changed)
 	}
-	if !strings.Contains(ansi.Strip(m.detail.View()), "changed since you last looked") {
-		t.Error("the detail pane must still say it changed")
+	if d := ansi.Strip(m.detail.View()); !strings.Contains(d, "Since you last looked") || !strings.Contains(d, "updated in Jira") {
+		t.Errorf("the detail pane must still say it changed:\n%s", d)
 	}
 	if strings.Contains(rowLine(m, "D-1"), "●") {
 		t.Error("the list marker must clear at once")
@@ -118,6 +136,10 @@ func TestOpeningDetailMarksSeen(t *testing.T) {
 func TestMarkAllRead(t *testing.T) {
 	h := &fakeHistory{tracking: true, changed: []string{"D-1", "D-3"}}
 	m := send(t, historyModel(t, h), press("A"))
+	if m.dialog.kind != dialogRead || !strings.Contains(ansi.Strip(m.View().Content), "everything (2)") {
+		t.Fatalf("A did not open the read menu: dialog=%v", m.dialog.kind)
+	}
+	m = send(t, m, press("a"))
 	if len(m.changed) != 0 || len(h.seen) != 2 || m.status != "marked 2 read" {
 		t.Errorf("changed=%v seen=%v status=%q", m.changed, h.seen, m.status)
 	}
@@ -131,10 +153,47 @@ func TestMarkAllSeenOnlyVisible(t *testing.T) {
 	m := historyModel(t, h)
 	m.query = "D-3"
 	m.rebuild()
-	m = send(t, m, press("A"))
-	if strings.Join(h.seen, ",") != "D-3" || !m.changed["D-1"] {
+	m = send(t, m, press("A"), press("a"))
+	if strings.Join(h.seen, ",") != "D-3" || !has(m, "D-1") {
 		t.Errorf("seen = %v, want only the filtered D-3", h.seen)
 	}
+}
+
+// A status change alone shows next to the status, not as the changed dot.
+func TestStatusChangeOnly(t *testing.T) {
+	h := &fakeHistory{tracking: true, changed: []string{"D-1"}, moved: []string{"D-3"}}
+	m := historyModel(t, h)
+	if line := rowLine(m, "D-3"); strings.Contains(line, "●") || !strings.Contains(line, "⇄ ") {
+		t.Errorf("D-3 row = %q, want ⇄ next to the status and no dot", line)
+	}
+	if title := ansi.Strip(m.title()); !strings.Contains(title, "1 changed") || !strings.Contains(title, "1 moved") {
+		t.Errorf("title = %q", title)
+	}
+	m = send(t, m, press("A"))
+	if v := ansi.Strip(m.View().Content); !strings.Contains(v, "status changes only (1)") || !strings.Contains(v, "everything (2)") {
+		t.Errorf("read menu:\n%s", v)
+	}
+	m = send(t, m, press("s"))
+	if strings.Join(h.statusSeen, ",") != "D-3" || len(h.seen) != 0 || has(m, "D-3") || !has(m, "D-1") {
+		t.Errorf("statusSeen=%v seen=%v changed=%v: want only D-3's status read", h.statusSeen, h.seen, m.changed)
+	}
+	if strings.Contains(rowLine(m, "D-3"), "⇄") {
+		t.Error("the status mark must clear at once")
+	}
+}
+
+func TestDetailShowsStatusChange(t *testing.T) {
+	h := &fakeHistory{tracking: true, moved: []string{"D-1"}}
+	m := send(t, historyModel(t, h), press("down"), press("enter"))
+	if d := ansi.Strip(m.detail.View()); !strings.Contains(d, "status: Old status → ") {
+		t.Errorf("detail:\n%s", d)
+	}
+}
+
+// has reports whether an issue has a change marker.
+func has(m Model, key string) bool {
+	_, ok := m.changed[key]
+	return ok
 }
 
 func TestMyOwnWriteIsNotFlagged(t *testing.T) {
@@ -146,7 +205,7 @@ func TestMyOwnWriteIsNotFlagged(t *testing.T) {
 	}
 	h.changed = []string{"D-3"} // Jira updated it: my assign
 	m = send(t, m, loadedMsg{board: m.board})
-	if m.changed["D-3"] || !slices.Contains(h.seen, "D-3") {
+	if has(m, "D-3") || !slices.Contains(h.seen, "D-3") {
 		t.Errorf("changed=%v seen=%v: my own assign must not be flagged", m.changed, h.seen)
 	}
 }

@@ -74,11 +74,14 @@ type History interface {
 	Opened(boardName string) error
 	// Tracking reports whether change markers are on.
 	Tracking() bool
-	// Changed returns the issues Jira updated after I last saw them, and
-	// records new issues as seen.
-	Changed(issues []domain.Issue) (map[string]bool, error)
-	// MarkSeen records the issues' current updated times as seen.
+	// Seen returns when I last saw each issue and what it looked like
+	// then (domain.Diff tells what changed), and records new issues as
+	// seen without returning them.
+	Seen(issues []domain.Issue) (map[string]domain.Seen, error)
+	// MarkSeen records the issues as seen as they are now.
 	MarkSeen(issues ...domain.Issue) error
+	// MarkStatusSeen records only the issues' current status as seen.
+	MarkStatusSeen(issues ...domain.Issue) error
 	// LastView returns the grouping (domain.GroupBy name) and digest/all
 	// view last used on the board; ok is false when none is remembered.
 	LastView() (groupBy string, all bool, ok bool)
@@ -155,10 +158,11 @@ type Model struct {
 
 	// status is a one-off message for the title line, e.g. "opened X".
 	status string
-	// changed holds the issues changed since I last saw them; justSeen is
-	// the one the detail pane cleared, still shown as changed there.
-	changed  map[string]bool
-	justSeen string
+	// changed holds what changed on each issue since I last saw it, only
+	// issues with a change; justSeen is the change the detail pane cleared,
+	// still shown there while the issue stays on screen.
+	changed  map[string]domain.Change
+	justSeen *seenChange
 	// wrote holds issues I just changed through e; after the reload they
 	// are marked seen, so my own change is not flagged.
 	wrote map[string]bool
@@ -221,6 +225,7 @@ func New(boardID int, source Source, opts Options) Model {
 	keys.ReadAll.SetEnabled(opts.History != nil && opts.History.Tracking())
 	keys.Back.SetEnabled(opts.Back)
 	list.mark = ChangedGlyph.For(opts.NerdFont)
+	list.moved = StatusMovedGlyph.For(opts.NerdFont)
 	list.nerd = opts.NerdFont
 	m := Model{
 		boardID: boardID,
@@ -372,7 +377,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Edit):
 		return m.openEdit()
 	case key.Matches(msg, m.keys.ReadAll):
-		return m.markAllRead()
+		return m.openReadMenu()
 	case key.Matches(msg, m.keys.Needed):
 		m.neededOnly = !m.neededOnly
 		m.rebuild()

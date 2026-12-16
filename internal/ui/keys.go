@@ -28,7 +28,7 @@ type keyMap struct {
 	Edit key.Binding
 	// Back returns to the board list (start screen).
 	Back key.Binding
-	// ReadAll marks every visible changed issue as read.
+	// ReadAll opens the mark-read menu: status changes only, or everything.
 	ReadAll key.Binding
 	// OpenBrowser opens the issue in the browser; Open shows details.
 	OpenBrowser key.Binding
@@ -89,7 +89,7 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 		Needed:      bind(keymap.NeedsMe, "needs me"),
 		Edit:        bind(keymap.Edit, "edit"),
 		Back:        bind(keymap.Boards, "boards"),
-		ReadAll:     bind(keymap.ReadAll, "all read"),
+		ReadAll:     bind(keymap.ReadAll, "mark read"),
 		OpenBrowser: bind(keymap.Browser, "browser"),
 		Attachment: key.NewBinding(
 			key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"),

@@ -724,7 +724,7 @@ func TestAttachmentKeysDisabledWithoutOpener(t *testing.T) {
 
 func TestDetailListsAttachments(t *testing.T) {
 	is := attachmentBoard().Issues[0]
-	got := ansi.Strip(renderDetail(is, domain.Attention{}, false, 80, time.Now()))
+	got := ansi.Strip(renderDetail(is, domain.Attention{}, nil, 80, time.Now()))
 	for _, want := range []string{
 		"See [image 1: menu.png] and [image: other.png]",
 		"Attachments (2)",
@@ -737,7 +737,7 @@ func TestDetailListsAttachments(t *testing.T) {
 	}
 
 	is.Attachments = nil
-	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, false, 80, time.Now())), "Attachments") {
+	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, nil, 80, time.Now())), "Attachments") {
 		t.Error("attachments section shown for an issue without attachments")
 	}
 }
@@ -819,7 +819,7 @@ func TestDetailShowsChecklist(t *testing.T) {
 	is := domain.Issue{Key: "D-1", Summary: "s", Checklist: domain.Checklist{
 		Total: 3, Unchecked: 2, UncheckedMandatory: 1, Items: "Check spacing Check colour",
 	}}
-	got := ansi.Strip(renderDetail(is, domain.Attention{}, false, 80, time.Now()))
+	got := ansi.Strip(renderDetail(is, domain.Attention{}, nil, 80, time.Now()))
 	for _, want := range []string{"Checklist (1/3 done)", "1 required item(s) open", "Check spacing Check colour", "press o"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("detail lacks %q:\n%s", want, got)
@@ -827,7 +827,7 @@ func TestDetailShowsChecklist(t *testing.T) {
 	}
 
 	is.Checklist = domain.Checklist{}
-	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, false, 80, time.Now())), "Checklist") {
+	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, nil, 80, time.Now())), "Checklist") {
 		t.Error("checklist section shown for an issue without a checklist")
 	}
 }

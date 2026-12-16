@@ -78,11 +78,11 @@ type listModel struct {
 	width, height int // height includes the column header line, if any
 	focused       bool
 	keys          table.KeyMap
-	// changed holds the keys of issues changed since I last saw them,
-	// shared with the model so clearing one shows at once; mark is the
-	// glyph drawn for them.
-	changed map[string]bool
-	mark    string
+	// changed holds what changed on issues since I last saw them, shared
+	// with the model so clearing one shows at once. mark is the glyph for
+	// a content change, moved the one for a status change.
+	changed     map[string]domain.Change
+	mark, moved string
 	// nerd picks Nerd Font status glyphs.
 	nerd bool
 	// mini forces tierMini (details zoomed beside the list); noAssignee
@@ -301,7 +301,9 @@ type column struct {
 func (l listModel) columns() ([]column, int) {
 	keyCol := column{head: "Key", width: l.keyWidth, cell: func(r row) string { return st.Key.Render(r.issue.Key) }}
 	status := func(w int) column {
-		return column{head: "Status", width: w, cell: func(r row) string { return st.statusStyle(r.issue.StatusCategory).Render(r.issue.Status) }}
+		return column{head: "Status", width: w, cell: func(r row) string {
+			return l.movedMark(r.issue) + st.statusStyle(r.issue.StatusCategory).Render(r.issue.Status)
+		}}
 	}
 	glyph := column{width: 1, cell: func(r row) string { return l.statusGlyph(r.issue) }}
 	signal := func(w int) column {
@@ -408,7 +410,7 @@ func (l listModel) renderRow(r row, selected bool, cols []column, minSummary int
 // status, with signal and initials on the right; then the summary.
 func (l listModel) stackedRow(r row) []string {
 	is := r.issue
-	left := l.markers(r) + st.Key.Render(is.Key) + " " + l.statusGlyph(is) + " " + st.statusStyle(is.StatusCategory).Render(is.Status)
+	left := l.markers(r) + st.Key.Render(is.Key) + " " + l.statusGlyph(is) + " " + l.movedMark(is) + st.statusStyle(is.StatusCategory).Render(is.Status)
 	right := r.styled
 	if !l.noAssignee {
 		if right != "" {
@@ -424,16 +426,38 @@ func (l listModel) stackedRow(r row) []string {
 	return []string{fit(first, l.width), fit("    "+is.Summary, l.width)}
 }
 
-// markers is the two-column indent: ! waits on me, then changed.
+// markers is the two-column indent: ! waits on me, then changed. A status
+// change shows next to the status (movedMark); tiers that show the status
+// as a glyph only have room for it here.
 func (l listModel) markers(r row) string {
 	needed, changed := " ", " "
 	if r.needed {
 		needed = st.Needed.Render("!")
 	}
-	if l.changed[r.issue.Key] {
+	c := l.changed[r.issue.Key]
+	switch {
+	case c.Content():
 		changed = st.Changed.Render(l.mark)
+	case c.StatusMoved && l.statusAsGlyph():
+		changed = st.Moved.Render(l.moved)
 	}
 	return needed + changed
+}
+
+// movedMark goes before the status name when the status changed since I
+// last saw the issue; "" otherwise.
+func (l listModel) movedMark(is domain.Issue) string {
+	if !l.changed[is.Key].StatusMoved {
+		return ""
+	}
+	return st.Moved.Render(l.moved) + " "
+}
+
+// statusAsGlyph reports a tier that shows the status as a glyph, without
+// its name.
+func (l listModel) statusAsGlyph() bool {
+	t := l.tier()
+	return t == tierCompact || t == tierMini
 }
 
 // statusGlyph is the status category as one coloured glyph.

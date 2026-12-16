@@ -45,6 +45,9 @@ const (
 	dialogTransition
 	// dialogGroup is the group-by menu. It writes nothing to Jira.
 	dialogGroup
+	// dialogRead marks status changes or everything read. It writes
+	// nothing to Jira.
+	dialogRead
 )
 
 // groupItem is one item of the group-by menu.
@@ -101,6 +104,8 @@ func (m Model) handleDialogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleConfirmTransition(msg)
 	case dialogGroup:
 		return m.handleGroupMenu(msg)
+	case dialogRead:
+		return m.handleReadMenu(msg)
 	}
 	m.dialog = dialog{}
 	return m, nil

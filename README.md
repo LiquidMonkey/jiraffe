@@ -147,7 +147,7 @@ whole board.
 | `g` | group-by menu: `c` column, `p` parent (story), `e` epic, `a` assignee |
 | `v` | switch digest (open issues) / all cards |
 | `n` | show only issues that need me |
-| `A` | mark all shown issues as read (clears the `●` markers) |
+| `A` | mark shown issues read: `s` status changes only, `a` everything |
 | `b` | back to the start screen (board list) |
 | `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
 | `/` | filter by key, summary, status, assignee, parent or epic |
@@ -227,11 +227,28 @@ board, `b` comes back here.
 
 ### Changed since you last looked
 
-With `track_changes: true` (the default), `●` after the `!` column marks an
-issue that Jira updated after you last saw it: a comment, a status change,
-any edit. The title line counts them. Opening an issue in the detail pane
-marks it read, and `A` marks every shown issue read (the filter and `n`
-apply). Changes you make yourself with `e` are not marked.
+With `track_changes: true` (the default), jiraffe compares each issue with
+how it looked when you last saw it:
+
+- `●` after the `!` column: something you would read changed: summary,
+  description, assignee, a new comment by someone else, an attachment, the
+  checklist.
+- `⇄` before the status: the status changed. When the list shows the status
+  as a glyph, `⇄` takes the `●` place instead.
+- No marker: Jira updated only fields jiraffe does not show (rank, sprint,
+  labels, automation), or nothing changed at all.
+
+The title line counts both (`3 changed 2 moved`). Opening an issue in the
+detail pane marks it read and shows a **Since you last looked** section:
+the old and new status and assignee, which texts changed, how many new
+comments (tagged `● new` in the comment list), added attachments and the
+checklist counts. Old texts are not stored, so it says *that* the
+description changed, not how.
+
+`A` opens a small menu: `s` marks only the status changes read (other
+changes keep their `●`), `a` marks everything read. Both act on the shown
+issues (the filter and `n` apply). Changes you make yourself with `e` are
+not marked.
 
 Only changes after a first look count. The first time jiraffe shows a
 board, or an issue it has not shown before, nothing is marked: it is
@@ -242,7 +259,9 @@ recorded as read.
 jiraffe remembers boards in one file, `~/.local/state/jiraffe/state.json`
 (or `$XDG_STATE_HOME/jiraffe/state.json`): the boards you opened
 and how you left each one (`recent_boards`) and, per issue, the update time you last saw
-(`track_changes`). Nothing in it is sent to Jira. Boards not opened and
+plus a small snapshot to tell what changed (`track_changes`): status and
+assignee (id and name), attachment ids, checklist counts, and hashes of
+summary and description, not their text. Nothing in it is sent to Jira. Boards not opened and
 issues not updated for 90 days are dropped automatically, so the file stays
 small. Deleting it is safe: jiraffe starts fresh with nothing marked. With
 both settings off jiraffe neither reads nor writes it.
@@ -257,6 +276,7 @@ jiraffe uses plain Unicode by default, which every font has. With
 | Stale: days in status | `⧖` U+29D6 | `nf-md-timer_sand` U+F051F |
 | Checklist: items ticked of total | `☐` U+2610 | `nf-md-format_list_checks` U+F0756 |
 | Changed since you last looked | `●` U+25CF | `nf-oct-dot_fill` U+F444 |
+| Status changed since you last looked | `⇄` U+21C4 | `nf-md-swap_horizontal` U+F04E1 |
 | Status: to do (narrow lists) | `○` U+25CB | `nf-fa-circle_o` U+F10C |
 | Status: in progress (narrow lists) | `◑` U+25D1 | `nf-fa-adjust` U+F042 |
 | Status: done (narrow lists) | `✓` U+2713 | `nf-fa-check` U+F00C |

@@ -24,3 +24,4 @@ Not for code style, bug fixes, or single-file refactors.
 | [0008](0008-lazygit-style-keymap.md) | Lazygit-style keymap with menu chords | Accepted |
 | [0009](0009-rebindable-keys.md) | Rebindable keys | Accepted |
 | [0010](0010-popups-cancel-with-esc.md) | Popups close with esc, other keys do nothing | Accepted |
+| [0011](0011-what-changed-snapshots.md) | What changed: local snapshots, status changes apart | Accepted |

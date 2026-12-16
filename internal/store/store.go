@@ -1,6 +1,6 @@
 // Package store keeps jiraffe's local memory of boards in one JSON file:
 // which boards were opened (for the recent list) and, per issue, the
-// updated time last seen (for "changed since last look"). Nothing here is
+// updated time and a snapshot last seen (for "changed since last look"). Nothing here is
 // sent to Jira. See docs/adr/0004-local-board-history.md.
 package store
 
@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strconv"
 	"time"
+
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
 // KeepFor is how long an entry survives without activity: boards not
@@ -34,6 +36,10 @@ type Board struct {
 	// An issue without an entry is new to jiraffe: it is recorded as seen,
 	// never marked, so only changes after a first look count.
 	Seen map[string]time.Time `json:"seen,omitempty"`
+	// Snaps holds, per issue key, the issue as last seen, to tell what
+	// changed (docs/adr/0011-what-changed-snapshots.md). It is pruned with
+	// Seen.
+	Snaps map[string]domain.Snapshot `json:"snapshots,omitempty"`
 }
 
 // View is a board's last layout: the grouping (by name, e.g. "assignee")
@@ -165,6 +171,11 @@ func (s *Store) prune(st *State) {
 		for key, t := range b.Seen {
 			if t.Before(cutoff) {
 				delete(b.Seen, key)
+			}
+		}
+		for key := range b.Snaps {
+			if _, ok := b.Seen[key]; !ok {
+				delete(b.Snaps, key)
 			}
 		}
 	}

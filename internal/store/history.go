@@ -69,49 +69,83 @@ func (h *History) SaveView(groupBy string, all bool) error {
 	})
 }
 
-// Changed returns the keys of the issues Jira updated after the user last
-// saw them. Issues new to jiraffe are recorded as seen and not returned.
-// It returns nil when tracking is off.
-func (h *History) Changed(issues []domain.Issue) (map[string]bool, error) {
+// Seen returns, per issue, when the user last saw it and what it looked
+// like then. Issues new to jiraffe are recorded as seen and left out, so
+// only changes after a first look count. An entry from before snapshots
+// gets one when the issue did not change since. It returns nil when
+// tracking is off.
+func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 	if !h.track {
 		return nil, nil
 	}
-	changed := map[string]bool{}
+	out := map[string]domain.Seen{}
 	// update stamps LastOpened, so tracking also keeps the board alive
 	// when it is not in the recent list.
 	err := h.update(func(b *Board) {
-		if b.Seen == nil {
-			b.Seen = map[string]time.Time{}
-		}
 		for _, is := range issues {
 			if is.Updated.IsZero() {
 				continue
 			}
-			seen, ok := b.Seen[is.Key]
-			switch {
-			case !ok:
-				b.Seen[is.Key] = is.Updated
-			case is.Updated.After(seen):
-				changed[is.Key] = true
+			at, ok := b.Seen[is.Key]
+			if !ok || (!is.Updated.After(at) && !hasSnap(b, is.Key)) {
+				record(b, is)
+				continue
 			}
+			s := domain.Seen{At: at}
+			if snap, ok := b.Snaps[is.Key]; ok {
+				s.Snap = &snap
+			}
+			out[is.Key] = s
 		}
 	})
-	return changed, err
+	return out, err
 }
 
-// MarkSeen records the issues' current updated times as seen.
+// MarkSeen records the issues as seen as they are now.
 func (h *History) MarkSeen(issues ...domain.Issue) error {
 	if !h.track || len(issues) == 0 {
 		return nil
 	}
 	return h.update(func(b *Board) {
-		if b.Seen == nil {
-			b.Seen = map[string]time.Time{}
-		}
 		for _, is := range issues {
-			if is.Updated.After(b.Seen[is.Key]) {
-				b.Seen[is.Key] = is.Updated
-			}
+			record(b, is)
 		}
 	})
+}
+
+// MarkStatusSeen records only the issues' current status as seen: other
+// changes keep their marker. Issues without a snapshot are left alone.
+func (h *History) MarkStatusSeen(issues ...domain.Issue) error {
+	if !h.track || len(issues) == 0 {
+		return nil
+	}
+	return h.update(func(b *Board) {
+		for _, is := range issues {
+			snap, ok := b.Snaps[is.Key]
+			if !ok {
+				continue
+			}
+			snap.StatusID, snap.Status = is.StatusID, is.Status
+			b.Snaps[is.Key] = snap
+		}
+	})
+}
+
+func hasSnap(b *Board, key string) bool {
+	_, ok := b.Snaps[key]
+	return ok
+}
+
+// record stores an issue's updated time (never going back) and snapshot.
+func record(b *Board, is domain.Issue) {
+	if b.Seen == nil {
+		b.Seen = map[string]time.Time{}
+	}
+	if b.Snaps == nil {
+		b.Snaps = map[string]domain.Snapshot{}
+	}
+	if is.Updated.After(b.Seen[is.Key]) {
+		b.Seen[is.Key] = is.Updated
+	}
+	b.Snaps[is.Key] = domain.Snap(is)
 }

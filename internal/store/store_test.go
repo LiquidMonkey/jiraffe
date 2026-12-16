@@ -26,6 +26,21 @@ func issue(key string, updated time.Time) domain.Issue {
 	return domain.Issue{Key: key, Updated: updated}
 }
 
+// changed is the keys of the issues with any change, as the UI works it out.
+func changed(h *History, issues []domain.Issue) (map[string]bool, error) {
+	seen, err := h.Seen(issues)
+	if seen == nil {
+		return nil, err
+	}
+	out := map[string]bool{}
+	for _, is := range issues {
+		if s, ok := seen[is.Key]; ok && domain.Diff(s, is, "").Any() {
+			out[is.Key] = true
+		}
+	}
+	return out, err
+}
+
 func TestPath(t *testing.T) {
 	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
 	if got := Path(env(map[string]string{"HOME": "/home/u"})); got != "/home/u/.local/state/jiraffe/state.json" {
@@ -41,23 +56,81 @@ func TestFirstLookMarksNothingThenChangesShow(t *testing.T) {
 	h := NewHistory(s, 112, true, true)
 	issues := []domain.Issue{issue("D-1", t0.Add(-time.Hour)), issue("D-2", t0.Add(-time.Hour))}
 
-	changed, err := h.Changed(issues)
-	if err != nil || len(changed) != 0 {
-		t.Fatalf("first look: changed=%v err=%v, want nothing", changed, err)
+	got, err := changed(h, issues)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("first look: changed=%v err=%v, want nothing", got, err)
 	}
-	// Next run: D-2 was updated in Jira, D-3 is new.
-	issues[1].Updated = t0
+	// Next run: D-2's summary changed in Jira, D-3 is new.
+	issues[1].Updated, issues[1].Summary = t0, "renamed"
 	issues = append(issues, issue("D-3", t0))
-	changed, err = NewHistory(s, 112, true, true).Changed(issues)
-	if err != nil || len(changed) != 1 || !changed["D-2"] {
-		t.Errorf("changed = %v (err %v), want only D-2: new issues are not marked", changed, err)
+	got, err = changed(NewHistory(s, 112, true, true), issues)
+	if err != nil || len(got) != 1 || !got["D-2"] {
+		t.Errorf("changed = %v (err %v), want only D-2: new issues are not marked", got, err)
 	}
 	// Seeing D-2 clears it; D-3 was recorded silently and stays clear.
 	if err := h.MarkSeen(issues[1]); err != nil {
 		t.Fatal(err)
 	}
-	if changed, _ = h.Changed(issues); len(changed) != 0 {
-		t.Errorf("after MarkSeen changed = %v, want nothing", changed)
+	if got, _ = changed(h, issues); len(got) != 0 {
+		t.Errorf("after MarkSeen changed = %v, want nothing", got)
+	}
+}
+
+// An update to a field jiraffe does not show (rank, sprint) is no change.
+func TestUpdateWithoutVisibleChangeIsNoChange(t *testing.T) {
+	s, _ := newStore(t)
+	h := NewHistory(s, 1, true, true)
+	is := issue("D-1", t0.Add(-time.Hour))
+	h.Seen([]domain.Issue{is})
+	is.Updated = t0
+	if got, _ := changed(h, []domain.Issue{is}); len(got) != 0 {
+		t.Errorf("changed = %v, want nothing", got)
+	}
+}
+
+// MarkStatusSeen clears a status change but keeps other changes.
+func TestMarkStatusSeenKeepsOtherChanges(t *testing.T) {
+	s, _ := newStore(t)
+	h := NewHistory(s, 1, true, true)
+	a := domain.Issue{Key: "D-1", Updated: t0.Add(-time.Hour), StatusID: "1", Status: "To do"}
+	b := domain.Issue{Key: "D-2", Updated: t0.Add(-time.Hour), StatusID: "1", Status: "To do"}
+	h.Seen([]domain.Issue{a, b})
+	a.Updated, a.StatusID, a.Status = t0, "3", "Doing"
+	b.Updated, b.StatusID, b.Status, b.Summary = t0, "3", "Doing", "renamed"
+	if err := h.MarkStatusSeen(a, b); err != nil {
+		t.Fatal(err)
+	}
+	seen, _ := h.Seen([]domain.Issue{a, b})
+	if c := domain.Diff(seen["D-1"], a, ""); c.Any() {
+		t.Errorf("D-1 still changed: %+v", c)
+	}
+	if c := domain.Diff(seen["D-2"], b, ""); c.StatusMoved || !c.Summary {
+		t.Errorf("D-2 = %+v, want the summary change only", c)
+	}
+}
+
+// Entries from before snapshots: an unchanged issue gets a snapshot
+// silently, an updated one is an unknown change.
+func TestEntryWithoutSnapshot(t *testing.T) {
+	s, _ := newStore(t)
+	s.Update(1, func(b *Board) {
+		b.Seen = map[string]time.Time{"D-1": t0, "D-2": t0.Add(-time.Hour)}
+	})
+	h := NewHistory(s, 1, true, true)
+	issues := []domain.Issue{issue("D-1", t0), issue("D-2", t0)}
+	seen, err := h.Seen(issues)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := seen["D-1"]; ok {
+		t.Errorf("unchanged legacy entry returned: %+v", seen["D-1"])
+	}
+	if c := domain.Diff(seen["D-2"], issues[1], ""); !c.Unknown || !c.Content() {
+		t.Errorf("D-2 = %+v, want an unknown change", c)
+	}
+	st, _ := s.Load()
+	if _, ok := st.Boards["1"].Snaps["D-1"]; !ok {
+		t.Error("D-1 got no snapshot")
 	}
 }
 
@@ -78,8 +151,8 @@ func TestSettingsOff(t *testing.T) {
 	if err := h.Opened("Board"); err != nil {
 		t.Fatal(err)
 	}
-	if changed, err := h.Changed([]domain.Issue{issue("D-1", t0)}); changed != nil || err != nil {
-		t.Errorf("tracking off: changed=%v err=%v", changed, err)
+	if got, err := changed(h, []domain.Issue{issue("D-1", t0)}); got != nil || err != nil {
+		t.Errorf("tracking off: changed=%v err=%v", got, err)
 	}
 	h.MarkSeen(issue("D-1", t0))
 	if _, err := os.Stat(s.path); !os.IsNotExist(err) {
@@ -90,7 +163,7 @@ func TestSettingsOff(t *testing.T) {
 func TestRecentOnlyAndTrackOnly(t *testing.T) {
 	s, _ := newStore(t)
 	NewHistory(s, 1, true, false).Opened("Website")
-	NewHistory(s, 2, false, true).Changed([]domain.Issue{issue("D-1", t0)})
+	NewHistory(s, 2, false, true).Seen([]domain.Issue{issue("D-1", t0)})
 	st, err := s.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +192,7 @@ func TestUpdateKeepsOtherBoards(t *testing.T) {
 
 func TestPrune(t *testing.T) {
 	s, now := newStore(t)
-	NewHistory(s, 1, true, true).Changed([]domain.Issue{issue("OLD", t0.Add(-100*24*time.Hour)), issue("NEW", t0)})
+	NewHistory(s, 1, true, true).Seen([]domain.Issue{issue("OLD", t0.Add(-100*24*time.Hour)), issue("NEW", t0)})
 	NewHistory(s, 2, true, false).Opened("Stale board")
 
 	*now = t0.Add(60 * 24 * time.Hour)
@@ -192,7 +265,7 @@ func TestRecent(t *testing.T) {
 	NewHistory(s, 1, true, true).Opened("One")
 	*now = t0.Add(time.Hour)
 	NewHistory(s, 2, true, true).Opened("Two")
-	NewHistory(s, 3, false, true).Changed([]domain.Issue{issue("D-1", t0)}) // tracked, not recent
+	NewHistory(s, 3, false, true).Seen([]domain.Issue{issue("D-1", t0)}) // tracked, not recent
 	got, err := s.Recent()
 	if err != nil || len(got) != 2 || got[0].ID != 2 || got[1].ID != 1 || got[0].Name != "Two" {
 		t.Errorf("Recent = %+v, %v; want 2 then 1", got, err)

@@ -16,9 +16,17 @@ const latestComments = 3
 // narrowDetailWidth: narrower detail panes stack the key, summary and meta.
 const narrowDetailWidth = 60
 
-// renderDetail renders one issue for a pane of the given width.
-// changed adds a line saying Jira updated it since I last looked.
-func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, now time.Time) string {
+// detailChange is what changed on the shown issue since I last saw it, with
+// what renderDetail needs to draw it: my accountId (my comments are not
+// new) and the changed and status-changed glyphs.
+type detailChange struct {
+	change          domain.Change
+	me, mark, moved string
+}
+
+// renderDetail renders one issue for a pane of the given width. ch, when
+// set, adds the "Since you last looked" section and marks new comments.
+func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, width int, now time.Time) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	var b strings.Builder
 
@@ -34,13 +42,7 @@ func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, 
 	if a.Needed {
 		b.WriteString(wrap.Render(st.Needed.Render("! waiting on you: "+neededReason(a))) + "\n")
 	}
-	if changed {
-		b.WriteString(wrap.Render(st.Changed.Render("changed since you last looked")) + "\n")
-	}
-	assignee := is.Assignee
-	if assignee == "" {
-		assignee = "unassigned"
-	}
+	assignee := orUnassigned(is.Assignee)
 	when := "updated " + relTime(now, is.Updated)
 	if !is.StatusChanged.IsZero() {
 		when += fmt.Sprintf(" · in this status %s", shortAge(a.InStatus))
@@ -51,6 +53,14 @@ func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, 
 	}
 	b.WriteString(wrap.Render(meta))
 	b.WriteString("\n\n")
+	if ch != nil {
+		b.WriteString(st.Section.Render("Since you last looked"))
+		b.WriteString("\n")
+		for _, line := range changeLines(ch, is) {
+			b.WriteString(wrap.Render(line) + "\n")
+		}
+		b.WriteString("\n")
+	}
 
 	b.WriteString(st.Section.Render("Description"))
 	b.WriteString("\n")
@@ -101,7 +111,11 @@ func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, 
 	for i := len(comments) - 1; i >= 0 && shown < latestComments; i-- {
 		c := comments[i]
 		b.WriteString("\n")
-		b.WriteString(wrap.Render(st.CommentHead.Render(c.AuthorName) + " " + st.roleStyle(c.Role).Render("("+c.Role.Label()+")") + st.Faint.Render(" · "+relTime(now, c.Created))))
+		head := st.CommentHead.Render(c.AuthorName) + " " + st.roleStyle(c.Role).Render("("+c.Role.Label()+")") + st.Faint.Render(" · "+relTime(now, c.Created))
+		if ch != nil && ch.change.IsNew(c, ch.me) {
+			head = st.Changed.Render(ch.mark+" new") + " " + head
+		}
+		b.WriteString(wrap.Render(head))
 		b.WriteString("\n")
 		b.WriteString(wrap.Render(domain.PlainText(c.Body)))
 		b.WriteString("\n")
@@ -111,6 +125,48 @@ func renderDetail(is domain.Issue, a domain.Attention, changed bool, width int, 
 		b.WriteString("\n" + st.Faint.Render(fmt.Sprintf("%d older comment(s) not shown", older)) + "\n")
 	}
 	return b.String()
+}
+
+// changeLines lists what changed, one line per field.
+func changeLines(ch *detailChange, is domain.Issue) []string {
+	c := ch.change
+	mark := st.Changed.Render(ch.mark) + " "
+	if c.Unknown {
+		return []string{mark + "updated in Jira; what changed shows from your next look on"}
+	}
+	var lines []string
+	if c.StatusMoved {
+		lines = append(lines, st.Moved.Render(ch.moved)+" status: "+c.FromStatus+" → "+st.statusStyle(is.StatusCategory).Render(is.Status))
+	}
+	if c.Assignee {
+		lines = append(lines, mark+"assignee: "+orUnassigned(c.FromAssignee)+" → "+orUnassigned(is.Assignee))
+	}
+	if c.Summary {
+		lines = append(lines, mark+"summary changed")
+	}
+	if c.Description {
+		lines = append(lines, mark+"description changed")
+	}
+	if c.NewComments > 0 {
+		lines = append(lines, mark+fmt.Sprintf("%d new comment(s)", c.NewComments))
+	}
+	for _, a := range c.NewAttachments {
+		lines = append(lines, mark+"attachment added: "+a.Filename)
+	}
+	if c.Checklist {
+		lines = append(lines, mark+fmt.Sprintf("checklist: %d/%d → %d/%d done", c.FromDone, c.FromTotal, is.Checklist.Done(), is.Checklist.Total))
+	}
+	if len(lines) == 0 {
+		lines = append(lines, st.Faint.Render("nothing left: marked read"))
+	}
+	return lines
+}
+
+func orUnassigned(name string) string {
+	if name == "" {
+		return "unassigned"
+	}
+	return name
 }
 
 // maxAttachmentKeys is how many attachments the number keys can open.
@@ -206,13 +262,17 @@ func (m *Model) showDetail(toTop bool) {
 	if r.header {
 		m.detail.SetContent(renderGroupDetail(r, m.detail.Width()))
 	} else {
-		// Showing an issue marks it seen; the detail keeps saying it
+		// Showing an issue marks it seen; the detail keeps saying what
 		// changed while it stays on screen.
-		if m.changed[r.issue.Key] {
-			m.justSeen = r.issue.Key
+		if c, ok := m.changed[r.issue.Key]; ok {
+			m.justSeen = &seenChange{key: r.issue.Key, change: c}
 			m.markSeen(r.issue)
 		}
-		m.detail.SetContent(renderDetail(r.issue, m.attn[r.issue.Key], m.justSeen == r.issue.Key, m.detail.Width(), m.now()))
+		var ch *detailChange
+		if m.justSeen != nil && m.justSeen.key == r.issue.Key {
+			ch = &detailChange{change: m.justSeen.change, me: m.board.Me, mark: m.list.mark, moved: m.list.moved}
+		}
+		m.detail.SetContent(renderDetail(r.issue, m.attn[r.issue.Key], ch, m.detail.Width(), m.now()))
 	}
 	if toTop {
 		m.detail.GotoTop()

@@ -1,0 +1,78 @@
+package domain
+
+import (
+	"testing"
+	"time"
+)
+
+func TestDiff(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	base := Issue{
+		Key: "D-1", Summary: "Fix menu", Description: "h2. Goal", Updated: t0,
+		StatusID: "1", Status: "To do", AssigneeID: "acc-a", Assignee: "Alex",
+		Attachments: []Attachment{{ID: "10"}},
+		Checklist:   Checklist{Total: 4, Unchecked: 2},
+		Comments:    []Comment{{AuthorID: "acc-a", Created: t0.Add(-time.Hour)}},
+	}
+	snap := Snap(base)
+	seen := Seen{At: t0, Snap: &snap}
+
+	tests := []struct {
+		name   string
+		edit   func(*Issue)
+		check  func(Change) bool
+		status bool // want a status-only change
+	}{
+		{"nothing visible changed", func(is *Issue) { is.Updated = t0.Add(time.Hour) },
+			func(c Change) bool { return !c.Any() }, false},
+		{"status only", func(is *Issue) { is.StatusID, is.Status = "3", "Doing" },
+			func(c Change) bool { return c.StatusMoved && c.FromStatus == "To do" && !c.Content() }, true},
+		{"assignee", func(is *Issue) { is.AssigneeID, is.Assignee = "", "" },
+			func(c Change) bool { return c.Assignee && c.FromAssignee == "Alex" }, false},
+		{"summary and description", func(is *Issue) { is.Summary, is.Description = "Fix menus", "" },
+			func(c Change) bool { return c.Summary && c.Description }, false},
+		{"new comment by someone else counts, mine not", func(is *Issue) {
+			is.Comments = append(is.Comments,
+				Comment{AuthorID: "acc-a", Created: t0.Add(time.Minute)},
+				Comment{AuthorID: "acc-me", Created: t0.Add(time.Minute)})
+		}, func(c Change) bool { return c.NewComments == 1 }, false},
+		{"attachment added", func(is *Issue) { is.Attachments = append(is.Attachments, Attachment{ID: "11", Filename: "x.png"}) },
+			func(c Change) bool { return len(c.NewAttachments) == 1 && c.NewAttachments[0].ID == "11" }, false},
+		{"checklist ticked", func(is *Issue) { is.Checklist.Unchecked = 1 },
+			func(c Change) bool { return c.Checklist && c.FromDone == 2 && c.FromTotal == 4 }, false},
+		{"checklist gone is no change (failed lookup)", func(is *Issue) { is.Checklist = Checklist{} },
+			func(c Change) bool { return !c.Any() }, false},
+		{"status and summary is not status only", func(is *Issue) { is.StatusID, is.Summary = "3", "x" },
+			func(c Change) bool { return c.StatusMoved && c.Summary }, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			is := base
+			is.Comments = append([]Comment(nil), base.Comments...)
+			is.Attachments = append([]Attachment(nil), base.Attachments...)
+			tt.edit(&is)
+			c := Diff(seen, is, "acc-me")
+			if !tt.check(c) || c.StatusOnly() != tt.status {
+				t.Errorf("change = %+v", c)
+			}
+		})
+	}
+}
+
+func TestDiffWithoutSnapshot(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 9, 0, 0, 0, time.UTC)
+	if c := Diff(Seen{At: t0}, Issue{Updated: t0.Add(time.Second)}, ""); !c.Unknown || !c.Content() {
+		t.Errorf("updated without snapshot = %+v, want unknown", c)
+	}
+	if c := Diff(Seen{At: t0}, Issue{Updated: t0}, ""); c.Any() {
+		t.Errorf("not updated without snapshot = %+v, want none", c)
+	}
+}
+
+// The snapshot keeps hashes, not the text.
+func TestSnapStoresNoText(t *testing.T) {
+	s := Snap(Issue{Summary: "secret plan", Description: "secret details"})
+	if s.Summary == "secret plan" || s.Description == "secret details" || s.Summary == "" {
+		t.Errorf("snapshot = %+v", s)
+	}
+}

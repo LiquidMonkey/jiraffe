@@ -231,6 +231,13 @@ func (m Model) dialogView() string {
 		}
 		return m.popup(" Group by ", nil, items, closeKeys())
 
+	case dialogRead:
+		items := [][]span{
+			{{"s", keyStyle}, plain(fmt.Sprintf("  status changes only (%d)", m.movedCount()))},
+			{{"a", keyStyle}, plain(fmt.Sprintf("  everything (%d)", m.anyCount()))},
+		}
+		return m.popup(" Mark read ", nil, items, closeKeys())
+
 	case dialogEdit:
 		var items [][]span
 		if m.opts.canAssign() {
