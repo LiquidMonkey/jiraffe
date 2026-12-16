@@ -1,5 +1,7 @@
 # jiraffe
 
+![jiraffe: a Jira board as one compact list in the terminal, with who commented last, what waits on you and what changed](docs/images/hero.png)
+
 A terminal digest of a Jira board. Instead of clicking through every card to
 see whether it is still active and whether someone is waiting on you,
 jiraffe shows the board as a compact, grouped list with signals per issue:
@@ -193,6 +195,8 @@ arrows, `enter`, or a `group_menu` key).
 
 ### Signals
 
+![The signal column: waits on you, who commented last, days stuck in a status, checklist progress; grouped by story and in a narrow layout](docs/images/signals.png)
+
 - **Signal column:** who commented last and how long ago: `me`, `INT`
   (internal colleague), `PO` (product owner or anyone outside), `?` (user
   could not be looked up). Bot and automation comments are ignored.
@@ -226,6 +230,8 @@ remembered view are deleted. That only changes jiraffe's own history; Jira is no
 board, `b` comes back here.
 
 ### Changed since you last looked
+
+![An opened card with a "Since you last looked" section: status moved, description changed, one new comment, tagged in the thread](docs/images/what-changed.png)
 
 With `track_changes: true` (the default), jiraffe compares each issue with
 how it looked when you last saw it:
@@ -355,6 +361,9 @@ Jira login is used, so the API token never leaves jiraffe. jiraffe does not
 draw images in the terminal.
 
 ## Develop
+
+The images in `docs/images` show a made-up board, not real Jira data.
+`docs/images/announcement.png` is a 1200×675 card for sharing jiraffe in chat.
 
 ```sh
 go test ./...
