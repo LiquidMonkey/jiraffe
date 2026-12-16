@@ -36,7 +36,7 @@ func (m Model) handleSearchKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 // matchesQuery reports whether an issue contains every word of the query in
 // its key, summary, status, assignee or parent, ignoring case.
 func matchesQuery(is domain.Issue, query string) bool {
-	hay := strings.ToLower(strings.Join([]string{is.Key, is.Summary, is.Status, is.Assignee, is.Parent}, " "))
+	hay := strings.ToLower(strings.Join([]string{is.Key, is.Summary, is.Status, is.Assignee, is.Parent, is.Epic}, " "))
 	for _, word := range strings.Fields(strings.ToLower(query)) {
 		if !strings.Contains(hay, word) {
 			return false

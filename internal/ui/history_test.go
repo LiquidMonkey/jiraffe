@@ -196,7 +196,7 @@ func TestViewRemembered(t *testing.T) {
 }
 
 func TestUnknownSavedGroupingIsIgnored(t *testing.T) {
-	h := &fakeHistory{view: &[2]string{"epic", ""}}
+	h := &fakeHistory{view: &[2]string{"swimlane", ""}}
 	if m := New(1, fakeSource{}, Options{History: h}); m.groupBy != domain.ByColumn {
 		t.Errorf("groupBy = %v, want the default", m.groupBy)
 	}

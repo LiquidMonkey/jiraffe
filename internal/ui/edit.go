@@ -58,6 +58,7 @@ func (m Model) groupMenu() []groupItem {
 	return []groupItem{
 		{m.keys.ByColumn, domain.ByColumn},
 		{m.keys.ByParent, domain.ByParent},
+		{m.keys.ByEpic, domain.ByEpic},
 		{m.keys.ByAssignee, domain.ByAssignee},
 	}
 }

@@ -144,13 +144,13 @@ whole board.
 | `+` / `_` | zoom the details in / out: beside the list, wide, full |
 | `space` | fold/unfold the current group |
 | `-` / `=` | fold / unfold all groups |
-| `g` | group-by menu: `c` column, `p` parent, `a` assignee |
+| `g` | group-by menu: `c` column, `p` parent (story), `e` epic, `a` assignee |
 | `v` | switch digest (open issues) / all cards |
 | `n` | show only issues that need me |
 | `A` | mark all shown issues as read (clears the `●` markers) |
 | `b` | back to the start screen (board list) |
 | `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
-| `/` | filter by key, summary, status, assignee or parent |
+| `/` | filter by key, summary, status, assignee, parent or epic |
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
 | `r` | refresh from Jira |

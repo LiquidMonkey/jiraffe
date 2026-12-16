@@ -18,6 +18,7 @@ const (
 	ByColumn GroupBy = iota
 	ByParent
 	ByAssignee
+	ByEpic
 )
 
 // String names the grouping for display.
@@ -27,6 +28,8 @@ func (g GroupBy) String() string {
 		return "parent"
 	case ByAssignee:
 		return "assignee"
+	case ByEpic:
+		return "epic"
 	}
 	return "column"
 }
@@ -34,7 +37,7 @@ func (g GroupBy) String() string {
 // ParseGroupBy reads a grouping by its String name; ok is false for an
 // unknown name.
 func ParseGroupBy(s string) (GroupBy, bool) {
-	for _, g := range []GroupBy{ByColumn, ByParent, ByAssignee} {
+	for _, g := range []GroupBy{ByColumn, ByParent, ByEpic, ByAssignee} {
 		if g.String() == s {
 			return g, true
 		}
@@ -45,7 +48,8 @@ func ParseGroupBy(s string) (GroupBy, bool) {
 // Fallback group names for issues without a value.
 const (
 	GroupOther      = "Other"
-	GroupNoParent   = "No parent"
+	GroupNoParent   = "No subtasks"
+	GroupNoEpic     = "No epic"
 	GroupUnassigned = "Unassigned"
 )
 
@@ -67,14 +71,19 @@ func Digest(issues []Issue) []Issue {
 //
 //   - ByColumn follows the board's column order; issues whose status is on
 //     no column go to a trailing "Other" group.
-//   - ByParent follows board rank: a parent that is itself in issues ranks
-//     where it stands, any other parent where its first child stands.
+//   - ByParent groups subtasks by story, ByEpic issues by epic (a subtask
+//     by its story's epic). A story or epic that is itself in issues heads
+//     its own group as the first row. Groups follow board rank: a head on
+//     the board ranks where it stands, any other where its first issue
+//     stands.
 //   - ByAssignee sorts groups by name.
-//   - "No parent" and "Unassigned" come last.
+//   - "No subtasks", "No epic" and "Unassigned" come last.
 func GroupIssues(issues []Issue, by GroupBy, columns []Column) []Group {
 	switch by {
 	case ByParent:
-		return groupByParent(issues)
+		return groupByHead(issues, GroupNoParent, func(i Issue) string { return i.Parent })
+	case ByEpic:
+		return groupByHead(issues, GroupNoEpic, epicOf(issues))
 	case ByAssignee:
 		return groupByAssignee(issues)
 	}
@@ -120,23 +129,64 @@ func groupByAssignee(issues []Issue) []Group {
 	return groups
 }
 
-func groupByParent(issues []Issue) []Group {
+// epicOf returns an issue's epic, for a subtask its story's when the story
+// is in issues.
+func epicOf(issues []Issue) func(Issue) string {
+	epics := make(map[string]string, len(issues))
+	for _, is := range issues {
+		epics[is.Key] = is.Epic
+	}
+	return func(i Issue) string {
+		if i.Epic != "" || i.Parent == "" {
+			return i.Epic
+		}
+		return epics[headKey(i.Parent)]
+	}
+}
+
+// headKey is the issue key of a "KEY Summary" head name.
+func headKey(name string) string {
+	key, _, _ := strings.Cut(name, " ")
+	return key
+}
+
+// groupByHead groups issues by headOf, a "KEY Summary" name. An issue whose
+// key heads a group leads that group instead of joining its own head's.
+func groupByHead(issues []Issue, fallback string, headOf func(Issue) string) []Group {
 	pos := make(map[string]int, len(issues))
 	for i, is := range issues {
 		pos[is.Key] = i
 	}
-	// rank is the parent's own position when it is on the board, else the
-	// position of its first child (groups are collected in that order).
+	heads := map[string]string{}
+	for _, is := range issues {
+		if h := headOf(is); h != "" {
+			heads[headKey(h)] = h
+		}
+	}
+
+	groups := collectByName(issues, fallback, func(i Issue) string {
+		if h, ok := heads[i.Key]; ok {
+			return h
+		}
+		return headOf(i)
+	})
+	for gi, g := range groups {
+		k := headKey(g.Name)
+		if hi := slices.IndexFunc(g.Issues, func(i Issue) bool { return i.Key == k }); hi > 0 {
+			head := g.Issues[hi]
+			copy(g.Issues[1:hi+1], g.Issues[:hi])
+			groups[gi].Issues[0] = head
+		}
+	}
+	// rank is the head's own position when it is on the board, else the
+	// position of the group's first issue.
 	rank := func(g Group) int {
-		key, _, _ := strings.Cut(g.Name, " ")
-		if p, ok := pos[key]; ok {
+		if p, ok := pos[headKey(g.Name)]; ok {
 			return p
 		}
 		return pos[g.Issues[0].Key]
 	}
-
-	groups := collectByName(issues, GroupNoParent, func(i Issue) string { return i.Parent })
-	sortFallbackLast(groups, GroupNoParent, func(a, b Group) int { return rank(a) - rank(b) })
+	sortFallbackLast(groups, fallback, func(a, b Group) int { return rank(a) - rank(b) })
 	return groups
 }
 

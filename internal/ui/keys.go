@@ -18,7 +18,7 @@ type keyMap struct {
 	// FoldAll and UnfoldAll fold or unfold every shown group.
 	FoldAll   key.Binding
 	UnfoldAll key.Binding
-	// Group opens the group-by menu (ByColumn, ByParent, ByAssignee).
+	// Group opens the group-by menu (ByColumn, ByParent, ByEpic, ByAssignee).
 	Group  key.Binding
 	View   key.Binding
 	Needed key.Binding
@@ -51,9 +51,10 @@ type keyMap struct {
 	ScrollUp   key.Binding
 	Help       key.Binding
 	Quit       key.Binding
-	// ByColumn, ByParent and ByAssignee are the group-by menu's items.
+	// ByColumn, ByParent, ByEpic and ByAssignee are the group-by menu's items.
 	ByColumn   key.Binding
 	ByParent   key.Binding
+	ByEpic     key.Binding
 	ByAssignee key.Binding
 }
 
@@ -110,6 +111,7 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 
 		ByColumn:   menu(keymap.ByColumn, "column"),
 		ByParent:   menu(keymap.ByParent, "parent"),
+		ByEpic:     menu(keymap.ByEpic, "epic"),
 		ByAssignee: menu(keymap.ByAssignee, "assignee"),
 	}
 }

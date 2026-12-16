@@ -315,6 +315,10 @@ func TestGroupMenu(t *testing.T) {
 	if got, want := rowsText(m), []string{"# D-10 Story B (1)", "D-1", "# D-9 Story A (1)", "D-2"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("by parent rows = %q, want %q", got, want)
 	}
+	m = send(t, m, press("g"), press("e"))
+	if m.groupBy != domain.ByEpic || !strings.Contains(ansi.Strip(m.title()), "by epic") {
+		t.Errorf("after g e: groupBy=%v title=%q", m.groupBy, ansi.Strip(m.title()))
+	}
 	m = send(t, m, press("g"), press("a"))
 	if got, want := rowsText(m), []string{"# Alex (1)", "D-2", "# Sam (1)", "D-1"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("by assignee rows = %q, want %q", got, want)

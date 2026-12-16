@@ -63,7 +63,7 @@ func TestClientSanitizesEverything(t *testing.T) {
 		t.Fatal(err)
 	}
 	is := res.Issues[0]
-	got = append(got, is.Key, is.Summary, is.Description, is.Status, is.Assignee, is.Parent, is.Comments[0].AuthorName, is.Comments[0].Body,
+	got = append(got, is.Key, is.Summary, is.Description, is.Status, is.Assignee, is.Parent+is.Epic, is.Comments[0].AuthorName, is.Comments[0].Body,
 		is.Attachments[0].Filename, is.Attachments[0].MimeType)
 	comments, _ := c.Comments(ctx, "A-1")
 	got = append(got, comments[0].AuthorName, comments[0].Body)

@@ -34,10 +34,12 @@ type issueDTO struct {
 		StatusCategoryChangeDate string `json:"statuscategorychangedate"`
 		Updated                  string `json:"updated"`
 		Description              string `json:"description"`
+		IssueType                issueTypeDTO `json:"issuetype"`
 		Parent                   *struct {
 			Key    string `json:"key"`
 			Fields struct {
-				Summary string `json:"summary"`
+				Summary   string       `json:"summary"`
+				IssueType issueTypeDTO `json:"issuetype"`
 			} `json:"fields"`
 		} `json:"parent"`
 		// Epic is the legacy epic link, still set on some company-managed
@@ -136,11 +138,11 @@ func (d issueDTO) toDomain() domain.Issue {
 		StatusChanged:  parseTime(d.Fields.StatusCategoryChangeDate),
 		Updated:        parseTime(d.Fields.Updated),
 		Description:    sanitize(d.Fields.Description),
-		Parent:         d.parentName(),
 		Comments:       commentsToDomain(d.Fields.Comment.Comments),
 		CommentTotal:   d.Fields.Comment.Total,
 		Attachments:    attachmentsToDomain(d.Fields.Attachment),
 	}
+	issue.Parent, issue.Epic = d.parentAndEpic()
 	if d.Fields.Assignee != nil {
 		issue.Assignee = sanitize(d.Fields.Assignee.DisplayName)
 		issue.AssigneeID = d.Fields.Assignee.AccountID
@@ -148,20 +150,42 @@ func (d issueDTO) toDomain() domain.Issue {
 	return issue
 }
 
-// parentName prefers the parent issue (story of a subtask, epic of a story)
-// and falls back to the legacy epic link.
-func (d issueDTO) parentName() string {
+// issueTypeDTO is an issue type. HierarchyLevel is 1 for an epic, 0 for a
+// story or task, -1 for a subtask; nil when Jira left it out.
+type issueTypeDTO struct {
+	HierarchyLevel *int `json:"hierarchyLevel"`
+}
+
+// parentAndEpic splits the parent link: a parent above story level is the
+// epic, any other parent is the story of a subtask. Without the parent's
+// level, the issue's own level decides: a subtask's parent is its story.
+// The legacy epic link fills the epic when parent did not.
+func (d issueDTO) parentAndEpic() (parent, epic string) {
 	if p := d.Fields.Parent; p != nil && p.Key != "" {
-		return sanitize(p.Key + " " + p.Fields.Summary)
+		name := sanitize(p.Key + " " + p.Fields.Summary)
+		if isEpicParent(p.Fields.IssueType.HierarchyLevel, d.Fields.IssueType.HierarchyLevel) {
+			epic = name
+		} else {
+			parent = name
+		}
 	}
-	if e := d.Fields.Epic; e != nil && e.Key != "" {
+	if e := d.Fields.Epic; epic == "" && e != nil && e.Key != "" {
 		name := e.Summary
 		if name == "" {
 			name = e.Name
 		}
-		return sanitize(e.Key + " " + name)
+		epic = sanitize(e.Key + " " + name)
 	}
-	return ""
+	return parent, epic
+}
+
+// isEpicParent reports whether a parent is an epic, from the parent's
+// hierarchy level or else the child's.
+func isEpicParent(parentLevel, ownLevel *int) bool {
+	if parentLevel != nil {
+		return *parentLevel >= 1
+	}
+	return ownLevel == nil || *ownLevel >= 0
 }
 
 // boardDTO is GET /rest/agile/1.0/board/{id}.

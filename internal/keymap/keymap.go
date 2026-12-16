@@ -58,6 +58,7 @@ const (
 const (
 	ByColumn   = "column"
 	ByParent   = "parent"
+	ByEpic     = "epic"
 	ByAssignee = "assignee"
 )
 
@@ -109,6 +110,7 @@ var defaults = []struct {
 	{GroupMenu, []binding{
 		{ByColumn, []string{"c"}},
 		{ByParent, []string{"p"}},
+		{ByEpic, []string{"e"}},
 		{ByAssignee, []string{"a"}},
 	}},
 }

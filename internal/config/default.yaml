@@ -98,5 +98,6 @@ keybinding:
     quit: [q]
   group_menu:
     column: [c]
-    parent: [p]
+    parent: [p]               # subtasks under their story
+    epic: [e]                 # issues under their epic
     assignee: [a]

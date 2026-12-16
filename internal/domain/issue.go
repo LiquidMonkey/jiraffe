@@ -34,9 +34,12 @@ type Issue struct {
 	Status         string
 	StatusID       string
 	StatusCategory StatusCategory
-	// Parent names the parent issue ("KEY Summary"): the story of a
-	// subtask, the epic of a story. Empty when the issue has none.
+	// Parent names the story of a subtask ("KEY Summary"); empty for any
+	// other issue.
 	Parent string
+	// Epic names the issue's epic ("KEY Summary"), empty when it has none.
+	// A subtask's epic is its story's; GroupIssues looks that up.
+	Epic string
 	// Assignee is the display name, empty when unassigned.
 	Assignee   string
 	AssigneeID string // Jira accountId, empty when unassigned

@@ -84,14 +84,14 @@ func TestIssues(t *testing.T) {
 	if !reflect.DeepEqual(first.Attachments, wantAtt) {
 		t.Errorf("attachments = %+v, want %+v (non-numeric id dropped)", first.Attachments, wantAtt)
 	}
-	if first.Parent != "DEMO-10 Search revamp" {
-		t.Errorf("parent = %q", first.Parent)
+	if first.Epic != "DEMO-10 Search revamp" || first.Parent != "" {
+		t.Errorf("epic parent: epic = %q, parent = %q", first.Epic, first.Parent)
 	}
-	if got.Issues[1].Parent != "DEMO-20 Menu work" {
-		t.Errorf("legacy epic parent = %q", got.Issues[1].Parent)
+	if got.Issues[1].Epic != "DEMO-20 Menu work" || got.Issues[1].Parent != "" {
+		t.Errorf("legacy epic: epic = %q, parent = %q", got.Issues[1].Epic, got.Issues[1].Parent)
 	}
-	if got.Issues[2].Parent != "" {
-		t.Errorf("issue without parent = %q", got.Issues[2].Parent)
+	if got.Issues[2].Epic != "" || got.Issues[2].Parent != "" {
+		t.Errorf("issue without parent: epic = %q, parent = %q", got.Issues[2].Epic, got.Issues[2].Parent)
 	}
 	if got.Issues[1].CommentsTruncated() {
 		t.Error("issue without comments reported as truncated")

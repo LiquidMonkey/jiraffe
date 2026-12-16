@@ -33,9 +33,10 @@ var issues = []Issue{
 	{Key: "A-5", StatusID: "10204", StatusCategory: CategoryInProgress, Assignee: "sam"},
 }
 
-// rankedByParent is in board rank order. A parent on the board ranks by its
-// own position (S-5 above S-9, although S-9's subtasks come first); a parent
-// that is not (S-2) ranks by its first subtask.
+// rankedByParent is in board rank order. A parent on the board heads its
+// group and ranks by its own position (S-5 above S-9, although S-9's
+// subtasks come first); a parent that is not (S-2) ranks by its first
+// subtask.
 var rankedByParent = []Issue{
 	{Key: "A-1", Parent: "S-9 Story nine"},
 	{Key: "S-5"},
@@ -43,6 +44,19 @@ var rankedByParent = []Issue{
 	{Key: "A-3", Parent: "S-2 Story two"},
 	{Key: "S-9"},
 	{Key: "A-4", Parent: "S-5 Story five"},
+}
+
+// byEpic: T-1's story S-1 is in epic E-1, which is on the board; T-2's
+// story is in no epic; T-3's story S-9 is not on the board.
+var byEpic = []Issue{
+	{Key: "S-1", Epic: "E-1 Search"},
+	{Key: "S-4"},
+	{Key: "T-1", Parent: "S-1 Story one"},
+	{Key: "E-1"},
+	{Key: "S-3", Epic: "E-2 Menus"},
+	{Key: "T-2", Parent: "S-4 Story four"},
+	{Key: "S-2", Epic: "E-1 Search"},
+	{Key: "T-3", Parent: "S-9 Story nine"},
 }
 
 func TestGroupIssues(t *testing.T) {
@@ -54,10 +68,12 @@ func TestGroupIssues(t *testing.T) {
 	}{
 		{"column order, empty Backlog skipped, unknown status last", ByColumn, issues,
 			[]string{"Nog doen: A-3", "Actief: A-2 A-5", "Gereed: A-1", "Other: A-4"}},
-		{"parent in order of first issue, No parent last", ByParent, issues,
-			[]string{"S-1 Search: A-1 A-3", "S-2 accessibility: A-4", "No parent: A-2 A-5"}},
-		{"parent in board rank order, not by name", ByParent, rankedByParent,
-			[]string{"S-5 Story five: A-4", "S-2 Story two: A-3", "S-9 Story nine: A-1 A-2", "No parent: S-5 S-9"}},
+		{"parent in order of first issue, No subtasks last", ByParent, issues,
+			[]string{"S-1 Search: A-1 A-3", "S-2 accessibility: A-4", "No subtasks: A-2 A-5"}},
+		{"parent on the board heads its group, in board rank order", ByParent, rankedByParent,
+			[]string{"S-5 Story five: S-5 A-4", "S-2 Story two: A-3", "S-9 Story nine: S-9 A-1 A-2"}},
+		{"epic: subtask follows its story, epic heads its group, No epic last", ByEpic, byEpic,
+			[]string{"E-1 Search: E-1 S-1 T-1 S-2", "E-2 Menus: S-3", "No epic: S-4 T-2 T-3"}},
 		{"assignee sorted, Unassigned last", ByAssignee, issues,
 			[]string{"Alex: A-2 A-4", "sam: A-1 A-5", "Unassigned: A-3"}},
 		{"digest drops done", ByColumn, Digest(issues),
