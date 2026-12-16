@@ -318,3 +318,14 @@ func TestChecklistFailureKeepsBoard(t *testing.T) {
 		t.Errorf("issues = %+v", b.Issues)
 	}
 }
+
+func TestSprintByIDNeverMatchesNames(t *testing.T) {
+	sprints := []jira.Sprint{{ID: 1, Name: "Release 2025-12", Active: true}, {ID: 7, Name: "Next"}}
+	if sp, err := sprintByID(sprints, 7); err != nil || sp.ID != 7 {
+		t.Errorf("sprintByID(7) = %v, %v", sp, err)
+	}
+	// Sprint 12 closed since it was picked: no match on "…-12" in a name.
+	if sp, err := sprintByID(sprints, 12); err == nil || !strings.Contains(err.Error(), "sprint 12 is no longer") {
+		t.Errorf("sprintByID(12) = %v, %v, want a closed-sprint error", sp, err)
+	}
+}

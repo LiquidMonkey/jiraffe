@@ -194,18 +194,32 @@ func newLauncher(cfg config.Config, client *jira.Client, getenv func(string) str
 		state = store.New(store.Path(getenv))
 	}
 	launch := ui.Launcher{
-		Open: func(id int) (ui.Source, ui.History) {
+		Open: func(id, sprintID int) (ui.Source, ui.History) {
 			// --sprint picks a sprint of the board named on the command
-			// line only.
+			// line only; a sprint picked on the start screen wins.
 			sp := ""
-			if id == boardID {
+			if id == boardID && sprintID == 0 {
 				sp = sprint
 			}
 			var h ui.History
 			if state != nil {
 				h = store.NewHistory(state, id, cfg.RecentBoards, cfg.TrackChanges)
 			}
-			return source.New(client, id, sp, cfg), h
+			return source.New(client, id, sp, cfg).AtSprint(sprintID), h
+		},
+		Sprints: func(id int) ([]ui.SprintRef, error) {
+			ctx, cancel := jiraCtx()
+			defer cancel()
+			info, err := client.Board(ctx, id)
+			if err != nil || !info.Scrum {
+				return nil, err
+			}
+			open, err := client.OpenSprints(ctx, id)
+			out := make([]ui.SprintRef, len(open))
+			for i, sp := range open {
+				out[i] = ui.SprintRef{ID: sp.ID, Name: sp.Name, Active: sp.Active}
+			}
+			return out, err
 		},
 		Search: func(query string) ([]ui.BoardRef, error) {
 			ctx, cancel := jiraCtx()

@@ -223,6 +223,9 @@ membership (`po_groups`, then `internal_group_prefixes`).
 first (`recent_boards: true`). `enter` opens one. `/` searches Jira for
 boards by name, and by project key when the text looks like one (`GOUD`);
 `esc` goes back to the recent list. Typing a number opens that board id.
+A scrum board with more than one open sprint (boards that share a filter
+often do) first lists its sprints, active ones first: `enter` opens the
+chosen sprint, `esc` goes back to the boards.
 A board opens with the grouping (`g`) and digest/all view (`v`) you
 last used on it; a board you never changed starts grouped by `group_by`. The text filter (`/`) and "needs me" (`n`) always start
 off, since a filter you forgot about would hide issues.

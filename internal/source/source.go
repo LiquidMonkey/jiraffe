@@ -24,6 +24,7 @@ type Source struct {
 	client    *jira.Client
 	boardID   int
 	sprint    string // the --sprint choice; empty picks one automatically
+	sprintID  int    // a sprint picked from a list (AtSprint); wins over sprint
 	staleDays int
 	rules     domain.RoleRules // MyAccountID filled in by metadata
 
@@ -167,7 +168,7 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Scrum && s.sprint != "" {
+	if !info.Scrum && (s.sprint != "" || s.sprintID > 0) {
 		return nil, fmt.Errorf("board %d is a kanban board: it has no sprints", s.boardID)
 	}
 	meta := &boardMeta{name: info.Name}
@@ -176,7 +177,12 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 		if err != nil {
 			return nil, err
 		}
-		if meta.sprint, err = pickSprint(sprints, s.sprint); err != nil {
+		if s.sprintID > 0 {
+			meta.sprint, err = sprintByID(sprints, s.sprintID)
+		} else {
+			meta.sprint, err = pickSprint(sprints, s.sprint)
+		}
+		if err != nil {
 			return nil, fmt.Errorf("board %d: %w", s.boardID, err)
 		}
 	}
@@ -185,6 +191,23 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 	}
 	s.meta = meta
 	return meta, nil
+}
+
+// AtSprint makes the source show the open sprint with this id, as picked
+// from a list: matched by id only, never by name. It returns s.
+func (s *Source) AtSprint(id int) *Source {
+	s.sprintID = id
+	return s
+}
+
+// sprintByID finds the picked sprint among the open ones.
+func sprintByID(sprints []jira.Sprint, id int) (jira.Sprint, error) {
+	for _, sp := range sprints {
+		if sp.ID == id {
+			return sp, nil
+		}
+	}
+	return jira.Sprint{}, fmt.Errorf("sprint %d is no longer active or planned", id)
 }
 
 // pickSprint chooses from open sprints (active first, as OpenSprints returns

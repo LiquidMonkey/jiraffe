@@ -16,10 +16,23 @@ type BoardRef struct {
 	LastOpened time.Time // recent list only
 }
 
+// SprintRef is an open sprint of a scrum board, offered on the start screen
+// when a board has more than one.
+type SprintRef struct {
+	ID     int
+	Name   string
+	Active bool // false for a future sprint
+}
+
 // Launcher is what the start screen needs from the caller.
 type Launcher struct {
-	// Open returns the source and history of a board.
-	Open func(boardID int) (Source, History)
+	// Open returns the source and history of a board. sprintID picks the
+	// sprint to show; 0 leaves the choice to the source.
+	Open func(boardID, sprintID int) (Source, History)
+	// Sprints lists a board's open sprints, active first; nil for a kanban
+	// board. With more than one the start screen asks which to show. A nil
+	// func opens boards straight away.
+	Sprints func(boardID int) ([]SprintRef, error)
 	// Recent lists recently opened boards; nil hides the list.
 	Recent func() ([]BoardRef, error)
 	// Forget removes a board from jiraffe's own history (never Jira's);
@@ -50,8 +63,9 @@ type boardMsg struct {
 	msg tea.Msg
 }
 
-// openBoardMsg asks the Root model to open a board.
-type openBoardMsg struct{ id int }
+// openBoardMsg asks the Root model to open a board, at sprint (0: the
+// source's default).
+type openBoardMsg struct{ id, sprint int }
 
 // NewRoot returns the app: board boardID, or the start screen when it is 0.
 // opts is the template for every board's options.
@@ -59,13 +73,13 @@ func NewRoot(l Launcher, opts Options, boardID int) Root {
 	opts.Back = true
 	r := Root{launch: l, opts: opts, picker: newPicker(l)}
 	if boardID > 0 {
-		r.board, r.inBoard = r.newBoard(boardID)
+		r.board, r.inBoard = r.newBoard(boardID, 0)
 	}
 	return r
 }
 
-func (r *Root) newBoard(id int) (Model, bool) {
-	src, hist := r.launch.Open(id)
+func (r *Root) newBoard(id, sprint int) (Model, bool) {
+	src, hist := r.launch.Open(id, sprint)
 	opts := r.opts
 	opts.History = hist
 	r.gen++
@@ -105,7 +119,7 @@ func (r Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return r, r.picker.Init()
 
 	case openBoardMsg:
-		r.board, r.inBoard = r.newBoard(msg.id)
+		r.board, r.inBoard = r.newBoard(msg.id, msg.sprint)
 		cmd := r.board.Init()
 		if r.size.Width > 0 {
 			next, sizeCmd := r.board.Update(r.size)
