@@ -140,7 +140,7 @@ whole board.
 | `tab` | switch between list and details (when both show) |
 | `esc` | close details, or clear the filter |
 | `]` / `[` | next / previous issue while details are open |
-| `J` / `K` | scroll the open details without leaving the list |
+| `J` / `K` | move the other pane: scroll the details from the list, next / previous issue from the details |
 | `+` / `_` | zoom the details in / out: beside the list, wide, full |
 | `space` | fold/unfold the current group |
 | `-` / `=` | fold / unfold all groups |

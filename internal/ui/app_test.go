@@ -409,6 +409,23 @@ func TestShiftJKScrollDetailsFromList(t *testing.T) {
 	}
 }
 
+// With the details focused, J and K move the list to the next or previous
+// issue, skipping group headers, and the details follow.
+func TestShiftJKMoveListFromDetails(t *testing.T) {
+	m := send(t, loadedDigest(t), tea.WindowSizeMsg{Width: 200, Height: 30}, press("down"), press("enter")) // D-1, details beside the list, focused
+	if m.focus != paneDetail {
+		t.Fatalf("focus = %v, want the details", m.focus)
+	}
+	m = send(t, m, press("J"))
+	if r, _ := m.list.current(); r.issue.Key != "D-2" || m.focus != paneDetail || m.shownKey != "D-2" {
+		t.Errorf("after J: cursor=%q shown=%q focus=%v, want D-2 shown, focus kept", r.issue.Key, m.shownKey, m.focus)
+	}
+	m = send(t, m, press("K"))
+	if r, _ := m.list.current(); r.issue.Key != "D-1" || m.shownKey != "D-1" {
+		t.Errorf("after K: cursor=%q shown=%q, want D-1", r.issue.Key, m.shownKey)
+	}
+}
+
 func TestReboundKeys(t *testing.T) {
 	km, err := keymap.Resolve(keymap.Map{
 		keymap.Board:     {keymap.FoldAll: {"z"}, keymap.Group: {"G"}, keymap.Bottom: {"g"}, keymap.Quit: {"Q"}},

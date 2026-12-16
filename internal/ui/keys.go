@@ -42,7 +42,8 @@ type keyMap struct {
 	// Zoom and Unzoom step the details through split, wide and full;
 	// Next and Prev move to the next or previous issue while details are
 	// open (docs/adr/0006-layout-for-small-terminals.md). ScrollDown and
-	// ScrollUp scroll the open details without leaving the list.
+	// ScrollUp move the pane without focus: they scroll the details from
+	// the list, and move the list from the details.
 	Zoom       key.Binding
 	Unzoom     key.Binding
 	Next       key.Binding
@@ -104,8 +105,8 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 		Unzoom:      off(keymap.Unzoom, "unzoom"),
 		Next:        off(keymap.Next, "next"),
 		Prev:        off(keymap.Prev, "prev"),
-		ScrollDown:  off(keymap.ScrollDown, "scroll details down"),
-		ScrollUp:    off(keymap.ScrollUp, "scroll details up"),
+		ScrollDown:  off(keymap.ScrollDown, "other pane down"),
+		ScrollUp:    off(keymap.ScrollUp, "other pane up"),
 		Help:        bind(keymap.Keys, "keys"),
 		Quit:        quit,
 

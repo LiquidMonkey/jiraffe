@@ -79,7 +79,7 @@ keybinding:
     unzoom: ["_"]
     next: ["]"]               # next / previous issue while details are open
     prev: ["["]
-    scroll_down: [J]          # scroll the open details from the list
+    scroll_down: [J]          # move the other pane: details from the list, list from the details
     scroll_up: [K]
     browser: [o]              # open the issue in the browser
     edit: [e]                 # edit menu (writes to Jira, each asks y/n)

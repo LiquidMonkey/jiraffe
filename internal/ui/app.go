@@ -387,10 +387,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.dialog = dialog{kind: dialogGroup}
 		return m, nil
 	case key.Matches(msg, m.keys.ScrollDown):
-		m.detail.ScrollDown(1)
+		m.moveOtherPane(1)
 		return m, nil
 	case key.Matches(msg, m.keys.ScrollUp):
-		m.detail.ScrollUp(1)
+		m.moveOtherPane(-1)
 		return m, nil
 	case key.Matches(msg, m.keys.Close):
 		m.detailOpen = false
@@ -426,6 +426,24 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, cmd
 	}
 	return m.handleListKey(msg)
+}
+
+// moveOtherPane moves the pane without focus by one step (J/K): with the
+// list focused it scrolls the details, with the details focused it moves
+// the list to the next or previous issue. Without the list on screen the
+// details scroll.
+func (m *Model) moveOtherPane(dir int) {
+	if m.focus == paneDetail && m.arrangement() != arrFull {
+		if m.list.moveIssue(dir) {
+			m.syncDetail()
+		}
+		return
+	}
+	if dir > 0 {
+		m.detail.ScrollDown(1)
+	} else {
+		m.detail.ScrollUp(1)
+	}
 }
 
 // handleListKey handles a key on the focused list: folding, opening the
