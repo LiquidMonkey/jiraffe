@@ -31,9 +31,9 @@ type issueDTO struct {
 			AccountID   string `json:"accountId"`
 			DisplayName string `json:"displayName"`
 		} `json:"assignee"`
-		StatusCategoryChangeDate string `json:"statuscategorychangedate"`
-		Updated                  string `json:"updated"`
-		Description              string `json:"description"`
+		StatusCategoryChangeDate string       `json:"statuscategorychangedate"`
+		Updated                  string       `json:"updated"`
+		Description              string       `json:"description"`
 		IssueType                issueTypeDTO `json:"issuetype"`
 		Parent                   *struct {
 			Key    string `json:"key"`
