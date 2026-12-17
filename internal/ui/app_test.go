@@ -75,7 +75,7 @@ func (f fakeSource) Board(_ context.Context, includeDone bool) (Board, error) {
 		return f.board, nil
 	}
 	b := f.board
-	b.Issues = domain.Digest(b.Issues)
+	b.Issues = domain.Open(b.Issues)
 	b.Total = len(b.Issues)
 	return b, nil
 }
@@ -100,7 +100,7 @@ func TestLoadingThenReady(t *testing.T) {
 
 	m = send(t, m, loadedMsg{board: testBoard(3)})
 	out := ansi.Strip(m.content())
-	for _, want := range []string{"board 128 · digest · by column · 3 issues", "DEMO-1", "DEMO-3", "Alex Backend", "quit"} {
+	for _, want := range []string{"board 128 · open · by column · 3 issues", "DEMO-1", "DEMO-3", "Alex Backend", "quit"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("ready view missing %q", want)
 		}
@@ -287,7 +287,7 @@ func rowsText(m Model) []string {
 	return out
 }
 
-func loadedDigest(t *testing.T) Model {
+func loadedOpen(t *testing.T) Model {
 	t.Helper()
 	src := fakeSource{board: groupedBoard()}
 	m := New(1, src, Options{})
@@ -295,19 +295,19 @@ func loadedDigest(t *testing.T) Model {
 	return send(t, m, tea.WindowSizeMsg{Width: 100, Height: 30}, loadedMsg{board: b})
 }
 
-func TestDigestGroupedByColumn(t *testing.T) {
-	m := loadedDigest(t)
+func TestOpenGroupedByColumn(t *testing.T) {
+	m := loadedOpen(t)
 	want := []string{"# Nog doen (1)", "D-1", "# Actief (1)", "D-2"}
 	if got := rowsText(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
-	if title := ansi.Strip(m.title()); !strings.Contains(title, "Demo Backlog · digest · by column · 2 issues") {
+	if title := ansi.Strip(m.title()); !strings.Contains(title, "Demo Backlog · open · by column · 2 issues") {
 		t.Errorf("title = %q", title)
 	}
 }
 
 func TestGroupMenu(t *testing.T) {
-	m := send(t, loadedDigest(t), press("g"))
+	m := send(t, loadedOpen(t), press("g"))
 	if m.dialog.kind != dialogGroup || !strings.Contains(ansi.Strip(m.View().Content), "Group by") {
 		t.Fatalf("g did not open the group menu: dialog=%v", m.dialog.kind)
 	}
@@ -338,7 +338,7 @@ func TestGroupMenu(t *testing.T) {
 // Quit wins over every popup; esc is what closes one.
 func TestQuitWorksInsidePopups(t *testing.T) {
 	for _, open := range []string{"g", "?"} {
-		m := send(t, loadedDigest(t), press(open))
+		m := send(t, loadedOpen(t), press(open))
 		_, cmd := m.Update(press("q"))
 		if cmd == nil {
 			t.Fatalf("q after %s: no command, want quit", open)
@@ -350,7 +350,7 @@ func TestQuitWorksInsidePopups(t *testing.T) {
 }
 
 func TestRegroupKeepsSelectedIssue(t *testing.T) {
-	m := send(t, loadedDigest(t), press("down"), press("down"), press("down")) // D-2
+	m := send(t, loadedOpen(t), press("down"), press("down"), press("down")) // D-2
 	m = send(t, m, press("g"), press("a"))
 	if is, ok := m.selected(); !ok || is.Key != "D-2" {
 		t.Errorf("selected = %v %v, want D-2", is.Key, ok)
@@ -358,7 +358,7 @@ func TestRegroupKeepsSelectedIssue(t *testing.T) {
 }
 
 func TestSpaceAndEnterFoldGroups(t *testing.T) {
-	m := send(t, loadedDigest(t), press("down"), press("space")) // fold from an issue row
+	m := send(t, loadedOpen(t), press("down"), press("space")) // fold from an issue row
 	if got, want := rowsText(m), []string{"> Nog doen (1)", "# Actief (1)", "D-2"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("after fold rows = %q, want %q", got, want)
 	}
@@ -372,7 +372,7 @@ func TestSpaceAndEnterFoldGroups(t *testing.T) {
 }
 
 func TestFoldAndUnfoldAll(t *testing.T) {
-	m := send(t, loadedDigest(t), press("down"), press("-"))
+	m := send(t, loadedOpen(t), press("down"), press("-"))
 	if got, want := rowsText(m), []string{"> Nog doen (1)", "> Actief (1)"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("after fold all rows = %q, want %q", got, want)
 	}
@@ -412,7 +412,7 @@ func TestShiftJKScrollDetailsFromList(t *testing.T) {
 // With the details focused, J and K move the list to the next or previous
 // issue, skipping group headers, and the details follow.
 func TestShiftJKMoveListFromDetails(t *testing.T) {
-	m := send(t, loadedDigest(t), tea.WindowSizeMsg{Width: 200, Height: 30}, press("down"), press("enter")) // D-1, details beside the list, focused
+	m := send(t, loadedOpen(t), tea.WindowSizeMsg{Width: 200, Height: 30}, press("down"), press("enter")) // D-1, details beside the list, focused
 	if m.focus != paneDetail {
 		t.Fatalf("focus = %v, want the details", m.focus)
 	}
@@ -486,24 +486,48 @@ func TestReloadKeepsDetailScroll(t *testing.T) {
 	}
 }
 
-func TestViewToggleFetchesAllCards(t *testing.T) {
-	m := loadedDigest(t)
+func TestViewCyclesOpenDigestAll(t *testing.T) {
+	m := loadedOpen(t)
+	// open → digest needs finished issues: fetch again.
 	tm, cmd := m.Update(press("v"))
 	m = tm.(Model)
-	if m.state != stateLoading || cmd == nil {
-		t.Fatalf("v did not start a reload: state=%v", m.state)
+	if m.view != viewDigest || m.state != stateLoading || cmd == nil {
+		t.Fatalf("v from open: view=%v state=%v, want a digest reload", m.view, m.state)
 	}
 	m = send(t, m, m.fetchBoard()())
-	if !m.showAll || !m.loadedAll {
-		t.Fatal("all-cards board not loaded")
+	if !m.loadedAll {
+		t.Fatal("digest board must include finished issues")
+	}
+	// Nothing changed and nothing waits on me: the digest is empty.
+	if got := rowsText(m); len(got) != 0 {
+		t.Errorf("digest rows = %q, want none", got)
+	}
+	if !strings.Contains(ansi.Strip(m.list.view()), "nothing waits on you") {
+		t.Errorf("empty digest should say why:\n%s", ansi.Strip(m.list.view()))
+	}
+
+	// digest → all has every issue loaded already: no fetch.
+	tm, cmd = m.Update(press("v"))
+	m = tm.(Model)
+	if m.view != viewAll || m.state != stateReady || cmd != nil {
+		t.Fatalf("v from digest: view=%v state=%v cmd=%v, want all without a fetch", m.view, m.state, cmd != nil)
 	}
 	// The all-done Gereed group starts folded.
 	want := []string{"# Nog doen (1)", "D-1", "# Actief (1)", "D-2", "> Gereed (1)"}
 	if got := rowsText(m); !reflect.DeepEqual(got, want) {
-		t.Errorf("all-cards rows = %q, want %q", got, want)
+		t.Errorf("all rows = %q, want %q", got, want)
 	}
-	if !strings.Contains(ansi.Strip(m.title()), "all cards") {
+	if !strings.Contains(ansi.Strip(m.title()), "· all ·") {
 		t.Errorf("title = %q", ansi.Strip(m.title()))
+	}
+
+	// all → open filters the loaded board.
+	m = send(t, m, press("v"))
+	if m.view != viewOpen || m.state != stateReady {
+		t.Fatalf("v from all: view=%v state=%v", m.view, m.state)
+	}
+	if got := rowsText(m); !reflect.DeepEqual(got, want[:4]) {
+		t.Errorf("open rows = %q, want %q", got, want[:4])
 	}
 }
 
@@ -579,7 +603,7 @@ func TestNeededFilter(t *testing.T) {
 	if got, want := rowsText(m), []string{"# Actief (2)", "D-1", "D-2"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
-	if !strings.Contains(ansi.Strip(m.title()), "digest (needs me)") {
+	if !strings.Contains(ansi.Strip(m.title()), "open (needs me)") {
 		t.Errorf("title = %q", ansi.Strip(m.title()))
 	}
 	m = send(t, m, press("n"))
@@ -618,7 +642,7 @@ func typeText(t *testing.T, m Model, text string) Model {
 }
 
 func TestSearchFiltersAsYouType(t *testing.T) {
-	m := send(t, loadedDigest(t), press("/"))
+	m := send(t, loadedOpen(t), press("/"))
 	if !m.searching {
 		t.Fatal("/ did not start searching")
 	}
@@ -649,7 +673,7 @@ func TestSearchFiltersAsYouType(t *testing.T) {
 }
 
 func TestSearchEscCancels(t *testing.T) {
-	m := typeText(t, send(t, loadedDigest(t), press("/")), "nomatch")
+	m := typeText(t, send(t, loadedOpen(t), press("/")), "nomatch")
 	if !strings.Contains(ansi.Strip(m.content()), "nothing to show") {
 		t.Error("no-match filter should show the empty message")
 	}
@@ -760,22 +784,22 @@ func TestDetailListsAttachments(t *testing.T) {
 }
 
 func TestOpenDisabledWithoutOpener(t *testing.T) {
-	m := send(t, loadedDigest(t), press("down"))
+	m := send(t, loadedOpen(t), press("down"))
 	if _, cmd := m.Update(press("o")); cmd != nil {
 		t.Error("o should do nothing without an opener")
 	}
 }
 
 func TestRefreshReloads(t *testing.T) {
-	m := loadedDigest(t)
+	m := loadedOpen(t)
 	tm, cmd := m.Update(press("r"))
 	m = tm.(Model)
 	if m.state != stateLoading || cmd == nil {
 		t.Fatalf("r: state=%v cmd=%v", m.state, cmd != nil)
 	}
 	m = send(t, m, m.fetchBoard()())
-	if m.state != stateReady || m.showAll {
-		t.Errorf("after refresh: state=%v showAll=%v (view must not change)", m.state, m.showAll)
+	if m.state != stateReady || m.view != viewOpen {
+		t.Errorf("after refresh: state=%v view=%v (view must not change)", m.state, m.view)
 	}
 }
 
@@ -791,7 +815,7 @@ func TestListOffsetNeverLeavesBlankTail(t *testing.T) {
 }
 
 func TestDetailShowsGroupOnHeader(t *testing.T) {
-	m := send(t, loadedDigest(t), tea.WindowSizeMsg{Width: 160, Height: 30}, press("down"), press("enter"), press("tab"))
+	m := send(t, loadedOpen(t), tea.WindowSizeMsg{Width: 160, Height: 30}, press("down"), press("enter"), press("tab"))
 	if !strings.Contains(ansi.Strip(m.content()), "D-1  todo one") {
 		t.Fatal("detail did not show D-1")
 	}

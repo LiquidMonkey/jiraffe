@@ -77,8 +77,8 @@ func TestEditMenuListsOnlyEnabledActions(t *testing.T) {
 func TestEditMenuIgnoresOtherKeysAndCancels(t *testing.T) {
 	m, calls := transitionModel(t, nil, nil)
 	m = send(t, m, press("e"), press("v"))
-	if m.dialog.kind != dialogEdit || m.showAll || len(*calls) != 0 {
-		t.Errorf("dialog=%v showAll=%v calls=%v: v must do nothing", m.dialog.kind, m.showAll, *calls)
+	if m.dialog.kind != dialogEdit || m.view != viewOpen || len(*calls) != 0 {
+		t.Errorf("dialog=%v view=%v calls=%v: v must do nothing", m.dialog.kind, m.view, *calls)
 	}
 	if m := send(t, m, press("esc")); m.dialog.kind != dialogNone || len(*calls) != 0 {
 		t.Errorf("esc: dialog=%v calls=%v, want the menu closed", m.dialog.kind, *calls)

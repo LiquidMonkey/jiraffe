@@ -7,7 +7,7 @@ see whether it is still active and whether someone is waiting on you,
 jiraffe shows the board as a compact, grouped list with signals per issue:
 
 ```
-jiraffe · Website Backlog · Sprint 12 · digest · by column · 26 issues
+jiraffe · Website Backlog · Sprint 12 · open · by column · 26 issues
 
   Key        Status         Signal       Assignee           Summary
 ▾ To do (12)
@@ -105,6 +105,7 @@ group_by: column     # or parent, epic, assignee: a board's first grouping
 allow_edits: []      # any of: assign, status (see "Editing issues")
 recent_boards: true  # see "Local state"
 track_changes: true
+refresh_summary: true  # see "After a refresh"
 ```
 
 Unknown keys are rejected, so a token pasted into the file fails loudly.
@@ -148,7 +149,7 @@ whole board.
 | `space` | fold/unfold the current group |
 | `-` / `=` | fold / unfold all groups |
 | `g` | group-by menu: `c` column, `p` parent (story), `e` epic, `a` assignee |
-| `v` | switch digest (open issues) / all cards |
+| `v` | next view: all cards, open issues, digest (see "Views") |
 | `n` | show only issues that need me |
 | `A` | mark shown issues read: `s` status changes only, `a` everything |
 | `b` | back to the start screen (board list) |
@@ -226,12 +227,33 @@ boards by name, and by project key when the text looks like one (`GOUD`);
 A scrum board with more than one open sprint (boards that share a filter
 often do) first lists its sprints, active ones first: `enter` opens the
 chosen sprint, `esc` goes back to the boards.
-A board opens with the grouping (`g`) and digest/all view (`v`) you
+A board opens with the grouping (`g`) and view (`v`) you
 last used on it; a board you never changed starts grouped by `group_by`. The text filter (`/`) and "needs me" (`n`) always start
 off, since a filter you forgot about would hide issues.
 `d` forgets a board: it leaves the recent list, and its read markers and
 remembered view are deleted. That only changes jiraffe's own history; Jira is not touched. In a
 board, `b` comes back here.
+
+### Views
+
+`v` steps through three views, from the most issues to the fewest:
+
+- **all**: every issue in scope, finished ones included. Groups with only
+  finished issues start folded.
+- **open**: issues not in a done status. The view a board starts in.
+- **digest**: only what asks for your attention: issues waiting on you
+  (`!`) and issues that changed since you last looked (`●`, `⇄`; see
+  below). The most interesting come first: a **reopened** issue (its
+  status left done), then waiting on you, then other changes, then a
+  status that moved back (in progress to to do), then any other status
+  move. Finished issues count too, so a new comment on a closed issue
+  shows. Opening an issue marks it read but keeps it in the list until
+  the next refresh or view switch, so the cursor does not jump. A board
+  you open for the first time has an empty digest: everything on it is
+  recorded as read.
+
+The title line names the view (`· digest ·`). `n` and `/` filter within
+any view.
 
 ### Changed since you last looked
 
@@ -243,8 +265,11 @@ how it looked when you last saw it:
 - `●` after the `!` column: something you would read changed: summary,
   description, assignee, a new comment by someone else, an attachment, the
   checklist.
-- `⇄` before the status: the status changed. When the list shows the status
-  as a glyph, `⇄` takes the `●` place instead.
+- `⇄ Done→To do` in the status column: the status changed, old status
+  first. The `⇄` stands out (warning colour) when the issue was reopened
+  (it left done), and is faint when it moved forward (to do to in progress
+  to done). When the list shows the status as a glyph, a coloured `⇄`
+  takes the `●` place instead.
 - No marker: Jira updated only fields jiraffe does not show (rank, sprint,
   labels, automation), or nothing changed at all.
 
@@ -264,12 +289,23 @@ Only changes after a first look count. The first time jiraffe shows a
 board, or an issue it has not shown before, nothing is marked: it is
 recorded as read.
 
+### After a refresh
+
+With `refresh_summary: true` (the default), `r` opens a popup when the
+fetch brings changes: every issue that changed since the previous load,
+with the status move (`⇄ In progress → Done`) and what else changed
+(`2 new comment(s) · description`), plus issues new on the board and
+issues no longer on it. It is ranked like the digest. `j`/`k` choose,
+`enter` jumps to the issue (unfolding its group), `esc` closes. With no
+changes the title line says so. The summary compares the two loads only;
+it does not mark anything read, and it does not need `track_changes`.
+
 ### Local state
 
 jiraffe remembers boards in one file, `~/.local/state/jiraffe/state.json`
 (or `$XDG_STATE_HOME/jiraffe/state.json`): the boards you opened
 and how you left each one (`recent_boards`) and, per issue, the update time you last saw
-plus a small snapshot to tell what changed (`track_changes`): status and
+plus a small snapshot to tell what changed (`track_changes`): status (with its category) and
 assignee (id and name), attachment ids, checklist counts, and hashes of
 summary and description, not their text. Nothing in it is sent to Jira. Boards not opened and
 issues not updated for 90 days are dropped automatically, so the file stays

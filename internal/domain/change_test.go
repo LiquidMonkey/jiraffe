@@ -76,3 +76,44 @@ func TestSnapStoresNoText(t *testing.T) {
 		t.Errorf("snapshot = %+v", s)
 	}
 }
+
+func TestStatusDirection(t *testing.T) {
+	snapIn := func(cat StatusCategory) *Snapshot {
+		s := Snap(Issue{StatusID: "old", Status: "Old", StatusCategory: cat})
+		return &s
+	}
+	tests := []struct {
+		name     string
+		from, to StatusCategory
+		dir      int
+		reopened bool
+		interest int
+	}{
+		{"done back to to do", CategoryDone, CategoryToDo, -1, true, 0},
+		{"done back to in progress", CategoryDone, CategoryInProgress, -1, true, 0},
+		{"in progress back to to do", CategoryInProgress, CategoryToDo, -1, false, 3},
+		{"to do forward to done", CategoryToDo, CategoryDone, 1, false, 4},
+		{"within one category", CategoryInProgress, CategoryInProgress, 0, false, 4},
+		{"old snapshot without category", "", CategoryToDo, 0, false, 4},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			is := Issue{StatusID: "new", Status: "New", StatusCategory: tt.to}
+			c := Diff(Seen{Snap: snapIn(tt.from)}, is, "")
+			if c.Direction() != tt.dir || c.Reopened() != tt.reopened || Interest(c, false) != tt.interest {
+				t.Errorf("direction=%d reopened=%v interest=%d, want %d %v %d",
+					c.Direction(), c.Reopened(), Interest(c, false), tt.dir, tt.reopened, tt.interest)
+			}
+		})
+	}
+}
+
+func TestInterestOrder(t *testing.T) {
+	reopened := Change{StatusMoved: true, FromCategory: CategoryDone, ToCategory: CategoryToDo}
+	content := Change{NewComments: 1}
+	if !(Interest(reopened, false) < Interest(Change{}, true) &&
+		Interest(Change{}, true) < Interest(content, false) &&
+		Interest(content, false) < Interest(Change{}, false)) {
+		t.Error("want reopened, then waiting on me, then content, then nothing")
+	}
+}

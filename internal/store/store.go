@@ -43,11 +43,13 @@ type Board struct {
 }
 
 // View is a board's last layout: the grouping (by name, e.g. "assignee")
-// and whether finished issues were shown. Filters are not kept: restored
+// and the view (all, open or digest). Filters are not kept: restored
 // silently they would hide issues without the user noticing.
 type View struct {
 	GroupBy string `json:"group_by"`
-	All     bool   `json:"all,omitempty"`
+	Mode    string `json:"mode,omitempty"`
+	// All is how files from before Mode said "all": read, never written.
+	All bool `json:"all,omitempty"`
 }
 
 // State is the whole file: boards by id.

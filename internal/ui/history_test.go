@@ -18,26 +18,23 @@ type fakeHistory struct {
 	tracking bool
 	changed  []string
 	moved    []string // status changed only
+	reopened []string // status left done
 	err      error
 	opened   []string
 	seen     []string
 	// statusSeen records MarkStatusSeen.
 	statusSeen []string
-	view       *[2]string // group by, "all" or ""
+	view       *[2]string // group by, view
 }
 
-func (f *fakeHistory) LastView() (string, bool, bool) {
+func (f *fakeHistory) LastView() (string, string, bool) {
 	if f.view == nil {
-		return "", false, false
+		return "", "", false
 	}
-	return f.view[0], f.view[1] == "all", true
+	return f.view[0], f.view[1], true
 }
-func (f *fakeHistory) SaveView(g string, all bool) error {
-	v := [2]string{g, ""}
-	if all {
-		v[1] = "all"
-	}
-	f.view = &v
+func (f *fakeHistory) SaveView(g, view string) error {
+	f.view = &[2]string{g, view}
 	return f.err
 }
 
@@ -56,6 +53,10 @@ func (f *fakeHistory) Seen(issues []domain.Issue) (map[string]domain.Seen, error
 		case slices.Contains(f.seen, is.Key):
 		case slices.Contains(f.changed, is.Key):
 			out[is.Key] = domain.Seen{At: is.Updated.Add(-time.Hour)}
+		case slices.Contains(f.reopened, is.Key) && !slices.Contains(f.statusSeen, is.Key):
+			snap := domain.Snap(is)
+			snap.StatusID, snap.Status, snap.StatusCategory = "old", "Done", domain.CategoryDone
+			out[is.Key] = domain.Seen{At: is.Updated, Snap: &snap}
 		case slices.Contains(f.moved, is.Key) && !slices.Contains(f.statusSeen, is.Key):
 			snap := domain.Snap(is)
 			snap.StatusID, snap.Status = "old", "Old status"
@@ -236,18 +237,18 @@ func TestViewRemembered(t *testing.T) {
 	h := &fakeHistory{tracking: true}
 	m := historyModel(t, h)
 	m = send(t, m, press("g"), press("a"))
-	if h.view == nil || h.view[0] != "assignee" || h.view[1] != "" {
-		t.Fatalf("view = %v, want assignee, digest", h.view)
+	if h.view == nil || h.view[0] != "assignee" || h.view[1] != "open" {
+		t.Fatalf("view = %v, want assignee, open", h.view)
 	}
 	send(t, m, press("v"))
-	if h.view[1] != "all" {
-		t.Fatalf("view = %v, want all cards saved", h.view)
+	if h.view[1] != "digest" {
+		t.Fatalf("view = %v, want digest saved", h.view)
 	}
 
 	// Next time the board opens it starts as it was left.
 	next := New(1, fakeSource{}, Options{History: h})
-	if next.groupBy != domain.ByAssignee || !next.showAll {
-		t.Errorf("groupBy=%v showAll=%v, want assignee and all cards", next.groupBy, next.showAll)
+	if next.groupBy != domain.ByAssignee || next.view != viewDigest {
+		t.Errorf("groupBy=%v view=%v, want assignee and digest", next.groupBy, next.view)
 	}
 	if next.query != "" || next.neededOnly {
 		t.Error("filters must never be restored")

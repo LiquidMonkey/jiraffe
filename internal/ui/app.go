@@ -66,6 +66,9 @@ type Options struct {
 	// Keys holds the keybinding setting, resolved (keymap.Resolve); nil
 	// means the default keys.
 	Keys keymap.Map
+	// RefreshSummary opens a popup after r that lists what changed since
+	// the previous load.
+	RefreshSummary bool
 }
 
 // backMsg asks the Root model to show the board list again.
@@ -85,11 +88,12 @@ type History interface {
 	MarkSeen(issues ...domain.Issue) error
 	// MarkStatusSeen records only the issues' current status as seen.
 	MarkStatusSeen(issues ...domain.Issue) error
-	// LastView returns the grouping (domain.GroupBy name) and digest/all
-	// view last used on the board; ok is false when none is remembered.
-	LastView() (groupBy string, all bool, ok bool)
-	// SaveView remembers the grouping and digest/all view.
-	SaveView(groupBy string, all bool) error
+	// LastView returns the grouping (domain.GroupBy name) and view (all,
+	// open or digest) last used on the board; ok is false when none is
+	// remembered.
+	LastView() (groupBy, view string, ok bool)
+	// SaveView remembers the grouping and view.
+	SaveView(groupBy, view string) error
 }
 
 // Source supplies Jira data. Injected so the UI never imports the Jira
@@ -180,10 +184,16 @@ type Model struct {
 	err   error
 	board Board
 
-	// showAll includes finished issues (the "all cards" view); false is the
-	// digest. loadedAll records which of the two the current board holds.
-	showAll   bool
+	// view is the shown view (all, open, digest); loadedAll records whether
+	// the loaded board includes finished issues.
+	view      viewMode
 	loadedAll bool
+	// digest holds the digest view's issues and their rank, fixed when
+	// the view is entered or the board loads (captureDigest).
+	digest map[string]int
+	// refreshing is set while a fetch started by r runs, so its result
+	// opens the refresh summary.
+	refreshing bool
 	// neededOnly hides issues that are not waiting on me.
 	neededOnly bool
 	groupBy    domain.GroupBy
@@ -242,6 +252,7 @@ func New(boardID int, source Source, opts Options) Model {
 		spinner: spinner.New(spinner.WithSpinner(spinner.Dot)),
 		list:    list,
 		groupBy: opts.GroupBy,
+		view:    viewOpen,
 		detail:  viewport.New(),
 	}
 	m.restoreView()
@@ -254,7 +265,7 @@ func (m Model) Init() tea.Cmd {
 }
 
 func (m Model) fetchBoard() tea.Cmd {
-	includeDone := m.showAll
+	includeDone := m.view.includeDone()
 	return func() tea.Msg {
 		b, err := m.source.Board(context.Background(), includeDone)
 		if err != nil {
@@ -273,12 +284,19 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case loadedMsg:
+		before, sameScope := m.board.Issues, m.state == stateLoading && m.loadedAll == msg.includeDone
+		summarize := m.refreshing && sameScope && m.opts.RefreshSummary
+		m.refreshing = false
 		m.state = stateReady
 		m.board = msg.board
 		m.loadedAll = msg.includeDone
 		m.trackHistory()
 		m.assess()
+		m.captureDigest()
 		m.rebuild()
+		if summarize {
+			m.showRefreshSummary(before)
+		}
 		// layout redraws open details in place, so a reload keeps their
 		// scroll position.
 		m.layout()
@@ -287,6 +305,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case loadFailedMsg:
 		m.state = stateFailed
 		m.err = msg.err
+		m.refreshing = false
 		return m, nil
 
 	case openedMsg:
@@ -354,10 +373,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 
 	switch {
 	case key.Matches(msg, m.keys.View):
-		m.showAll = !m.showAll
-		m.saveView()
-		return m.reload()
+		return m.switchView()
 	case key.Matches(msg, m.keys.Refresh):
+		m.refreshing = true
 		return m.reload()
 	case key.Matches(msg, m.keys.Search):
 		m.searching = true
@@ -503,10 +521,13 @@ func (m Model) reload() (tea.Model, tea.Cmd) {
 // visibleIssues applies the current view and filter to the loaded board.
 func (m Model) visibleIssues() []domain.Issue {
 	issues := m.board.Issues
-	if !m.showAll {
-		// The digest fetch already excludes done issues; filtering again
-		// keeps the view right while an all-cards board is still loaded.
-		issues = domain.Digest(issues)
+	switch m.view {
+	case viewOpen:
+		// The open fetch already excludes done issues; filtering again
+		// keeps the view right while a board with them is loaded.
+		issues = domain.Open(issues)
+	case viewDigest:
+		issues = m.digestIssues(issues)
 	}
 	if !m.neededOnly && m.query == "" {
 		return issues
@@ -540,6 +561,10 @@ func (m *Model) rebuild() {
 	m.list.me = m.board.Me
 	m.list.changed = m.changed
 	m.list.noAssignee = m.groupBy == domain.ByAssignee
+	m.list.empty = "nothing to show"
+	if m.view == viewDigest && m.query == "" && !m.neededOnly {
+		m.list.empty = "nothing waits on you or changed since you last looked"
+	}
 	m.list.setRows(buildRows(groups, m.isFolded, func(is domain.Issue) (string, bool) {
 		a := m.attn[is.Key]
 		return styledSignal(a, is.Checklist, now, m.opts.NerdFont), a.Needed

@@ -102,6 +102,9 @@ type Config struct {
 	// by default; both off means jiraffe writes no state file.
 	RecentBoards bool
 	TrackChanges bool
+	// RefreshSummary lists what changed after a refresh (r) in a popup.
+	// On by default.
+	RefreshSummary bool
 	// Theme names the colour theme (one of Themes); Layout how the list
 	// and details share the screen (one of Layouts).
 	Theme  string
@@ -127,6 +130,7 @@ type fileConfig struct {
 	AllowEdits            []string `yaml:"allow_edits"`
 	RecentBoards          *bool    `yaml:"recent_boards"`
 	TrackChanges          *bool    `yaml:"track_changes"`
+	RefreshSummary        *bool    `yaml:"refresh_summary"`
 	Theme                 string   `yaml:"theme"`
 	Layout                string   `yaml:"layout"`
 	GroupBy               string   `yaml:"group_by"`
@@ -200,6 +204,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		NerdFont:              fc.NerdFont,
 		RecentBoards:          fc.RecentBoards == nil || *fc.RecentBoards,
 		TrackChanges:          fc.TrackChanges == nil || *fc.TrackChanges,
+		RefreshSummary:        fc.RefreshSummary == nil || *fc.RefreshSummary,
 		Theme:                 firstNonEmpty(fc.Theme, Themes[0]),
 		Layout:                firstNonEmpty(fc.Layout, Layouts[0]),
 	}

@@ -53,10 +53,16 @@ allow_edits: []
 # $XDG_STATE_HOME). Boards not opened and issues not updated for 90 days are
 # dropped automatically. Nothing here is sent to Jira. Both off: no file.
 # Remember opened boards for the start screen (jiraffe without a board id),
-# and per board the grouping (g) and digest/all view (v) you left it in.
+# and per board the grouping (g) and view (v: all, open, digest) you left
+# it in.
 recent_boards: true
 # Mark issues Jira updated after you last saw them; opening one clears it.
+# The digest view (v) lists only these and the issues waiting on you.
 track_changes: true
+
+# After a refresh (r), list in a popup what changed since the previous load:
+# status moves, new comments, new and gone issues.
+refresh_summary: true
 
 # Keys, per action: one key (o) or a list ([o, O]). Change only what bothers
 # you; actions you leave out keep these defaults. Key names follow Bubble
@@ -92,7 +98,7 @@ keybinding:
     fold_all: ["-"]
     unfold_all: ["="]
     group_menu: [g]           # opens the group_menu keys below
-    view: [v]                 # digest / all cards
+    view: [v]                 # all / open / digest
     needs_me: [n]
     filter: ["/"]
     clear_filter: [esc]

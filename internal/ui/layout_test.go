@@ -212,7 +212,7 @@ func TestKeysOverlay(t *testing.T) {
 
 func TestTitleKeepsCounts(t *testing.T) {
 	m := layoutModel(t, 120, 20, Options{})
-	if got := ansi.Strip(m.title()); !strings.Contains(got, "digest · by column · 4 issues") {
+	if got := ansi.Strip(m.title()); !strings.Contains(got, "open · by column · 4 issues") {
 		t.Errorf("wide title = %q", got)
 	}
 	m = layoutModel(t, 44, 20, Options{})

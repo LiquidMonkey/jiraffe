@@ -71,8 +71,8 @@ type Group struct {
 	Issues []Issue
 }
 
-// Digest drops finished issues; the digest view only shows open work.
-func Digest(issues []Issue) []Issue {
+// Open drops finished issues, for the open view.
+func Open(issues []Issue) []Issue {
 	return slices.DeleteFunc(slices.Clone(issues), func(i Issue) bool {
 		return i.StatusCategory == CategoryDone
 	})

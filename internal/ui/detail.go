@@ -136,7 +136,7 @@ func changeLines(ch *detailChange, is domain.Issue) []string {
 	}
 	var lines []string
 	if c.StatusMoved {
-		lines = append(lines, st.Moved.Render(ch.moved)+" status: "+c.FromStatus+" → "+st.statusStyle(is.StatusCategory).Render(is.Status))
+		lines = append(lines, movedStyle(c).Render(ch.moved)+" status: "+c.FromStatus+" → "+st.statusStyle(is.StatusCategory).Render(is.Status))
 	}
 	if c.Assignee {
 		lines = append(lines, mark+"assignee: "+orUnassigned(c.FromAssignee)+" → "+orUnassigned(is.Assignee))

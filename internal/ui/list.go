@@ -9,6 +9,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/table"
 	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
@@ -91,6 +92,8 @@ type listModel struct {
 	noAssignee bool
 	// keyWidth fits the longest issue key in rows.
 	keyWidth int
+	// empty is what an empty list says.
+	empty string
 }
 
 func newList(km keymap.Map) listModel {
@@ -287,6 +290,19 @@ func (l *listModel) cursorToGroup(group string) {
 	}
 }
 
+// cursorToIssue moves the cursor to an issue's row; false when no row
+// shows it.
+func (l *listModel) cursorToIssue(issueKey string) bool {
+	for i, r := range l.rows {
+		if !r.header && r.issue.Key == issueKey {
+			l.cursor = i
+			l.clamp()
+			return true
+		}
+	}
+	return false
+}
+
 // column is one fixed-width column; the summary takes what is left.
 type column struct {
 	head  string
@@ -301,9 +317,7 @@ type column struct {
 func (l listModel) columns() ([]column, int) {
 	keyCol := column{head: "Key", width: l.keyWidth, cell: func(r row) string { return st.Key.Render(r.issue.Key) }}
 	status := func(w int) column {
-		return column{head: "Status", width: w, cell: func(r row) string {
-			return l.movedMark(r.issue) + st.statusStyle(r.issue.StatusCategory).Render(r.issue.Status)
-		}}
+		return column{head: "Status", width: l.statusWidth(w), cell: func(r row) string { return l.statusCell(r.issue) }}
 	}
 	glyph := column{width: 1, cell: func(r row) string { return l.statusGlyph(r.issue) }}
 	signal := func(w int) column {
@@ -359,7 +373,11 @@ func (l listModel) view() string {
 		lines = append(lines, st.ColumnHead.Render(fit(head, l.width)))
 	}
 	if len(l.rows) == 0 {
-		lines = append(lines, st.ColumnHead.Render("  nothing to show"))
+		empty := l.empty
+		if empty == "" {
+			empty = "nothing to show"
+		}
+		lines = append(lines, st.ColumnHead.Render("  "+empty))
 	}
 
 	for i := l.offset; i < len(l.rows) && len(lines)+l.rowLines(i) <= l.height; i++ {
@@ -410,7 +428,7 @@ func (l listModel) renderRow(r row, selected bool, cols []column, minSummary int
 // status, with signal and initials on the right; then the summary.
 func (l listModel) stackedRow(r row) []string {
 	is := r.issue
-	left := l.markers(r) + st.Key.Render(is.Key) + " " + l.statusGlyph(is) + " " + l.movedMark(is) + st.statusStyle(is.StatusCategory).Render(is.Status)
+	left := l.markers(r) + st.Key.Render(is.Key) + " " + l.statusGlyph(is) + " " + l.statusCell(is)
 	right := r.styled
 	if !l.noAssignee {
 		if right != "" {
@@ -427,7 +445,7 @@ func (l listModel) stackedRow(r row) []string {
 }
 
 // markers is the two-column indent: ! waits on me, then changed. A status
-// change shows next to the status (movedMark); tiers that show the status
+// change shows next to the status (statusCell); tiers that show the status
 // as a glyph only have room for it here.
 func (l listModel) markers(r row) string {
 	needed, changed := " ", " "
@@ -439,18 +457,53 @@ func (l listModel) markers(r row) string {
 	case c.Content():
 		changed = st.Changed.Render(l.mark)
 	case c.StatusMoved && l.statusAsGlyph():
-		changed = st.Moved.Render(l.moved)
+		changed = movedStyle(c).Render(l.moved)
 	}
 	return needed + changed
 }
 
-// movedMark goes before the status name when the status changed since I
-// last saw the issue; "" otherwise.
-func (l listModel) movedMark(is domain.Issue) string {
-	if !l.changed[is.Key].StatusMoved {
-		return ""
+// movedStyle colours a status move by how interesting it is: reopened
+// (left done) stands out, a move forward is faint.
+func movedStyle(c domain.Change) lipgloss.Style {
+	switch {
+	case c.Reopened():
+		return st.Reopened
+	case c.Direction() > 0:
+		return st.MovedOn
 	}
-	return st.Moved.Render(l.moved) + " "
+	return st.Moved
+}
+
+// statusCell is the issue's status; when it changed since I last saw the
+// issue, the move mark and the old status go first: "⇄ Done→To do".
+func (l listModel) statusCell(is domain.Issue) string {
+	now := st.statusStyle(is.StatusCategory).Render(is.Status)
+	c := l.changed[is.Key]
+	if !c.StatusMoved {
+		return now
+	}
+	from := st.Faint.Render(c.FromStatus)
+	if c.FromCategory != "" {
+		from = st.statusStyle(c.FromCategory).Render(c.FromStatus)
+	}
+	return movedStyle(c).Render(l.moved) + " " + from + st.Faint.Render("→") + now
+}
+
+// maxMoveExtra caps how much wider the status column gets to show old
+// statuses.
+const maxMoveExtra = 16
+
+// statusWidth is the status column's width: base, widened up to
+// maxMoveExtra so a shown status move fits.
+func (l listModel) statusWidth(base int) int {
+	w := base
+	for _, r := range l.rows {
+		if r.header || !l.changed[r.issue.Key].StatusMoved {
+			continue
+		}
+		w = max(w, ansi.StringWidth(l.statusCell(r.issue)))
+	}
+	return min(w, base+maxMoveExtra)
 }
 
 // statusAsGlyph reports a tier that shows the status as a glyph, without

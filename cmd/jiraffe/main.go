@@ -112,6 +112,8 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		Layout:  cfg.Layout,
 		GroupBy: cfg.GroupBy,
 		Keys:    cfg.Keys,
+
+		RefreshSummary: cfg.RefreshSummary,
 		Open: func(issueKey string) error {
 			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
 		},

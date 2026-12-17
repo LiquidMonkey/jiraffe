@@ -11,13 +11,16 @@ import (
 // what changed since. Summary and description are kept as hashes: a change
 // shows, the old text is not stored.
 type Snapshot struct {
-	StatusID    string   `json:"status_id"`
-	Status      string   `json:"status"`
-	AssigneeID  string   `json:"assignee_id,omitempty"`
-	Assignee    string   `json:"assignee,omitempty"`
-	Summary     string   `json:"summary"`
-	Description string   `json:"description"`
-	Attachments []string `json:"attachments,omitempty"` // ids
+	StatusID string `json:"status_id"`
+	Status   string `json:"status"`
+	// StatusCategory tells which way a status change went; empty in
+	// snapshots taken before it was kept.
+	StatusCategory StatusCategory `json:"status_category,omitempty"`
+	AssigneeID     string         `json:"assignee_id,omitempty"`
+	Assignee       string         `json:"assignee,omitempty"`
+	Summary        string         `json:"summary"`
+	Description    string         `json:"description"`
+	Attachments    []string       `json:"attachments,omitempty"` // ids
 	// ChecklistDone and ChecklistTotal count the checklist's items.
 	ChecklistDone  int `json:"checklist_done,omitempty"`
 	ChecklistTotal int `json:"checklist_total,omitempty"`
@@ -28,6 +31,7 @@ func Snap(is Issue) Snapshot {
 	s := Snapshot{
 		StatusID:       is.StatusID,
 		Status:         is.Status,
+		StatusCategory: is.StatusCategory,
 		AssigneeID:     is.AssigneeID,
 		Assignee:       is.Assignee,
 		Summary:        textHash(is.Summary),
@@ -66,9 +70,12 @@ type Change struct {
 	// Since is when I last saw the issue (Jira's updated time then).
 	Since time.Time
 	// StatusMoved is set when the status changed; FromStatus is the old
-	// status name.
-	StatusMoved bool
-	FromStatus  string
+	// status name. FromCategory and ToCategory are the old and new status
+	// categories; FromCategory is empty when the snapshot did not keep it.
+	StatusMoved  bool
+	FromStatus   string
+	FromCategory StatusCategory
+	ToCategory   StatusCategory
 	// Assignee is set when the assignee changed; FromAssignee is the old
 	// name, empty when it was unassigned.
 	Assignee     bool
@@ -96,6 +103,7 @@ func Diff(seen Seen, is Issue, me string) Change {
 	old, now := *seen.Snap, Snap(is)
 	if old.StatusID != now.StatusID {
 		c.StatusMoved, c.FromStatus = true, old.Status
+		c.FromCategory, c.ToCategory = old.StatusCategory, is.StatusCategory
 	}
 	if old.AssigneeID != now.AssigneeID {
 		c.Assignee, c.FromAssignee = true, old.Assignee
@@ -129,6 +137,60 @@ func (c Change) Content() bool {
 
 // Any reports whether anything changed.
 func (c Change) Any() bool { return c.StatusMoved || c.Content() }
+
+// categoryStep orders the status categories along the workflow: to do,
+// in progress, done. -1 for an unknown category.
+func categoryStep(c StatusCategory) int {
+	switch c {
+	case CategoryToDo:
+		return 0
+	case CategoryInProgress:
+		return 1
+	case CategoryDone:
+		return 2
+	}
+	return -1
+}
+
+// Direction says which way the status moved by category: -1 back (done
+// to in progress, in progress to to do), 1 forward, 0 within one category,
+// without a status change, or when a category is unknown.
+func (c Change) Direction() int {
+	from, to := categoryStep(c.FromCategory), categoryStep(c.ToCategory)
+	if !c.StatusMoved || from < 0 || to < 0 || from == to {
+		return 0
+	}
+	if to < from {
+		return -1
+	}
+	return 1
+}
+
+// Reopened reports a status that left done: finished work came back,
+// the status move most worth seeing.
+func (c Change) Reopened() bool {
+	return c.StatusMoved && c.FromCategory == CategoryDone && c.ToCategory != CategoryDone
+}
+
+// Interest ranks an issue for the digest, lowest first: reopened, then
+// waiting on me, then a content change, then a status moved back (in
+// progress to to do), then any other status move. needed is the issue's !
+// marker.
+func Interest(c Change, needed bool) int {
+	switch {
+	case c.Reopened():
+		return 0
+	case needed:
+		return 1
+	case c.Content():
+		return 2
+	case c.Direction() < 0:
+		return 3
+	case c.StatusMoved:
+		return 4
+	}
+	return 5
+}
 
 // StatusOnly reports a status change and nothing else.
 func (c Change) StatusOnly() bool { return c.StatusMoved && !c.Content() }

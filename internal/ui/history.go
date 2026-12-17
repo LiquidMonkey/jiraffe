@@ -49,27 +49,26 @@ func (m *Model) trackHistory() {
 	m.justSeen = nil
 }
 
-// restoreView applies the board's remembered grouping and digest/all
-// view, before the first fetch so the right issues load. Filters are never
+// restoreView applies the board's remembered grouping and view, before the first fetch so the right issues load. Filters are never
 // restored: they would hide issues without the user noticing.
 func (m *Model) restoreView() {
 	if m.opts.History == nil {
 		return
 	}
-	name, all, ok := m.opts.History.LastView()
+	name, view, ok := m.opts.History.LastView()
 	if !ok {
 		return
 	}
 	if g, known := domain.ParseGroupBy(name); known {
 		m.groupBy = g
 	}
-	m.showAll = all
+	m.view = parseViewMode(view)
 }
 
-// saveView remembers the grouping and digest/all view for next time.
+// saveView remembers the grouping and view for next time.
 func (m *Model) saveView() {
 	if m.opts.History != nil {
-		m.historyErr(m.opts.History.SaveView(m.groupBy.String(), m.showAll))
+		m.historyErr(m.opts.History.SaveView(m.groupBy.String(), m.view.String()))
 	}
 }
 

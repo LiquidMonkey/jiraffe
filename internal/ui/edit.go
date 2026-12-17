@@ -48,6 +48,8 @@ const (
 	// dialogRead marks status changes or everything read. It writes
 	// nothing to Jira.
 	dialogRead
+	// dialogRefresh lists what changed with the last refresh (r).
+	dialogRefresh
 )
 
 // groupItem is one item of the group-by menu.
@@ -76,6 +78,8 @@ type dialog struct {
 	transitions []domain.Transition
 	cursor      int
 	picked      domain.Transition
+	// refresh is the refresh summary's list; cursor selects in it too.
+	refresh []refreshItem
 }
 
 func (o Options) canAssign() bool { return o.Assign != nil }
@@ -106,6 +110,8 @@ func (m Model) handleDialogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleGroupMenu(msg)
 	case dialogRead:
 		return m.handleReadMenu(msg)
+	case dialogRefresh:
+		return m.handleRefreshSummary(msg)
 	}
 	m.dialog = dialog{}
 	return m, nil

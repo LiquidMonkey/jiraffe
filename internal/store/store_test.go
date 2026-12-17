@@ -278,17 +278,33 @@ func TestView(t *testing.T) {
 	if _, _, ok := h.LastView(); ok {
 		t.Error("no view remembered yet")
 	}
-	if err := h.SaveView("assignee", true); err != nil {
+	if err := h.SaveView("assignee", "digest"); err != nil {
 		t.Fatal(err)
 	}
-	if g, all, ok := NewHistory(s, 1, true, false).LastView(); !ok || g != "assignee" || !all {
-		t.Errorf("LastView = %q %v %v", g, all, ok)
+	if g, v, ok := NewHistory(s, 1, true, false).LastView(); !ok || g != "assignee" || v != "digest" {
+		t.Errorf("LastView = %q %q %v", g, v, ok)
 	}
 	off := NewHistory(s, 1, false, true)
 	if _, _, ok := off.LastView(); ok {
 		t.Error("with recent_boards off no view is restored")
 	}
-	if off.SaveView("parent", false); func() bool { g, _, _ := h.LastView(); return g != "assignee" }() {
+	if off.SaveView("parent", "all"); func() bool { g, _, _ := h.LastView(); return g != "assignee" }() {
 		t.Error("with recent_boards off no view is saved")
+	}
+}
+
+// A view saved before views had names reads as all or open.
+func TestViewFromBeforeModes(t *testing.T) {
+	s, _ := newStore(t)
+	for _, tt := range []struct {
+		all  bool
+		want string
+	}{{true, "all"}, {false, "open"}} {
+		if err := s.Update(1, func(b *Board) { b.LastOpened, b.View = t0, &View{GroupBy: "column", All: tt.all} }); err != nil {
+			t.Fatal(err)
+		}
+		if _, v, ok := NewHistory(s, 1, true, false).LastView(); !ok || v != tt.want {
+			t.Errorf("all=%v: view %q, want %q", tt.all, v, tt.want)
+		}
 	}
 }

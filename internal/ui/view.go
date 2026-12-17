@@ -238,6 +238,9 @@ func (m Model) dialogView() string {
 		}
 		return m.popup(" Mark read ", nil, items, closeKeys())
 
+	case dialogRefresh:
+		return m.refreshSummaryView()
+
 	case dialogEdit:
 		var items [][]span
 		if m.opts.canAssign() {

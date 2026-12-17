@@ -86,7 +86,7 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 		FoldAll:     bind(keymap.FoldAll, "fold all"),
 		UnfoldAll:   bind(keymap.UnfoldAll, "unfold all"),
 		Group:       bind(keymap.Group, "group by…"),
-		View:        bind(keymap.View, "digest/all"),
+		View:        bind(keymap.View, "all/open/digest"),
 		Needed:      bind(keymap.NeedsMe, "needs me"),
 		Edit:        bind(keymap.Edit, "edit"),
 		Back:        bind(keymap.Boards, "boards"),

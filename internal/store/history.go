@@ -44,28 +44,36 @@ func (h *History) update(fn func(*Board)) error {
 	})
 }
 
-// LastView returns the board's last grouping and digest/all view; ok is
-// false when none is remembered or recent_boards is off.
-func (h *History) LastView() (groupBy string, all bool, ok bool) {
+// LastView returns the board's last grouping and view (all, open or
+// digest); ok is false when none is remembered or recent_boards is off.
+// An entry from before views had names gives all or open.
+func (h *History) LastView() (groupBy, mode string, ok bool) {
 	if !h.recent {
-		return "", false, false
+		return "", "", false
 	}
 	st, _ := h.store.Load()
 	b := st.Boards[strconv.Itoa(h.boardID)]
 	if b == nil || b.View == nil {
-		return "", false, false
+		return "", "", false
 	}
-	return b.View.GroupBy, b.View.All, true
+	mode = b.View.Mode
+	if mode == "" {
+		mode = "open"
+		if b.View.All {
+			mode = "all"
+		}
+	}
+	return b.View.GroupBy, mode, true
 }
 
-// SaveView remembers the board's grouping and digest/all view. It does
-// nothing when recent_boards is off.
-func (h *History) SaveView(groupBy string, all bool) error {
+// SaveView remembers the board's grouping and view. It does nothing when
+// recent_boards is off.
+func (h *History) SaveView(groupBy, mode string) error {
 	if !h.recent {
 		return nil
 	}
 	return h.update(func(b *Board) {
-		b.View = &View{GroupBy: groupBy, All: all}
+		b.View = &View{GroupBy: groupBy, Mode: mode}
 	})
 }
 
@@ -125,7 +133,7 @@ func (h *History) MarkStatusSeen(issues ...domain.Issue) error {
 			if !ok {
 				continue
 			}
-			snap.StatusID, snap.Status = is.StatusID, is.Status
+			snap.StatusID, snap.Status, snap.StatusCategory = is.StatusID, is.Status, is.StatusCategory
 			b.Snaps[is.Key] = snap
 		}
 	})

@@ -94,10 +94,7 @@ func (m Model) title() string {
 			sprint += st.Faint.Render(" (not started)")
 		}
 	}
-	view := "digest"
-	if m.showAll {
-		view = "all cards"
-	}
+	view := m.view.String()
 	if m.neededOnly {
 		view += " (needs me)"
 	}

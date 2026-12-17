@@ -76,7 +76,7 @@ func TestGroupIssues(t *testing.T) {
 			[]string{"E-1 Search: E-1 S-1 T-1 S-2", "E-2 Menus: S-3", "No epic: S-4 T-2 T-3"}},
 		{"assignee sorted, Unassigned last", ByAssignee, issues,
 			[]string{"Alex: A-2 A-4", "sam: A-1 A-5", "Unassigned: A-3"}},
-		{"digest drops done", ByColumn, Digest(issues),
+		{"open drops done", ByColumn, Open(issues),
 			[]string{"Nog doen: A-3", "Actief: A-2 A-5", "Other: A-4"}},
 		{"no issues", ByColumn, nil, nil},
 	}
@@ -90,9 +90,9 @@ func TestGroupIssues(t *testing.T) {
 	}
 }
 
-func TestDigestDoesNotModifyInput(t *testing.T) {
+func TestOpenDoesNotModifyInput(t *testing.T) {
 	in := []Issue{{Key: "A-1", StatusCategory: CategoryDone}, {Key: "A-2"}}
-	Digest(in)
+	Open(in)
 	if in[0].Key != "A-1" || in[1].Key != "A-2" {
 		t.Errorf("input modified: %+v", in)
 	}
