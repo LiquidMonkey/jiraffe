@@ -181,7 +181,7 @@ func TestTransitionsArrivingAfterReloadAreDropped(t *testing.T) {
 	m, _ := transitionModel(t, nil, nil)
 	m = send(t, m, press("e"))
 	m, cmd := update(m, press("s"))
-	m = send(t, m, press("r")) // reload before the list arrives
+	m = send(t, m, press("R")) // reload before the list arrives
 	m = run(t, m, cmd)
 	if m.dialog.kind != dialogNone {
 		t.Errorf("dialog = %v, want no picker over a loading board", m.dialog.kind)

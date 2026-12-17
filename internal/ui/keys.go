@@ -28,7 +28,9 @@ type keyMap struct {
 	Edit key.Binding
 	// Back returns to the board list (start screen).
 	Back key.Binding
-	// ReadAll opens the mark-read menu: status changes only, or everything.
+	// Read marks the selected issue read; ReadAll opens the mark-read menu
+	// for every shown issue: status changes only, or everything.
+	Read    key.Binding
 	ReadAll key.Binding
 	// OpenBrowser opens the issue in the browser; Open shows details.
 	OpenBrowser key.Binding
@@ -90,7 +92,8 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 		Needed:      bind(keymap.NeedsMe, "needs me"),
 		Edit:        bind(keymap.Edit, "edit"),
 		Back:        bind(keymap.Boards, "boards"),
-		ReadAll:     bind(keymap.ReadAll, "mark read"),
+		Read:        bind(keymap.Read, "mark read"),
+		ReadAll:     bind(keymap.ReadAll, "mark all read"),
 		OpenBrowser: bind(keymap.Browser, "browser"),
 		Attachment: key.NewBinding(
 			key.WithKeys("1", "2", "3", "4", "5", "6", "7", "8", "9"),
@@ -154,7 +157,7 @@ func (k keyMap) footerKeys(detail bool) []key.Binding {
 	if detail {
 		return []key.Binding{k.Close, k.Next, k.Switch, k.Zoom, k.OpenBrowser, k.Edit, k.Search, k.Needed, k.Group, k.View, k.Back}
 	}
-	return []key.Binding{k.Open, k.OpenBrowser, k.Search, k.Needed, k.Edit, k.Group, k.View, k.Back, k.Refresh}
+	return []key.Binding{k.Open, k.OpenBrowser, k.Read, k.Search, k.Needed, k.Edit, k.Group, k.View, k.Back, k.Refresh}
 }
 
 // pinnedKeys are always shown, at the right end of the footer.
@@ -174,6 +177,6 @@ func (k keyMap) groups() []keyGroup {
 		{"Move", []key.Binding{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown, k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom}},
 		{"View", []key.Binding{k.Group, k.View, k.Needed, k.Search, k.ClearSearch, k.Fold, k.FoldAll, k.UnfoldAll}},
 		{"Issue", []key.Binding{k.Open, k.Close, k.Switch, k.Zoom, k.Unzoom, k.Next, k.Prev, k.ScrollDown, k.ScrollUp, k.OpenBrowser, k.Attachment, k.Edit}},
-		{"App", []key.Binding{k.Refresh, k.ReadAll, k.Back, k.Help, k.Quit}},
+		{"App", []key.Binding{k.Refresh, k.Read, k.ReadAll, k.Back, k.Help, k.Quit}},
 	}
 }

@@ -113,7 +113,7 @@ func TestChangedMarkersShow(t *testing.T) {
 	if strings.Join(h.opened, ",") != "board 1" {
 		t.Errorf("opened = %v, want the board recorded once", h.opened)
 	}
-	m = send(t, m, press("r"), loadedMsg{board: m.board})
+	m = send(t, m, press("R"), loadedMsg{board: m.board})
 	if len(h.opened) != 1 {
 		t.Errorf("opened = %v after a reload, want it recorded once per run", h.opened)
 	}

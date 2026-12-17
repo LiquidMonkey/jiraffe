@@ -121,6 +121,21 @@ func (m Model) handleReadMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// markSelectedRead clears the selected issue's markers without opening
+// it. In the digest it stays listed until the next load.
+func (m *Model) markSelectedRead() {
+	is, ok := m.selected()
+	if !ok {
+		return
+	}
+	if _, changed := m.changed[is.Key]; !changed {
+		m.status = is.Key + " has nothing unread"
+		return
+	}
+	m.markSeen(is)
+	m.status = "marked " + is.Key + " read"
+}
+
 // markAllRead clears every marker of the visible issues.
 func (m *Model) markAllRead() {
 	var seen []domain.Issue

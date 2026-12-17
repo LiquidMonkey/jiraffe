@@ -45,7 +45,7 @@ brought.
 - The list's status column shows the move: `⇄ Done→To do`, widening by up
   to 16 columns while a shown issue has one. Narrow tiers keep the glyph,
   coloured by direction.
-- **Refresh summary**: after `r`, when the scope did not change, the old
+- **Refresh summary**: after `R` (refresh; ADR 0013), when the scope did not change, the old
   and new loads are compared (each old issue as the snapshot) and a popup
   lists what changed, new issues and gone issues, ranked like the digest.
   `enter` jumps to an issue. Setting `refresh_summary`, on by default. It

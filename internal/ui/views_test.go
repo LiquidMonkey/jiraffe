@@ -105,7 +105,7 @@ func TestRefreshSummaryPopup(t *testing.T) {
 	m := refreshModel(t, true)
 	next := attentionBoard(m.now())
 	next.Issues[2].StatusID, next.Issues[2].Status, next.Issues[2].StatusCategory = "1", "Nog doen", domain.CategoryToDo
-	tm, _ := m.Update(press("r"))
+	tm, _ := m.Update(press("R"))
 	m = send(t, tm.(Model), loadedMsg{board: next})
 	if m.dialog.kind != dialogRefresh || len(m.dialog.refresh) != 1 {
 		t.Fatalf("dialog=%v items=%d, want the summary with D-3", m.dialog.kind, len(m.dialog.refresh))
@@ -124,7 +124,7 @@ func TestRefreshSummaryPopup(t *testing.T) {
 
 func TestRefreshSummaryQuietCases(t *testing.T) {
 	m := refreshModel(t, true)
-	tm, _ := m.Update(press("r"))
+	tm, _ := m.Update(press("R"))
 	m = send(t, tm.(Model), loadedMsg{board: attentionBoard(m.now())})
 	if m.dialog.kind != dialogNone || !strings.Contains(m.status, "nothing changed") {
 		t.Errorf("unchanged refresh: dialog=%v status=%q", m.dialog.kind, m.status)
@@ -133,7 +133,7 @@ func TestRefreshSummaryQuietCases(t *testing.T) {
 	off := refreshModel(t, false)
 	next := attentionBoard(off.now())
 	next.Issues = next.Issues[1:]
-	tm, _ = off.Update(press("r"))
+	tm, _ = off.Update(press("R"))
 	if off = send(t, tm.(Model), loadedMsg{board: next}); off.dialog.kind != dialogNone {
 		t.Error("refresh_summary off must not open the summary")
 	}
@@ -141,5 +141,22 @@ func TestRefreshSummaryQuietCases(t *testing.T) {
 	// A load that was not a refresh (first load, view switch) stays quiet.
 	if m := refreshModel(t, true); m.dialog.kind != dialogNone {
 		t.Error("first load must not open the summary")
+	}
+}
+
+func TestMarkSelectedRead(t *testing.T) {
+	m, h := digestModel(t)
+	m = send(t, m, press("j"), press("r")) // D-4, reopened
+	if !slices.Contains(h.seen, "D-4") || m.status != "marked D-4 read" {
+		t.Fatalf("seen=%v status=%q, want D-4 marked read", h.seen, m.status)
+	}
+	if strings.Contains(rowLine(m, "D-4"), "⇄") || m.detailOpen {
+		t.Errorf("row %q, detail open %v: want the marker gone, details closed", rowLine(m, "D-4"), m.detailOpen)
+	}
+	if got := rowsText(m); !slices.Contains(got, "D-4") {
+		t.Errorf("rows = %q, want D-4 kept in the digest", got)
+	}
+	if m = send(t, m, press("r")); m.status != "D-4 has nothing unread" {
+		t.Errorf("second r: status %q", m.status)
 	}
 }

@@ -48,7 +48,7 @@ const (
 	// dialogRead marks status changes or everything read. It writes
 	// nothing to Jira.
 	dialogRead
-	// dialogRefresh lists what changed with the last refresh (r).
+	// dialogRefresh lists what changed with the last refresh (R).
 	dialogRefresh
 )
 

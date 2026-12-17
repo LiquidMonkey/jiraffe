@@ -26,3 +26,4 @@ Not for code style, bug fixes, or single-file refactors.
 | [0010](0010-popups-cancel-with-esc.md) | Popups close with esc, other keys do nothing | Accepted |
 | [0011](0011-what-changed-snapshots.md) | What changed: local snapshots, status changes apart | Accepted |
 | [0012](0012-views-and-refresh-summary.md) | Three views (all, open, digest), status direction, refresh summary | Accepted |
+| [0013](0013-key-rules-are-guidelines.md) | Key rules are guidelines; r marks read, R refreshes | Accepted |

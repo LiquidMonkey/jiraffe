@@ -102,7 +102,7 @@ type Config struct {
 	// by default; both off means jiraffe writes no state file.
 	RecentBoards bool
 	TrackChanges bool
-	// RefreshSummary lists what changed after a refresh (r) in a popup.
+	// RefreshSummary lists what changed after a refresh (R) in a popup.
 	// On by default.
 	RefreshSummary bool
 	// Theme names the colour theme (one of Themes); Layout how the list

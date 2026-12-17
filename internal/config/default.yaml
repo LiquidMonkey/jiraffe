@@ -60,7 +60,7 @@ recent_boards: true
 # The digest view (v) lists only these and the issues waiting on you.
 track_changes: true
 
-# After a refresh (r), list in a popup what changed since the previous load:
+# After a refresh (R), list in a popup what changed since the previous load:
 # status moves, new comments, new and gone issues.
 refresh_summary: true
 
@@ -102,7 +102,8 @@ keybinding:
     needs_me: [n]
     filter: ["/"]
     clear_filter: [esc]
-    refresh: [r]
+    refresh: [R]
+    read: [r]                 # mark the selected issue read without opening it
     read_all: [A]             # mark shown issues read: status changes or all
     boards: [b]               # back to the start screen
     keys: ["?"]               # all keys

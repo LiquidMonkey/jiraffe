@@ -48,6 +48,7 @@ const (
 	Filter       = "filter"
 	ClearFilter  = "clear_filter"
 	Refresh      = "refresh"
+	Read         = "read"
 	ReadAll      = "read_all"
 	Boards       = "boards"
 	Keys         = "keys"
@@ -101,7 +102,8 @@ var defaults = []struct {
 		{NeedsMe, []string{"n"}},
 		{Filter, []string{"/"}},
 		{ClearFilter, []string{"esc"}},
-		{Refresh, []string{"r"}},
+		{Refresh, []string{"R"}},
+		{Read, []string{"r"}},
 		{ReadAll, []string{"A"}},
 		{Boards, []string{"b"}},
 		{Keys, []string{"?"}},

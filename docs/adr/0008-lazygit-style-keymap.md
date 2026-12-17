@@ -4,7 +4,7 @@ Date: 2026-12-15
 
 ## Status
 
-Accepted
+Accepted. Its key rules are guidelines since [0013](0013-key-rules-are-guidelines.md).
 
 ## Context
 

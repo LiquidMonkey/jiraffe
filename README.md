@@ -151,13 +151,14 @@ whole board.
 | `g` | group-by menu: `c` column, `p` parent (story), `e` epic, `a` assignee |
 | `v` | next view: all cards, open issues, digest (see "Views") |
 | `n` | show only issues that need me |
+| `r` | mark the selected issue read, without opening it |
 | `A` | mark shown issues read: `s` status changes only, `a` everything |
 | `b` | back to the start screen (board list) |
 | `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
 | `/` | filter by key, summary, status, assignee, parent or epic |
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
-| `r` | refresh from Jira |
+| `R` | refresh from Jira |
 | `?` | all keys (`esc` closes) |
 | `q` | quit (also inside a popup; `esc` closes popups) |
 
@@ -188,6 +189,12 @@ only one action per context, so moving a key to another action means
 rebinding its old action too; jiraffe stops with a message that names both.
 `esc` is the one shared key: it closes the details, or else clears the
 filter.
+
+Refresh moved from `r` to `R`, and `r` now marks the selected issue read.
+A config written by an older `jiraffe --init-config` still says
+`refresh: [r]`, which clashes with the new `read` action: jiraffe stops
+with `"r" is bound to both refresh and read`. Change that line to
+`refresh: [R]`, or delete it to keep the default.
 
 Not rebindable: `ctrl+c` (always quits), `1`–`9` (attachments), `esc` to
 close a popup, the `y`/`n` confirmations before a write to Jira, the edit
@@ -280,7 +287,8 @@ comments (tagged `● new` in the comment list), added attachments and the
 checklist counts. Old texts are not stored, so it says *that* the
 description changed, not how.
 
-`A` opens a small menu: `s` marks only the status changes read (other
+`r` marks the selected issue read without opening it. `A` opens a small
+menu for every shown issue: `s` marks only the status changes read (other
 changes keep their `●`), `a` marks everything read. Both act on the shown
 issues (the filter and `n` apply). Changes you make yourself with `e` are
 not marked.
@@ -291,7 +299,7 @@ recorded as read.
 
 ### After a refresh
 
-With `refresh_summary: true` (the default), `r` opens a popup when the
+With `refresh_summary: true` (the default), `R` opens a popup when the
 fetch brings changes: every issue that changed since the previous load,
 with the status move (`⇄ In progress → Done`) and what else changed
 (`2 new comment(s) · description`), plus issues new on the board and

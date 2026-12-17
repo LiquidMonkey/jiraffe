@@ -235,7 +235,9 @@ func New(boardID int, source Source, opts Options) Model {
 	keys.OpenBrowser.SetEnabled(opts.Open != nil)
 	keys.Attachment.SetEnabled(opts.OpenAttachment != nil)
 	keys.Edit.SetEnabled(opts.canAssign() || opts.canTransition())
-	keys.ReadAll.SetEnabled(opts.History != nil && opts.History.Tracking())
+	tracking := opts.History != nil && opts.History.Tracking()
+	keys.Read.SetEnabled(tracking)
+	keys.ReadAll.SetEnabled(tracking)
 	keys.Back.SetEnabled(opts.Back)
 	list.mark = ChangedGlyph.For(opts.NerdFont)
 	list.moved = StatusMovedGlyph.For(opts.NerdFont)
@@ -398,6 +400,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openAttachment(int(msg.String()[0] - '1'))
 	case key.Matches(msg, m.keys.Edit):
 		return m.openEdit()
+	case key.Matches(msg, m.keys.Read):
+		m.markSelectedRead()
+		return m, nil
 	case key.Matches(msg, m.keys.ReadAll):
 		return m.openReadMenu()
 	case key.Matches(msg, m.keys.Needed):

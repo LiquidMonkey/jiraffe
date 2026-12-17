@@ -792,7 +792,7 @@ func TestOpenDisabledWithoutOpener(t *testing.T) {
 
 func TestRefreshReloads(t *testing.T) {
 	m := loadedOpen(t)
-	tm, cmd := m.Update(press("r"))
+	tm, cmd := m.Update(press("R"))
 	m = tm.(Model)
 	if m.state != stateLoading || cmd == nil {
 		t.Fatalf("r: state=%v cmd=%v", m.state, cmd != nil)
