@@ -331,6 +331,8 @@ recorded as read.
 
 ### After a refresh
 
+![The refresh summary after R: five cards that changed since the previous load on the left, the chosen card with its status move and new comment on the right](docs/images/refresh.png)
+
 With `refresh_summary: true` (the default), `R` opens a popup when the
 fetch brings changes: every issue that changed since the previous load,
 with the status move (`⇄ In progress → Done`) and what else changed
