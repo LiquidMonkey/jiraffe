@@ -1,5 +1,10 @@
 # jiraffe
 
+[![Release](https://img.shields.io/github/v/release/LiquidMonkey/jiraffe)](https://github.com/LiquidMonkey/jiraffe/releases/latest)
+[![Go](https://img.shields.io/github/go-mod/go-version/LiquidMonkey/jiraffe)](go.mod)
+[![License](https://img.shields.io/github/license/LiquidMonkey/jiraffe)](LICENSE)
+[![Release build](https://github.com/LiquidMonkey/jiraffe/actions/workflows/release.yml/badge.svg)](https://github.com/LiquidMonkey/jiraffe/actions/workflows/release.yml)
+
 ![jiraffe: a Jira board as one compact list in the terminal, with who commented last, what waits on you and what changed](docs/images/hero.png)
 
 A terminal digest of a Jira board. Instead of clicking through every card to
