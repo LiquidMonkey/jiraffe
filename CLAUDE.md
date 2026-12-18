@@ -95,6 +95,10 @@ outward-facing: only push one when the user asks.
   plus a plain-Unicode fallback, picked by the `nerd_font` setting. Never hard-code an
   emoji or a Nerd Font codepoint; add a `Glyph` and the README glyph table row.
 
+- Comments say why, not what: this code is mostly read by Claude. Keep reasons, gotchas,
+  security rules, non-obvious contracts (what nil/zero means, "set before first use") and
+  ADR refs, in one short line where possible. Drop comments that restate a name, a
+  signature or the next line, including doc comments on exported names.
 - Conventional Commits (`feat(ui): …`, `fix(jira): …`).
 - New non-trivial design decision → ADR in `docs/adr/` (append-only).
 - `tasks/` and `spike/` are local planning/learning files: gitignored, never commit.

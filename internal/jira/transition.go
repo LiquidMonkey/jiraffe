@@ -26,10 +26,7 @@ type transitionsDTO struct {
 	} `json:"transitions"`
 }
 
-// Transitions lists the transitions the workflow allows for an issue right
-// now. Jira has no "set status" call: a status changes by running one of
-// these. Transitions with a non-numeric id, or that Jira marks unavailable,
-// are left out.
+// Jira has no "set status" call: a status changes by running a transition.
 func (c *Client) Transitions(ctx context.Context, issueKey string) ([]domain.Transition, error) {
 	if err := checkIssueKey(issueKey); err != nil {
 		return nil, err
@@ -41,8 +38,8 @@ func (c *Client) Transitions(ctx context.Context, issueKey string) ([]domain.Tra
 	}
 	out := make([]domain.Transition, 0, len(dto.Transitions))
 	for _, t := range dto.Transitions {
-		// Transition ids are numbers. Anything else is dropped, so only a
-		// plain number is ever sent back in a request body.
+		// Drop non-numeric ids, so only a plain number is ever sent back in
+		// a request body.
 		if !isDigits(t.ID) {
 			continue
 		}
@@ -60,9 +57,7 @@ func (c *Client) Transitions(ctx context.Context, issueKey string) ([]domain.Tra
 	return out, nil
 }
 
-// TransitionIssue runs one workflow transition on an issue, which changes
-// its status. Like AssignIssue it is a write with its own ADR
-// (docs/adr/0003-edit-menu-and-status-transitions.md): do not turn it into
+// A write with its own ADR, like AssignIssue (ADR 0003). Never turn it into
 // a generic write helper.
 func (c *Client) TransitionIssue(ctx context.Context, issueKey, transitionID string) error {
 	if err := checkIssueKey(issueKey); err != nil {
@@ -99,7 +94,7 @@ func (c *Client) TransitionIssue(ctx context.Context, issueKey, transitionID str
 	if resp.StatusCode == http.StatusUnauthorized {
 		return c.unauthorized(req)
 	}
-	// Jira answers a successful transition with 204 and nothing else.
+	// Jira answers a successful transition with 204 only.
 	if resp.StatusCode != http.StatusNoContent {
 		return fmt.Errorf("transition %s: jira returned HTTP %d: %s", issueKey, resp.StatusCode, errorMessage(resp.Body))
 	}

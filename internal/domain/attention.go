@@ -6,7 +6,6 @@ import (
 	"time"
 )
 
-// Role is how a commenter relates to me.
 type Role int
 
 const (
@@ -17,7 +16,6 @@ const (
 	RoleBot
 )
 
-// Label is the short form shown in the list.
 func (r Role) Label() string {
 	switch r {
 	case RoleMe:
@@ -32,18 +30,15 @@ func (r Role) Label() string {
 	return "?"
 }
 
-// RoleRules classify Jira users. Jira Cloud hides other users' emails, so
-// classification uses group membership.
+// Jira Cloud hides other users' emails, so roles come from group membership.
 type RoleRules struct {
 	MyAccountID string
-	// POGroups mark product owners; checked before InternalPrefixes because
-	// POs may sit in a group that also has the internal prefix.
+	// Checked before InternalPrefixes: POs may sit in a group with the internal prefix.
 	POGroups         []string
 	InternalPrefixes []string
 }
 
-// Classify returns the role of a user. Anyone who is not me, not a bot and
-// in no PO or internal group is treated as PO: an outside party.
+// Anyone not me, not a bot and in no PO or internal group counts as PO: an outside party.
 func (r RoleRules) Classify(accountID, accountType string, groups []string) Role {
 	switch {
 	case accountID != "" && accountID == r.MyAccountID:
@@ -66,30 +61,23 @@ func (r RoleRules) Classify(accountID, accountType string, groups []string) Role
 	return RolePO
 }
 
-// Attention summarises what an issue needs from me.
 type Attention struct {
-	// LastBy and LastAt describe the newest comment by a person (bots are
-	// skipped); HasComment is false when there is none.
+	// LastBy/LastAt: newest comment by a person, bots skipped. HasComment is false when none.
 	HasComment bool
 	LastBy     Role
 	LastAt     time.Time
-	// InStatus is how long the issue has been in its current status
-	// category; zero when unknown.
+	// InStatus: time in the current status category; zero when unknown.
 	InStatus time.Duration
-	// Stale is true for in-progress issues that have not moved for the
-	// configured number of days.
+	// Stale: in progress and unmoved for staleDays.
 	Stale bool
-	// ChecklistOpen is true for unfinished issues with unticked checklist
-	// items.
+	// ChecklistOpen: unfinished issue with unticked checklist items.
 	ChecklistOpen bool
-	// Needed is true when the issue is waiting on me: someone else
-	// commented last on an issue that is mine or unassigned, or my own
-	// in-progress issue went stale.
+	// Needed (waiting on me): someone else commented last on an issue that is
+	// mine or unassigned, or my own in-progress issue went stale.
 	Needed bool
 }
 
-// Assess computes the attention signals for one issue. Comment roles must be
-// filled in already.
+// Comment roles must be filled in already.
 func Assess(is Issue, me string, staleDays int, now time.Time) Attention {
 	var a Attention
 	for i := len(is.Comments) - 1; i >= 0; i-- {

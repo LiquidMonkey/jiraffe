@@ -10,9 +10,7 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// The three views v cycles through, most issues first: all cards, open
-// issues, and the digest of what needs me or changed since I last looked
-// (docs/adr/0012-views-and-refresh-summary.md).
+// Views v cycles through, most issues first (ADR 0012).
 
 type viewMode int
 
@@ -22,7 +20,7 @@ const (
 	viewDigest
 )
 
-// viewModes lists the views in v's order.
+// In v's order.
 var viewModes = []viewMode{viewAll, viewOpen, viewDigest}
 
 func (v viewMode) String() string {
@@ -35,7 +33,7 @@ func (v viewMode) String() string {
 	return "open"
 }
 
-// parseViewMode reads a view by its String name; unknown names give open.
+// Unknown names give open.
 func parseViewMode(s string) viewMode {
 	for _, v := range viewModes {
 		if v.String() == s {
@@ -45,18 +43,16 @@ func parseViewMode(s string) viewMode {
 	return viewOpen
 }
 
-// next is the view v switches to.
 func (v viewMode) next() viewMode {
 	return viewModes[(int(v)+1)%len(viewModes)]
 }
 
-// includeDone reports whether the view needs finished issues fetched. The
-// digest does: a finished issue can get a comment, and an issue that just
-// moved to done is a change.
+// The digest needs finished issues: a finished issue can get a comment, and a
+// move to done is a change.
 func (v viewMode) includeDone() bool { return v != viewOpen }
 
-// switchView moves to the next view. It fetches again only when the next
-// view needs finished issues the loaded board lacks.
+// Fetches again only when the next view needs finished issues the loaded board
+// lacks.
 func (m Model) switchView() (tea.Model, tea.Cmd) {
 	m.view = m.view.next()
 	m.saveView()
@@ -69,10 +65,9 @@ func (m Model) switchView() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// captureDigest fixes which issues the digest shows and in what order:
-// those waiting on me or changed since I last looked, ranked by
-// domain.Interest. An issue stays until the next load or view switch, so
-// opening it (which marks it read) does not pull it from under the cursor.
+// Fixes the digest issues and order (domain.Interest) until the next load or
+// view switch, so opening one (which marks it read) does not pull it from
+// under the cursor.
 func (m *Model) captureDigest() {
 	m.digest = map[string]int{}
 	if m.view != viewDigest {
@@ -86,8 +81,7 @@ func (m *Model) captureDigest() {
 	}
 }
 
-// digestIssues keeps the captured digest issues, most interesting first;
-// equal ones keep board rank.
+// Equal ones keep board rank.
 func (m Model) digestIssues(issues []domain.Issue) []domain.Issue {
 	var out []domain.Issue
 	for _, is := range issues {
@@ -101,8 +95,6 @@ func (m Model) digestIssues(issues []domain.Issue) []domain.Issue {
 	return out
 }
 
-// refreshItem is one entry of the refresh summary: an issue that changed,
-// appeared or left between two loads.
 type refreshItem struct {
 	issue   domain.Issue
 	change  domain.Change
@@ -110,7 +102,7 @@ type refreshItem struct {
 	removed bool
 }
 
-// rank orders the summary: like the digest, then new issues, then gone.
+// Like the digest, then new issues, then gone.
 func (r refreshItem) rank() int {
 	switch {
 	case r.removed:
@@ -121,10 +113,9 @@ func (r refreshItem) rank() int {
 	return domain.Interest(r.change, false)
 }
 
-// refreshChanges compares the board before and after a refresh. Each old
-// issue serves as the snapshot, so the summary covers only what happened
-// between the two loads, whatever was marked read. me is my accountId: my
-// own comments are no news.
+// Each old issue serves as the snapshot, so the summary covers only what
+// happened between the two loads, whatever was marked read. My own comments
+// are no news.
 func refreshChanges(before, after []domain.Issue, me string) []refreshItem {
 	old := make(map[string]domain.Issue, len(before))
 	for _, is := range before {
@@ -152,8 +143,6 @@ func refreshChanges(before, after []domain.Issue, me string) []refreshItem {
 	return out
 }
 
-// showRefreshSummary opens the summary after a refresh, or says nothing
-// changed.
 func (m *Model) showRefreshSummary(before []domain.Issue) {
 	items := refreshChanges(before, m.board.Issues, m.board.Me)
 	if len(items) == 0 {
@@ -163,8 +152,7 @@ func (m *Model) showRefreshSummary(before []domain.Issue) {
 	m.dialog = dialog{kind: dialogRefresh, refresh: items}
 }
 
-// handleRefreshSummary moves through the summary; enter jumps to the
-// chosen issue, esc closes. Other keys do nothing.
+// Other keys do nothing.
 func (m Model) handleRefreshSummary(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &m.dialog
 	if m.scrollPreview(msg) {
@@ -192,8 +180,8 @@ func (m Model) handleRefreshSummary(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// revealIssue puts the cursor on an issue, unfolding its group when it is
-// folded; false when the issue is not in the current view or filter.
+// Unfolds the issue's group; false when the issue is not in the current view
+// or filter.
 func (m *Model) revealIssue(issueKey string) bool {
 	if m.list.cursorToIssue(issueKey) {
 		return true
@@ -209,9 +197,7 @@ func (m *Model) revealIssue(issueKey string) bool {
 	return false
 }
 
-// refreshSummaryView draws the refresh summary: per issue its key and what
-// changed, the summary below it. It scrolls when the list is taller than
-// the screen allows.
+// Scrolls when the list is taller than the screen allows.
 func (m Model) refreshSummaryView() string {
 	d := m.dialog
 	keyStyle, muted := st.TitleAccent, st.PopupMuted
@@ -240,8 +226,7 @@ func (m Model) refreshSummaryView() string {
 		[]span{{"j/k", keyStyle}, {" choose  ", muted}, {"enter", keyStyle}, {" go to  ", muted}, {"esc", keyStyle}, {" close", muted}})
 }
 
-// refreshBrief says in a few words what happened to an item: the status
-// move first, then the other changes.
+// Status move first, then the other changes.
 func refreshBrief(it refreshItem, moved string) []span {
 	muted := st.PopupMuted
 	switch {

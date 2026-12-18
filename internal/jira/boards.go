@@ -8,19 +8,18 @@ import (
 	"strings"
 )
 
-// BoardRef is a board found by SearchBoards.
 type BoardRef struct {
 	ID      int
 	Name    string
 	Scrum   bool
-	Project string // project key, e.g. "WEB"; empty for boards without one
+	Project string // project key; empty for boards without one
 }
 
-// maxBoardResults caps one search; the picker shows a short list anyway.
+// The picker shows a short list anyway.
 const maxBoardResults = 50
 
-// projectKeyPattern matches text that could be a project key, so a search
-// for "GOUD" also finds boards of project GOUD whatever their name.
+// A query that could be a project key also finds that project's boards,
+// whatever their name.
 var projectKeyPattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{1,9}$`)
 
 type boardListDTO struct {
@@ -34,8 +33,6 @@ type boardListDTO struct {
 	} `json:"values"`
 }
 
-// SearchBoards finds boards whose name contains query (case ignored), plus
-// the boards of the project with that key when query looks like one.
 // Read-only: two GETs at most.
 func (c *Client) SearchBoards(ctx context.Context, query string) ([]BoardRef, error) {
 	query = strings.TrimSpace(query)

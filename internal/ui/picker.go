@@ -12,16 +12,14 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// picker is the start screen: recent boards, a search in Jira, or a board
-// id typed in. Forgetting a board only changes jiraffe's own history. A scrum
-// board with more than one open sprint asks which sprint to show.
+// Forgetting a board only changes jiraffe's own history. A scrum board with
+// more than one open sprint asks which sprint to show.
 type picker struct {
 	launch Launcher
 	now    func() time.Time
 
 	recent []BoardRef
-	// results holds the last search; query is what it searched for. With
-	// an empty query the recent list shows.
+	// With an empty query the recent list shows.
 	results []BoardRef
 	query   string
 	// seq numbers searches, so a slow answer to an older one is dropped.
@@ -33,15 +31,15 @@ type picker struct {
 
 	cursor int
 
-	// pick is the board whose sprints are loading or listed; zero when
-	// none. sprintSeq drops the answer for a board the user left.
+	// pick is the board whose sprints are loading or listed; zero when none.
+	// sprintSeq drops the answer for a board the user left.
 	pick          BoardRef
 	sprints       []SprintRef
 	sprintSeq     int
 	sprintCursor  int
 	loadingSprint bool
 
-	// forget is the board waiting for its y/n; zero when none.
+	// Zero when none.
 	forget BoardRef
 	status string
 
@@ -72,7 +70,7 @@ func newPicker(l Launcher) picker {
 	return picker{launch: l, now: time.Now, input: in}
 }
 
-// reset clears a search and popup, for coming back from a board.
+// For coming back from a board.
 func (p picker) reset() picker {
 	p.results, p.query, p.typing, p.forget, p.status = nil, "", false, BoardRef{}, ""
 	p.cursor = 0
@@ -88,7 +86,6 @@ func (p picker) resize(w, h int) picker {
 	return p
 }
 
-// Init loads the recent list.
 func (p picker) Init() tea.Cmd {
 	list := p.launch.Recent
 	if list == nil {
@@ -100,7 +97,6 @@ func (p picker) Init() tea.Cmd {
 	}
 }
 
-// shown is the list on screen: search results, or the recent boards.
 func (p picker) shown() []BoardRef {
 	if p.query != "" {
 		return p.results
@@ -196,7 +192,6 @@ func (p picker) handleKey(msg tea.KeyPressMsg) (picker, tea.Cmd) {
 		p.input.SetValue(p.query)
 		return p, p.input.Focus()
 	case len(k) == 1 && k[0] >= '0' && k[0] <= '9':
-		// A digit starts typing a board id.
 		p.typing = true
 		p.input.SetValue(k)
 		p.input.CursorEnd()
@@ -209,8 +204,6 @@ func (p picker) handleKey(msg tea.KeyPressMsg) (picker, tea.Cmd) {
 	return p, nil
 }
 
-// handleTyping edits the search line: enter opens a board id or searches,
-// esc stops typing.
 func (p picker) handleTyping(msg tea.KeyPressMsg) (picker, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
@@ -253,8 +246,6 @@ func (p picker) search(text string) (picker, tea.Cmd) {
 	}
 }
 
-// choose opens board b, or first loads its open sprints so the user can
-// pick one.
 func (p picker) choose(b BoardRef) (picker, tea.Cmd) {
 	if p.launch.Sprints == nil {
 		return p, openCmd(b.ID, 0)
@@ -272,16 +263,13 @@ func openCmd(id, sprint int) tea.Cmd {
 	return func() tea.Msg { return openBoardMsg{id: id, sprint: sprint} }
 }
 
-// leaveSprints goes back from the sprint list to the boards; a sprint
-// lookup still running is dropped.
+// A sprint lookup still running is dropped.
 func (p picker) leaveSprints() picker {
 	p.sprintSeq++
 	p.pick, p.sprints, p.sprintCursor, p.loadingSprint = BoardRef{}, nil, 0, false
 	return p
 }
 
-// handleSprintKey moves through the sprints of the chosen board: enter
-// opens one, esc goes back to the boards.
 func (p picker) handleSprintKey(k string) (picker, tea.Cmd) {
 	switch {
 	case k == "q":
@@ -298,8 +286,6 @@ func (p picker) handleSprintKey(k string) (picker, tea.Cmd) {
 	return p, nil
 }
 
-// answerForget takes the y/n for forgetting a board in jiraffe: n or esc
-// keeps it, other keys do nothing.
 func (p picker) answerForget(k string) (picker, tea.Cmd) {
 	yes, decided := answer(k)
 	if !decided {
@@ -326,7 +312,6 @@ func boardLabel(b BoardRef) string {
 	return b.Name
 }
 
-// View draws the start screen.
 func (p picker) View() tea.View {
 	v := tea.NewView(p.content())
 	v.AltScreen = true
@@ -359,7 +344,6 @@ func (p picker) content() string {
 	return overlay(screen, p.forgetDialog(), p.width, p.height)
 }
 
-// boardLines lists the recent boards or the search results.
 func (p picker) boardLines() []string {
 	var lines []string
 	list := p.shown()
@@ -381,14 +365,12 @@ func (p picker) boardLines() []string {
 	return lines
 }
 
-// sprintLines lists the open sprints of the chosen board.
 func (p picker) sprintLines() []string {
 	lines := []string{st.Section.Render(fmt.Sprintf("Sprints of %s · %d", boardLabel(p.pick), p.pick.ID))}
 	if p.loadingSprint {
 		return append(lines, st.Faint.Render("  loading sprints…"))
 	}
-	// Show only the rows that fit, around the cursor: title, blank line,
-	// section line and footer take four.
+	// Title, blank line, section line and footer take four rows.
 	from, to := window(len(p.sprints), p.sprintCursor, p.height-4)
 	for i := from; i < to; i++ {
 		sp := p.sprints[i]
@@ -409,8 +391,8 @@ func (p picker) sprintLines() []string {
 	return lines
 }
 
-// window returns the rows [from, to) of n to show in room lines, keeping
-// cursor in view. room 0 or less (size not known yet) shows them all.
+// window returns rows [from, to) of n that fit in room lines around cursor.
+// room <= 0 (size not known yet) shows them all.
 func window(n, cursor, room int) (from, to int) {
 	if room <= 0 || n <= room {
 		return 0, n
@@ -459,8 +441,7 @@ func (p picker) footer() string {
 	return keyLine(p.width, hints, []hint{{"q", "quit"}})
 }
 
-// forgetDialog asks y/n before forgetting a board; it says Jira is not
-// touched, since "remove a board" could read as deleting it.
+// Says Jira is not touched, since "remove a board" could read as deleting it.
 func (p picker) forgetDialog() string {
 	keyStyle, muted := st.TitleAccent, st.PopupMuted
 	b := p.forget

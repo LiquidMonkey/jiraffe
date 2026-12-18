@@ -17,7 +17,6 @@ func env(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
-// files serves file contents by path; other paths do not exist.
 func files(m map[string]string) func(string) ([]byte, error) {
 	return func(p string) ([]byte, error) {
 		s, ok := m[p]

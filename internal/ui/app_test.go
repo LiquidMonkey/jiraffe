@@ -33,7 +33,6 @@ func testBoard(n int) Board {
 	return Board{Issues: issues, Total: n}
 }
 
-// send applies messages in order and returns the resulting model.
 func send(t *testing.T, m tea.Model, msgs ...tea.Msg) Model {
 	t.Helper()
 	for _, msg := range msgs {
@@ -61,7 +60,6 @@ func press(s string) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: s}
 }
 
-// fakeSource is an in-memory Source.
 type fakeSource struct {
 	board Board
 	err   error

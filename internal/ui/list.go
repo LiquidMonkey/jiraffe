@@ -16,37 +16,29 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
-// rowIndent indents issue rows under their group header; it holds the two
-// markers (! waits on me, then changed).
+// Holds the two markers: ! waits on me, then changed.
 const rowIndent = 2
 
-// tier is how much the list shows per issue. It is picked from the list's
-// own width, so a narrow pane beside the details gets the narrow layout
-// too (see docs/adr/0006-layout-for-small-terminals.md).
+// Picked from the list's own width, so a narrow pane beside the details gets
+// the narrow layout too (ADR 0006).
 type tier int
 
 const (
-	// tierWide: key, status, signal, full assignee, summary.
 	tierWide tier = iota
-	// tierMedium: shorter status and signal, assignee's first name.
 	tierMedium
-	// tierCompact: status as a glyph, assignee as initials.
 	tierCompact
-	// tierStacked: two lines per issue, summary on the second.
 	tierStacked
-	// tierMini: key, status glyph and signal only; for the narrow strip
-	// beside zoomed details.
+	// For the narrow strip beside zoomed details.
 	tierMini
 )
 
-// Smallest list width of each tier.
+// Minimum list width (not terminal width) per tier.
 const (
 	wideMinWidth    = 100
 	mediumMinWidth  = 72
 	compactMinWidth = 52
 )
 
-// tierFor picks the tier for a list width.
 func tierFor(width int) tier {
 	switch {
 	case width >= wideMinWidth:
@@ -59,7 +51,6 @@ func tierFor(width int) tier {
 	return tierStacked
 }
 
-// row is one entry of the list: a group header or an issue.
 type row struct {
 	header    bool
 	group     string // group name, set on headers and issues
@@ -70,7 +61,6 @@ type row struct {
 	needed    bool   // issues: waiting on me
 }
 
-// listModel is a scrolling list of grouped issues with a cursor.
 type listModel struct {
 	rows          []row
 	me            string // my accountId, to highlight my issues
@@ -79,28 +69,24 @@ type listModel struct {
 	width, height int // height includes the column header line, if any
 	focused       bool
 	keys          table.KeyMap
-	// changed holds what changed on issues since I last saw them, shared
-	// with the model so clearing one shows at once. mark is the glyph for
-	// a content change, moved the one for a status change.
+	// changed is shared with the model so clearing an entry shows at once. mark
+	// is the content-change glyph, moved the status-change one.
 	changed     map[string]domain.Change
 	mark, moved string
-	// nerd picks Nerd Font status glyphs.
-	nerd bool
-	// mini forces tierMini (details zoomed beside the list); noAssignee
-	// drops the assignee column, as when grouped by assignee.
+	nerd        bool
+	// mini forces tierMini (details zoomed beside the list); noAssignee drops the
+	// assignee column (grouped by assignee).
 	mini       bool
 	noAssignee bool
 	// keyWidth fits the longest issue key in rows.
 	keyWidth int
-	// empty is what an empty list says.
-	empty string
+	empty    string
 }
 
 func newList(km keymap.Map) listModel {
 	return listModel{keys: navKeyMap(km), focused: true}
 }
 
-// tier is the list's current layout.
 func (l listModel) tier() tier {
 	if l.mini {
 		return tierMini
@@ -108,8 +94,7 @@ func (l listModel) tier() tier {
 	return tierFor(l.width)
 }
 
-// setRows replaces the rows, keeping the cursor on the same issue or group
-// header when it is still present.
+// Keeps the cursor on the same issue or group header when still present.
 func (l *listModel) setRows(rows []row) {
 	var prev row
 	hadPrev := l.cursor >= 0 && l.cursor < len(l.rows)
@@ -141,13 +126,11 @@ func (l *listModel) setSize(width, height int) {
 	l.clamp()
 }
 
-// hasHeader reports whether the list draws a column header line.
 func (l listModel) hasHeader() bool {
 	t := l.tier()
 	return t != tierStacked && t != tierMini
 }
 
-// bodyLines is how many lines the rows get.
 func (l listModel) bodyLines() int {
 	if l.hasHeader() {
 		return max(1, l.height-1)
@@ -155,7 +138,6 @@ func (l listModel) bodyLines() int {
 	return max(1, l.height)
 }
 
-// rowLines is how many lines row i takes.
 func (l listModel) rowLines(i int) int {
 	if l.tier() == tierStacked && !l.rows[i].header {
 		return 2
@@ -163,7 +145,7 @@ func (l listModel) rowLines(i int) int {
 	return 1
 }
 
-// visibleRows is about how many rows fit, for paging.
+// Approximate: stacked rows take two lines. For paging.
 func (l listModel) visibleRows() int {
 	if l.tier() == tierStacked {
 		return max(1, l.bodyLines()/2)
@@ -171,8 +153,7 @@ func (l listModel) visibleRows() int {
 	return l.bodyLines()
 }
 
-// clamp keeps the cursor in range and on screen, and keeps the end of the
-// list from leaving blank lines when it could show more rows.
+// Also keeps the list end from leaving blank lines when more rows could show.
 func (l *listModel) clamp() {
 	l.cursor = min(max(l.cursor, 0), max(len(l.rows)-1, 0))
 	if len(l.rows) == 0 {
@@ -184,17 +165,15 @@ func (l *listModel) clamp() {
 	if l.cursor < l.offset {
 		l.offset = l.cursor
 	}
-	// Scroll down until the cursor row fits.
 	for l.offset < l.cursor && l.span(l.offset, l.cursor) > avail {
 		l.offset++
 	}
-	// Pull earlier rows back while everything from offset to the end fits.
 	for l.offset > 0 && l.span(l.offset-1, len(l.rows)-1) <= avail {
 		l.offset--
 	}
 }
 
-// span counts the lines of rows from through to, inclusive.
+// Inclusive of to.
 func (l listModel) span(from, to int) int {
 	n := 0
 	for i := from; i <= to; i++ {
@@ -208,8 +187,7 @@ func (l *listModel) move(n int) {
 	l.clamp()
 }
 
-// moveIssue moves the cursor to the next (dir 1) or previous (dir -1)
-// issue, skipping group headers; it reports whether it moved.
+// dir is 1 or -1; skips group headers; reports whether it moved.
 func (l *listModel) moveIssue(dir int) bool {
 	for i := l.cursor + dir; i >= 0 && i < len(l.rows); i += dir {
 		if !l.rows[i].header {
@@ -221,8 +199,7 @@ func (l *listModel) moveIssue(dir int) bool {
 	return false
 }
 
-// position returns the cursor's issue number among the issue rows, from 1,
-// and the number of issue rows; 0 when the cursor is on a header.
+// n is 1-based, 0 when the cursor is on a header.
 func (l listModel) position() (n, total int) {
 	for i, r := range l.rows {
 		if r.header {
@@ -236,7 +213,7 @@ func (l listModel) position() (n, total int) {
 	return n, total
 }
 
-// update handles navigation keys; it reports whether the key was used.
+// Reports whether the key was used.
 func (l *listModel) update(msg tea.KeyPressMsg) bool {
 	vis := l.visibleRows()
 	switch {
@@ -262,7 +239,6 @@ func (l *listModel) update(msg tea.KeyPressMsg) bool {
 	return true
 }
 
-// current returns the row under the cursor.
 func (l listModel) current() (row, bool) {
 	if l.cursor < 0 || l.cursor >= len(l.rows) {
 		return row{}, false
@@ -270,7 +246,6 @@ func (l listModel) current() (row, bool) {
 	return l.rows[l.cursor], true
 }
 
-// selectedIssue returns the issue under the cursor, if the cursor is on one.
 func (l listModel) selectedIssue() (domain.Issue, bool) {
 	r, ok := l.current()
 	if !ok || r.header {
@@ -279,7 +254,6 @@ func (l listModel) selectedIssue() (domain.Issue, bool) {
 	return r.issue, true
 }
 
-// cursorToGroup moves the cursor to the header of the named group.
 func (l *listModel) cursorToGroup(group string) {
 	for i, r := range l.rows {
 		if r.header && r.group == group {
@@ -290,8 +264,7 @@ func (l *listModel) cursorToGroup(group string) {
 	}
 }
 
-// cursorToIssue moves the cursor to an issue's row; false when no row
-// shows it.
+// false when no row shows it.
 func (l *listModel) cursorToIssue(issueKey string) bool {
 	for i, r := range l.rows {
 		if !r.header && r.issue.Key == issueKey {
@@ -303,17 +276,16 @@ func (l *listModel) cursorToIssue(issueKey string) bool {
 	return false
 }
 
-// column is one fixed-width column; the summary takes what is left.
+// The summary takes the width the fixed columns leave.
 type column struct {
 	head  string
 	width int
 	cell  func(r row) string
-	// assignee marks the assignee column, which noAssignee drops.
+	// Dropped by noAssignee.
 	assignee bool
 }
 
-// columns lists the fixed columns of the current tier, and the summary's
-// minimum width (0: no summary column).
+// A summary minimum of 0 means no summary column.
 func (l listModel) columns() ([]column, int) {
 	keyCol := column{head: "Key", width: l.keyWidth, cell: func(r row) string { return st.Key.Render(r.issue.Key) }}
 	status := func(w int) column {
@@ -348,7 +320,6 @@ func (l listModel) columns() ([]column, int) {
 	return cols, summary
 }
 
-// summaryWidth is what the fixed columns leave for the summary.
 func (l listModel) summaryWidth(cols []column, minWidth int) int {
 	used := rowIndent
 	for _, c := range cols {
@@ -357,8 +328,7 @@ func (l listModel) summaryWidth(cols []column, minWidth int) int {
 	return max(minWidth, l.width-used)
 }
 
-// view renders the column header line and the visible rows, padded to the
-// list's height so panes beside it line up.
+// Padded to the list's height so panes beside it line up.
 func (l listModel) view() string {
 	lines := make([]string, 0, l.height)
 	cols, minSummary := l.columns()
@@ -389,7 +359,6 @@ func (l listModel) view() string {
 	return strings.Join(lines[:max(l.height, 0)], "\n")
 }
 
-// renderRow returns the lines of one row: one, or two when stacked.
 func (l listModel) renderRow(r row, selected bool, cols []column, minSummary int) []string {
 	var lines []string
 	switch {
@@ -424,8 +393,6 @@ func (l listModel) renderRow(r row, selected bool, cols []column, minSummary int
 	return lines
 }
 
-// stackedRow is an issue on two lines: markers, key, status glyph and
-// status, with signal and initials on the right; then the summary.
 func (l listModel) stackedRow(r row) []string {
 	is := r.issue
 	left := l.markers(r) + st.Key.Render(is.Key) + " " + l.statusGlyph(is) + " " + l.statusCell(is)
@@ -444,8 +411,7 @@ func (l listModel) stackedRow(r row) []string {
 	return []string{fit(first, l.width), fit("    "+is.Summary, l.width)}
 }
 
-// markers is the two-column indent: ! waits on me, then changed. A status
-// change shows next to the status (statusCell, glyphCell).
+// A status change shows next to the status instead (statusCell, glyphCell).
 func (l listModel) markers(r row) string {
 	needed, changed := " ", " "
 	if r.needed {
@@ -457,8 +423,7 @@ func (l listModel) markers(r row) string {
 	return needed + changed
 }
 
-// movedStyle colours a status move by how interesting it is: reopened
-// (left done) stands out, a move forward is faint.
+// Reopened (left done) stands out; a move forward is faint.
 func movedStyle(c domain.Change) lipgloss.Style {
 	switch {
 	case c.Reopened():
@@ -469,8 +434,7 @@ func movedStyle(c domain.Change) lipgloss.Style {
 	return st.Moved
 }
 
-// statusCell is the issue's status; when it changed since I last saw the
-// issue, the move mark and the old status go first: "⇄ Done→To do".
+// After a status change since I last saw the issue: "⇄ Done→To do".
 func (l listModel) statusCell(is domain.Issue) string {
 	now := st.statusStyle(is.StatusCategory).Render(is.Status)
 	c := l.changed[is.Key]
@@ -484,12 +448,9 @@ func (l listModel) statusCell(is domain.Issue) string {
 	return movedStyle(c).Render(l.moved) + " " + from + st.Faint.Render("→") + now
 }
 
-// maxMoveExtra caps how much wider the status column gets to show old
-// statuses.
+// Cap on how much old statuses widen the status column.
 const maxMoveExtra = 16
 
-// statusWidth is the status column's width: base, widened up to
-// maxMoveExtra so a shown status move fits.
 func (l listModel) statusWidth(base int) int {
 	w := base
 	for _, r := range l.rows {
@@ -501,9 +462,8 @@ func (l listModel) statusWidth(base int) int {
 	return min(w, base+maxMoveExtra)
 }
 
-// glyphCell is the status glyph of the tiers without a status name. A
-// status move shows as the old glyph, an arrow coloured by direction, and
-// the new glyph: "○→◐". With no old category, the move mark goes first.
+// A status move shows as "○→◐", the arrow coloured by direction. With no old
+// category, the move mark goes first.
 func (l listModel) glyphCell(is domain.Issue) string {
 	now := l.statusGlyph(is)
 	c := l.changed[is.Key]
@@ -517,8 +477,7 @@ func (l listModel) glyphCell(is domain.Issue) string {
 	return from + movedStyle(c).Render("→") + now
 }
 
-// glyphWidth is the glyph column's width: one glyph, wider while a shown
-// issue has a status move.
+// Wider while a shown issue has a status move.
 func (l listModel) glyphWidth() int {
 	w := 1
 	for _, r := range l.rows {
@@ -530,7 +489,6 @@ func (l listModel) glyphWidth() int {
 	return w
 }
 
-// statusGlyph is the status category as one coloured glyph.
 func (l listModel) statusGlyph(is domain.Issue) string {
 	g := StatusToDoGlyph
 	switch is.StatusCategory {
@@ -542,8 +500,7 @@ func (l listModel) statusGlyph(is domain.Issue) string {
 	return st.statusStyle(is.StatusCategory).Render(g.For(l.nerd))
 }
 
-// assignee is the issue's assignee, shortened by short (nil: in full),
-// highlighted when it is me and a dash when unassigned.
+// short nil means in full. Highlighted when it is me, a dash when unassigned.
 func (l listModel) assignee(is domain.Issue, short func(string) string) string {
 	name := is.Assignee
 	switch {
@@ -558,7 +515,6 @@ func (l listModel) assignee(is domain.Issue, short func(string) string) string {
 	return name
 }
 
-// firstName is the first word of a display name.
 func firstName(name string) string {
 	if f := strings.Fields(name); len(f) > 0 {
 		return f[0]
@@ -566,8 +522,8 @@ func firstName(name string) string {
 	return name
 }
 
-// initials is the first letter of the first and last word of a display
-// name, or the first two letters of a one-word name.
+// First letters of the first and last word; a one-word name gives its first
+// two letters.
 func initials(name string) string {
 	f := strings.Fields(name)
 	switch len(f) {
@@ -581,7 +537,7 @@ func initials(name string) string {
 	return string(unicode.ToUpper(first[0])) + string(unicode.ToUpper(last[0]))
 }
 
-// fit truncates s to width w (adding "…") and pads it with spaces to w.
+// Adds "…" when truncating, then pads to w.
 func fit(s string, w int) string {
 	if w <= 0 {
 		return ""
@@ -593,8 +549,6 @@ func fit(s string, w int) string {
 	return s
 }
 
-// buildRows turns groups into list rows. isCollapsed decides per group;
-// attn gives each issue's coloured signal and whether it waits on me.
 func buildRows(groups []domain.Group, isCollapsed func(domain.Group) bool, attn func(domain.Issue) (styled string, needed bool)) []row {
 	var rows []row
 	for _, g := range groups {

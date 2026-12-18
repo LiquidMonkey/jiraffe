@@ -1,9 +1,5 @@
-// Package config loads jiraffe's settings from an optional YAML file and the
-// environment.
-//
-// The API token itself is never read from the file. It comes from the
-// environment (JIRA_API_TOKEN), or from token_command: a command that asks
-// a password manager for it, run by package tokencmd once jiraffe is up.
+// The API token is never read from the file: only from JIRA_API_TOKEN or
+// token_command, which package tokencmd runs once jiraffe is up (ADR 0015).
 package config
 
 import (
@@ -25,28 +21,25 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
-// Environment variable names.
 const (
-	EnvURL   = "JIRA_URL"
-	EnvEmail = "JIRA_EMAIL"
-	EnvToken = "JIRA_API_TOKEN"
-	// EnvConfig overrides the config file path.
+	EnvURL    = "JIRA_URL"
+	EnvEmail  = "JIRA_EMAIL"
+	EnvToken  = "JIRA_API_TOKEN"
 	EnvConfig = "JIRAFFE_CONFIG"
 )
 
-// Defaults for settings the file may leave out.
 var (
 	DefaultInternalGroupPrefixes = []string{"flink-"}
 	DefaultPOGroups              = []string{"flink-product-owner"}
 )
 
-// DefaultFile is the config file --init-config writes: every key with its
-// default value, so a user changes settings instead of looking them up.
+// Written by --init-config: every key at its default, so a user changes
+// settings instead of looking them up.
 //
 //go:embed default.yaml
 var DefaultFile []byte
 
-// Edits jiraffe may write to Jira, as named in allow_edits.
+// Values of allow_edits.
 const (
 	EditAssign = "assign"
 	EditStatus = "status"
@@ -54,73 +47,50 @@ const (
 
 var knownEdits = []string{EditAssign, EditStatus}
 
-// Themes are the values of the theme setting, default first. The UI
-// package defines the same names (ui.ThemeNames); a test keeps them equal.
+// Default first. ui.ThemeNames holds the same names; a test keeps them equal.
 var Themes = []string{"ansi", "catppuccin-latte", "catppuccin-frappe", "catppuccin-macchiato", "catppuccin-mocha"}
 
-// Layouts are the values of the layout setting, default first:
-//
-//	auto      split when wide, portrait when narrow and tall, else one pane
-//	split     list and details side by side whenever there is room
-//	portrait  details below the list whenever there is room
-//	single    one pane at a time
+// Default first.
 var Layouts = []string{"auto", "split", "portrait", "single"}
 
-// DefaultStaleDays is how long an issue may sit in an active status before
-// it is flagged as stale.
 const DefaultStaleDays = 5
 
-// Config holds everything jiraffe needs.
 type Config struct {
-	BaseURL string // e.g. https://example.atlassian.net, no trailing slash
+	BaseURL string // no trailing slash
 	Email   string
-	// Token is JIRA_API_TOKEN. When it is empty, TokenCommand is the
-	// command that prints the token (docs/adr/0015-token-command.md).
+	// Empty Token: TokenCommand prints the token (ADR 0015).
 	Token        string
 	TokenCommand string
 
-	// InternalGroupPrefixes marks a Jira user as an internal colleague when
-	// one of their groups starts with any of these.
+	// A user is internal when one of their groups has one of these prefixes.
 	InternalGroupPrefixes []string
-	// POGroups marks a Jira user as product owner; checked before the
-	// internal prefixes. Users matching neither are treated as PO too.
-	POGroups []string
-	// StaleDays flags issues in an active status for this many days or more.
+	// Checked before InternalGroupPrefixes. Users matching neither are
+	// treated as PO too.
+	POGroups  []string
 	StaleDays int
-	// Browser is the command that opens issue URLs, e.g. ["wslview"]; the
-	// URL replaces "{url}" or is appended. Empty means auto-detect.
+	// Empty means auto-detect.
 	Browser []string
-	// NerdFont draws Nerd Font glyphs; off by default, since without the
-	// font they render as boxes.
+	// Off by default: without the font, glyphs render as boxes.
 	NerdFont bool
-	// AllowAssign (allow_edits: [assign]) enables assigning an issue to
-	// yourself. Off by default, so jiraffe stays read-only.
+	// allow_edits: [assign]. Off by default, so jiraffe stays read-only.
 	AllowAssign bool
-	// AllowTransition (allow_edits: [status]) enables changing an issue's
-	// status through a workflow transition. Off by default.
+	// allow_edits: [status].
 	AllowTransition bool
-	// RecentBoards remembers opened boards for the start screen;
-	// TrackChanges marks issues changed since you last saw them. Both on
-	// by default; both off means jiraffe writes no state file.
-	RecentBoards bool
-	TrackChanges bool
-	// RefreshSummary lists what changed after a refresh (R) in a popup.
-	// On by default.
+	// Both off means jiraffe writes no state file.
+	RecentBoards   bool
+	TrackChanges   bool
 	RefreshSummary bool
-	// Theme names the colour theme (one of Themes); Layout how the list
-	// and details share the screen (one of Layouts).
-	Theme  string
-	Layout string
-	// GroupBy is how a board groups its issues when it opens for the
-	// first time; a board remembers the grouping you last chose on it.
+	Theme          string
+	Layout         string
+	// Only for a board's first open; after that a board keeps the grouping
+	// last chosen on it.
 	GroupBy domain.GroupBy
-	// Keys holds every rebindable action's keys: the defaults with the
-	// file's keybinding block laid over them.
+	// Defaults with the file's keybinding block laid over them.
 	Keys keymap.Map
 }
 
-// fileConfig is the YAML file's shape. Unknown keys are rejected, so a
-// token pasted into the file fails loudly instead of being used.
+// Unknown keys are rejected, so a token pasted into the file fails loudly
+// instead of being used.
 type fileConfig struct {
 	URL                   string   `yaml:"url"`
 	Email                 string   `yaml:"email"`
@@ -137,15 +107,13 @@ type fileConfig struct {
 	Theme                 string   `yaml:"theme"`
 	Layout                string   `yaml:"layout"`
 	GroupBy               string   `yaml:"group_by"`
-	// Keybinding maps context → action → keys; actions left out keep
-	// their default.
+	// context → action → keys; actions left out keep their default.
 	Keybinding map[string]map[string]keyList `yaml:"keybinding"`
-	// LegacyAllowAssign is the setting allow_edits replaced; it is only
-	// read to point at the new one.
+	// Replaced by allow_edits; read only to point at the new setting.
 	LegacyAllowAssign *bool `yaml:"allow_assign"`
 }
 
-// keyList is an action's keys: one key (o) or a list ([o, O]).
+// One key (o) or a list ([o, O]).
 type keyList []string
 
 func (k *keyList) UnmarshalYAML(n *yaml.Node) error {
@@ -161,8 +129,6 @@ func (k *keyList) UnmarshalYAML(n *yaml.Node) error {
 	return nil
 }
 
-// Path returns the config file path: $JIRAFFE_CONFIG, else
-// $XDG_CONFIG_HOME/jiraffe/config.yaml, else ~/.config/jiraffe/config.yaml.
 func Path(getenv func(string) string) string {
 	if p := getenv(EnvConfig); p != "" {
 		return p
@@ -174,19 +140,18 @@ func Path(getenv func(string) string) string {
 	return filepath.Join(base, "jiraffe", "config.yaml")
 }
 
-// Settings a SetupError can name as missing.
+// Values of SetupError.Missing.
 const (
 	SettingURL   = "url"
 	SettingEmail = "email"
 	SettingToken = "token"
 )
 
-// SetupError is a config that jiraffe cannot start with: settings missing
-// (Missing, in SettingURL, SettingEmail, SettingToken) or a file that does
-// not read or check out (Err). The UI turns it into a setup screen.
+// Either settings are Missing, or the file does not read or validate (Err).
+// The UI turns it into a setup screen.
 type SetupError struct {
 	Path    string
-	NoFile  bool // no config file at Path
+	NoFile  bool
 	Missing []string
 	Err     error
 }
@@ -214,10 +179,7 @@ func (e *SetupError) Error() string {
 
 func (e *SetupError) Unwrap() error { return e.Err }
 
-// Load reads the optional config file through readFile (os.ReadFile in
-// production), applies environment overrides through getenv (os.Getenv),
-// and reports every missing or invalid setting at once.
-// Every error is a *SetupError.
+// Reports all missing settings at once. Every error is a *SetupError.
 func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Config, error) {
 	cfg, err := load(getenv, readFile)
 	var se *SetupError
@@ -343,8 +305,7 @@ func orDefault(vals, def []string) []string {
 	return vals
 }
 
-// Init writes DefaultFile to the config path, creating its directory. It
-// never overwrites: an existing file is an error. It returns the path.
+// Never overwrites: an existing file is an error.
 func Init(getenv func(string) string) (string, error) {
 	path := Path(getenv)
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {

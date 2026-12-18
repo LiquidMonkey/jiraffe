@@ -6,8 +6,8 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// viewableImages are the image types Jira's media service renders inline.
-// GIF is left out: the thumbnail service drops the animation.
+// Types the thumbnail service renders inline. GIF is left out: the
+// thumbnail drops the animation.
 var viewableImages = map[string]bool{
 	"image/png":  true,
 	"image/jpeg": true,
@@ -15,11 +15,10 @@ var viewableImages = map[string]bool{
 	"image/bmp":  true,
 }
 
-// AttachmentURL returns the browser URL for an attachment on the site at
-// baseURL. The content endpoint always answers with "Content-Disposition:
-// attachment", so browsers download the file. For images it uses the
-// thumbnail endpoint instead: asked for a size larger than any screenshot,
-// it returns the original resolution inline, so the browser shows it.
+// Built from the configured site, never a URL from Jira. The content
+// endpoint always answers "Content-Disposition: attachment", so browsers
+// download. For images the thumbnail endpoint, asked for a size larger than
+// any screenshot, returns the original resolution inline.
 func AttachmentURL(baseURL string, a domain.Attachment) string {
 	id := url.PathEscape(a.ID)
 	if viewableImages[a.MimeType] {

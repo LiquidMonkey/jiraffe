@@ -1,5 +1,3 @@
-// Package browser opens URLs in the user's browser, including the Windows
-// default browser when running inside WSL.
 package browser
 
 import (
@@ -10,20 +8,17 @@ import (
 	"strings"
 )
 
-// URLPlaceholder in a configured command is replaced by the URL; without it
-// the URL is appended as the last argument.
+// Without a placeholder the URL is appended as the last argument.
 const URLPlaceholder = "{url}"
 
-// Env is what command selection needs from the system; injectable for tests.
+// Injectable for tests.
 type Env struct {
 	Getenv   func(string) string
 	LookPath func(string) (string, error)
 	GOOS     string
-	// IsWSL reports whether we run inside Windows Subsystem for Linux.
-	IsWSL bool
+	IsWSL    bool
 }
 
-// SystemEnv describes the running system.
 func SystemEnv() Env {
 	return Env{Getenv: os.Getenv, LookPath: exec.LookPath, GOOS: runtime.GOOS, IsWSL: detectWSL()}
 }
@@ -36,12 +31,8 @@ func detectWSL() bool {
 	return err == nil && strings.Contains(strings.ToLower(string(b)), "microsoft")
 }
 
-// Command returns the command line that opens url:
-//  1. the configured command, if any;
-//  2. the first entry of $BROWSER (a colon-separated list) that exists;
-//  3. WSL: wslview when installed, else rundll32.exe (Windows default
-//     browser, no shell involved so "&" in URLs is safe);
-//  4. macOS: open; other systems: xdg-open.
+// rundll32.exe opens the Windows default browser without a shell, so "&"
+// in URLs is safe.
 func Command(url string, configured []string, env Env) ([]string, error) {
 	if len(configured) > 0 {
 		return withURL(configured, url), nil
@@ -67,9 +58,8 @@ func Command(url string, configured []string, env Env) ([]string, error) {
 	return []string{"xdg-open", url}, nil
 }
 
-// fromBrowserEnv returns the first command in $BROWSER that is installed.
-// The variable is a colon-separated list by convention, and entries may use
-// "%s" for the URL; that is translated to URLPlaceholder.
+// $BROWSER is a colon-separated list by convention; entries may use "%s"
+// for the URL.
 func fromBrowserEnv(env Env) []string {
 	for _, entry := range strings.Split(env.Getenv("BROWSER"), ":") {
 		fields := strings.Fields(strings.ReplaceAll(entry, "%s", URLPlaceholder))
@@ -99,14 +89,13 @@ func withURL(cmd []string, url string) []string {
 	return out
 }
 
-// Opener opens URLs with a fixed configuration.
 type Opener struct {
 	Configured []string
 	Env        Env
 }
 
-// Open starts the browser without waiting for it, so the caller (a TUI)
-// never blocks. The child's output is discarded to keep the screen clean.
+// Does not wait, so the TUI never blocks. Child output is discarded to
+// keep the screen clean.
 func (o Opener) Open(url string) error {
 	argv, err := Command(url, o.Configured, o.Env)
 	if err != nil {

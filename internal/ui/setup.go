@@ -10,36 +10,29 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/config"
 )
 
-// Setup is the screen jiraffe shows instead of the boards when the config
-// cannot start it (*config.SetupError): what is missing or wrong, how to
-// fix it, and keys to create the config file, edit it and check again.
+// Setup is shown instead of the boards when the config cannot start jiraffe
+// (*config.SetupError).
 type Setup struct {
-	err *config.SetupError
-	// initConfig writes the default config file (config.Init) and returns
-	// its path.
+	err        *config.SetupError
 	initConfig func() (string, error)
-	// editor is $VISUAL or $EDITOR, split into words; empty hides e.
+	// $VISUAL or $EDITOR, split into words; empty hides e.
 	editor        []string
 	status        string
 	width, height int
-	// Retry is set when the user asked to check the config again; the
-	// program then quits so main can load the config anew.
+	// Retry: the user asked to check the config again; the program then quits
+	// so main can load the config anew.
 	Retry bool
 }
 
-// NewSetup returns the setup screen for err. editor is the editor command
-// ($VISUAL, else $EDITOR), "" when there is none.
+// editor is $VISUAL, else $EDITOR; "" when there is none.
 func NewSetup(err *config.SetupError, initConfig func() (string, error), editor string) Setup {
 	return Setup{err: err, initConfig: initConfig, editor: strings.Fields(editor)}
 }
 
-// editorDoneMsg reports that the editor closed.
 type editorDoneMsg struct{ err error }
 
-// Init does nothing: the screen waits for a key.
 func (s Setup) Init() tea.Cmd { return nil }
 
-// Update handles one message.
 func (s Setup) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -84,7 +77,6 @@ func (s Setup) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return s, nil
 }
 
-// View draws the screen.
 func (s Setup) View() tea.View {
 	v := tea.NewView(s.content())
 	v.AltScreen = true
@@ -138,7 +130,6 @@ func (s Setup) content() string {
 	return b.String()
 }
 
-// missingHelp explains a missing setting and where to get it.
 func missingHelp(setting string) []string {
 	key := func(k string) string { return st.Key.Bold(true).Render(k) }
 	switch setting {
@@ -156,7 +147,6 @@ func missingHelp(setting string) []string {
 	}
 }
 
-// keyLine lists the keys that work now.
 func (s Setup) keyLine() string {
 	k := func(key, what string) string { return st.HelpKey.Bold(true).Render(key) + " " + st.Faint.Render(what) }
 	var keys []string

@@ -6,8 +6,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// BoardRef is a board on the start screen: from the recent list or from a
-// search in Jira.
 type BoardRef struct {
 	ID         int
 	Name       string
@@ -16,33 +14,26 @@ type BoardRef struct {
 	LastOpened time.Time // recent list only
 }
 
-// SprintRef is an open sprint of a scrum board, offered on the start screen
-// when a board has more than one.
 type SprintRef struct {
 	ID     int
 	Name   string
 	Active bool // false for a future sprint
 }
 
-// Launcher is what the start screen needs from the caller.
 type Launcher struct {
-	// Open returns the source and history of a board. sprintID picks the
-	// sprint to show; 0 leaves the choice to the source.
+	// sprintID 0 leaves the choice to the source.
 	Open func(boardID, sprintID int) (Source, History)
-	// Sprints lists a board's open sprints, active first; nil for a kanban
-	// board. With more than one the start screen asks which to show. A nil
-	// func opens boards straight away.
+	// Sprints lists a board's open sprints, active first; nil for a kanban board.
+	// With more than one the start screen asks. A nil func opens boards straight away.
 	Sprints func(boardID int) ([]SprintRef, error)
-	// Recent lists recently opened boards; nil hides the list.
+	// nil hides the recent list.
 	Recent func() ([]BoardRef, error)
-	// Forget removes a board from jiraffe's own history (never Jira's);
-	// nil disables the d key.
+	// Forget touches jiraffe's own history, never Jira's; nil disables the d key.
 	Forget func(boardID int) error
-	// Search finds boards in Jira by name or project key (read-only).
+	// Read-only.
 	Search func(query string) ([]BoardRef, error)
 }
 
-// Root switches between the start screen (board picker) and one board.
 type Root struct {
 	launch Launcher
 	opts   Options
@@ -50,25 +41,22 @@ type Root struct {
 	picker  picker
 	board   Model
 	inBoard bool
-	// gen counts opened boards. A board's messages are tagged with it, so
-	// a slow load of a board the user already left is dropped.
+	// gen counts opened boards. A board's messages carry it, so a slow load of a
+	// board the user already left is dropped.
 	gen int
 
 	size tea.WindowSizeMsg
 }
 
-// boardMsg is a message from the board opened as generation gen.
 type boardMsg struct {
 	gen int
 	msg tea.Msg
 }
 
-// openBoardMsg asks the Root model to open a board, at sprint (0: the
-// source's default).
+// sprint 0: the source's default.
 type openBoardMsg struct{ id, sprint int }
 
-// NewRoot returns the app: board boardID, or the start screen when it is 0.
-// opts is the template for every board's options.
+// boardID 0 shows the start screen. opts is the template for every board's options.
 func NewRoot(l Launcher, opts Options, boardID int) Root {
 	opts.Back = true
 	r := Root{launch: l, opts: opts, picker: newPicker(l)}
@@ -86,7 +74,6 @@ func (r *Root) newBoard(id, sprint int) (Model, bool) {
 	return New(id, src, opts), true
 }
 
-// Init starts the board or the start screen.
 func (r Root) Init() tea.Cmd {
 	if r.inBoard {
 		return r.tag(r.board.Init())
@@ -94,7 +81,6 @@ func (r Root) Init() tea.Cmd {
 	return r.picker.Init()
 }
 
-// Update routes a message to the board or the start screen.
 func (r Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -143,7 +129,6 @@ func (r Root) updateBoard(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return r, r.tag(cmd)
 }
 
-// View shows the active screen.
 func (r Root) View() tea.View {
 	if r.inBoard {
 		return r.board.View()
@@ -151,9 +136,8 @@ func (r Root) View() tea.View {
 	return r.picker.View()
 }
 
-// tag wraps the board's commands so their messages carry the board's
-// generation. Batches are unpacked so each command is tagged; quitting
-// passes through.
+// tag stamps the board's generation on its messages. Batches are unpacked so
+// each command is tagged; quitting passes through.
 func (r Root) tag(cmd tea.Cmd) tea.Cmd {
 	return tagCmd(r.gen, cmd)
 }

@@ -13,16 +13,14 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// fakeHistory reports a fixed set of changed issues and records calls.
 type fakeHistory struct {
-	tracking bool
-	changed  []string
-	moved    []string // status changed only
-	reopened []string // status left done
-	err      error
-	opened   []string
-	seen     []string
-	// statusSeen records MarkStatusSeen.
+	tracking   bool
+	changed    []string
+	moved      []string // status changed only
+	reopened   []string // status left done
+	err        error
+	opened     []string
+	seen       []string
 	statusSeen []string
 	view       *[2]string // group by, view
 }
@@ -78,8 +76,7 @@ func (f *fakeHistory) MarkStatusSeen(issues ...domain.Issue) error {
 	return f.err
 }
 
-// historyModel loads attentionBoard with h; D-1 and D-3 changed. Assigning
-// is on, to test my own writes.
+// D-1 and D-3 changed. Assigning is on, to test my own writes.
 func historyModel(t *testing.T, h *fakeHistory) Model {
 	t.Helper()
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
@@ -91,7 +88,6 @@ func historyModel(t *testing.T, h *fakeHistory) Model {
 	return send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30}, loadedMsg{board: attentionBoard(now)})
 }
 
-// rowLine returns the list line of an issue, without colours.
 func rowLine(m Model, key string) string {
 	for _, line := range strings.Split(ansi.Strip(m.list.view()), "\n") {
 		if strings.Contains(line, key+" ") {
@@ -191,7 +187,6 @@ func TestDetailShowsStatusChange(t *testing.T) {
 	}
 }
 
-// has reports whether an issue has a change marker.
 func has(m Model, key string) bool {
 	_, ok := m.changed[key]
 	return ok

@@ -11,7 +11,6 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// arrangement is how the list and the details share the screen.
 type arrangement int
 
 const (
@@ -21,7 +20,7 @@ const (
 	arrFull                        // details only
 )
 
-// Layout setting values (config.Layouts).
+// Values of the layout setting (config.Layouts).
 const (
 	LayoutAuto     = "auto"
 	LayoutSplit    = "split"
@@ -29,18 +28,16 @@ const (
 	LayoutSingle   = "single"
 )
 
-// LayoutNames lists the layout setting's values, default first.
+// Default first.
 var LayoutNames = []string{LayoutAuto, LayoutSplit, LayoutPortrait, LayoutSingle}
 
-// Zoom levels of the details, stepped with + and _.
+// Details zoom, stepped with + and _.
 const (
 	zoomNormal = iota // list and details share the screen
 	zoomWide          // the list shrinks to a narrow strip or a few rows
 	zoomFull          // details only
 )
 
-// arrangement picks the layout from the terminal size, the layout setting
-// and the zoom.
 func (m Model) arrangement() arrangement {
 	if !m.detailOpen {
 		return arrList
@@ -69,13 +66,10 @@ func (m Model) arrangement() arrangement {
 	return arrFull
 }
 
-// compactChrome reports whether the terminal is too short for the blank
-// line under the title.
 func (m Model) compactChrome() bool {
 	return m.height < compactChromeHeight
 }
 
-// layout sizes every component to the terminal and current mode.
 func (m *Model) layout() {
 	arr := m.arrangement()
 	if arr == arrFull {
@@ -131,7 +125,6 @@ func (m *Model) layout() {
 	}
 }
 
-// View renders the whole screen.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.content())
 	v.AltScreen = true
@@ -182,8 +175,7 @@ func (m Model) content() string {
 	return overlay(fade(screen), box, m.width, m.height)
 }
 
-// span is a piece of dialog text with its own style; the line background
-// is added by panelLine, so a styled piece never resets it.
+// The line background comes from panelLine, so a styled piece never resets it.
 type span struct {
 	text  string
 	style lipgloss.Style
@@ -191,8 +183,7 @@ type span struct {
 
 func plain(text string) span { return span{text, st.PopupText} }
 
-// panelLine renders spans on background bg, indented by pad and filled to
-// width w, truncating the last span when the text is too long.
+// Truncates the last span when the text is too long.
 func panelLine(w, pad int, bg color.Color, spans ...span) string {
 	room := w - 2*pad
 	var b strings.Builder
@@ -210,7 +201,7 @@ func panelLine(w, pad int, bg color.Color, spans ...span) string {
 	return b.String()
 }
 
-// dialogView renders the open popup, or "" when none is open.
+// "" when no popup is open.
 func (m Model) dialogView() string {
 	d := m.dialog
 	if d.kind == dialogNone {
@@ -310,34 +301,27 @@ func (m Model) dialogView() string {
 	return ""
 }
 
-// closeKeys is a menu's key line: esc closes it.
 func closeKeys() []span {
 	return []span{{"esc", st.TitleAccent}, {" close", st.PopupMuted}}
 }
 
-// confirmKeys is a y/n confirmation's key line; yes names what y does.
+// yes names what y does.
 func confirmKeys(yes string) []span {
 	keyStyle, muted := st.TitleAccent, st.PopupMuted
 	return []span{{"y", keyStyle}, {" " + yes + "    ", muted}, {"n", keyStyle}, {"/", muted}, {"esc", keyStyle}, {" cancel", muted}}
 }
 
-// popup draws a dialog: a title badge, a card with the issue lines, the
-// menu or list lines, and a line of keys.
 func (m Model) popup(title string, card, items [][]span, keys []span) string {
 	return popupBox(m.width, title, card, items, keys)
 }
 
-// popupWidth is the width of a dialog on a screen width wide: at most 72,
-// else the screen less a column on each side.
 func popupWidth(width int) int {
 	return min(72, max(20, width-2))
 }
 
-// maxSummaryLines caps the issue summary in a dialog.
 const maxSummaryLines = 3
 
-// issueLines is a dialog's issue line: the key, then the summary wrapped
-// to the card, its later lines indented under the summary's start.
+// Later summary lines are indented under the summary's start.
 func issueLines(issueKey, summary string, popup int) [][]span {
 	keyStyle := st.TitleAccent
 	indent := ansi.StringWidth(issueKey) + 2
@@ -356,7 +340,6 @@ func issueLines(issueKey, summary string, popup int) [][]span {
 	return lines
 }
 
-// popupBox draws a dialog for a screen width wide.
 func popupBox(width int, title string, card, items [][]span, keys []span) string {
 	w := popupWidth(width)
 	th := st.th
@@ -385,7 +368,6 @@ func popupBox(width int, title string, card, items [][]span, keys []span) string
 	return strings.Join(lines, "\n")
 }
 
-// overlay draws box centred on top of screen.
 func overlay(screen, box string, width, height int) string {
 	x := max(0, (width-lipgloss.Width(box))/2)
 	y := max(0, (height-lipgloss.Height(box))/2)

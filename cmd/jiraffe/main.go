@@ -1,15 +1,3 @@
-// Command jiraffe shows a Jira board as a digest in the terminal.
-//
-// Usage:
-//
-//	jiraffe [--sprint <name|id>] [--plain [--all]] <board-id>
-//	jiraffe                      start screen: recent boards, board search
-//	jiraffe --glyphs
-//	jiraffe --init-config
-//	jiraffe --version
-//
-// Requires JIRA_API_TOKEN in the environment. JIRA_URL and JIRA_EMAIL come
-// from the environment or ~/.config/jiraffe/config.yaml.
 package main
 
 import (
@@ -37,11 +25,9 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
 
-// version is set by the release build (GoReleaser ldflags, -X main.version).
+// Set by GoReleaser ldflags (-X main.version).
 var version = ""
 
-// buildVersion is the release version, else the module version that
-// go install recorded, else "dev" for a local build.
 func buildVersion() string {
 	if version != "" {
 		return version
@@ -97,8 +83,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 
 	cfg, err := config.Load(getenv, os.ReadFile)
-	// A config jiraffe cannot start with opens the setup screen, which
-	// explains what to set; r there loads the config again.
+	// A SetupError opens the setup screen; r there reloads the config.
 	for err != nil && !*plain {
 		var se *config.SetupError
 		if !errors.As(err, &se) {
@@ -141,14 +126,13 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	addEdits(&opts, cfg, client)
 	launch := newLauncher(cfg, client, getenv, boardID, *sprint)
-	// Fetch the token while the UI starts; the first Jira request waits
-	// for this run instead of starting its own.
+	// Prefetch the token; the first Jira request waits for this run
+	// instead of starting its own.
 	go func() { _, _ = token(context.Background()) }()
 	_, err = tea.NewProgram(ui.NewRoot(launch, opts, boardID)).Run()
 	return err
 }
 
-// loadHint says how to fix a board load that failed on the credentials.
 func loadHint(err error, path string) string {
 	switch {
 	case errors.Is(err, tokencmd.ErrCommand):
@@ -159,8 +143,7 @@ func loadHint(err error, path string) string {
 	return ""
 }
 
-// runSetup shows the setup screen for a config jiraffe cannot start with;
-// retry reports that the user asked to check the config again.
+// retry: the user asked to check the config again.
 func runSetup(se *config.SetupError, getenv func(string) string) (retry bool, err error) {
 	editor := getenv("VISUAL")
 	if editor == "" {
@@ -187,16 +170,13 @@ func newClient(cfg config.Config) (*jira.Client, jira.TokenSource) {
 	return client, token
 }
 
-// jiraTimeout bounds each Jira call made from the TUI.
 const jiraTimeout = 30 * time.Second
 
-// jiraCtx is the context for one Jira call from the TUI.
 func jiraCtx() (context.Context, context.CancelFunc) {
 	return context.WithTimeout(context.Background(), jiraTimeout)
 }
 
-// boardArg reads the optional board id. No board id means the start
-// screen, except for --plain, which prints one board and so needs its id.
+// No board id means the start screen.
 func boardArg(fs *flag.FlagSet, pos []string, plain bool, sprint string) (int, error) {
 	switch {
 	case len(pos) > 1:
@@ -217,8 +197,7 @@ func boardArg(fs *flag.FlagSet, pos []string, plain bool, sprint string) (int, e
 	return 0, nil
 }
 
-// addEdits sets the writes allow_edits enables; the rest stay nil, which
-// hides them in the edit menu.
+// A nil edit func hides that action in the edit menu.
 func addEdits(opts *ui.Options, cfg config.Config, client *jira.Client) {
 	if cfg.AllowAssign {
 		opts.Assign = func(issueKey, accountID string) error {
@@ -243,11 +222,8 @@ func addEdits(opts *ui.Options, cfg config.Config, client *jira.Client) {
 	}
 }
 
-// newLauncher wires the start screen and board opening to Jira and the
-// local state file.
 func newLauncher(cfg config.Config, client *jira.Client, getenv func(string) string, boardID int, sprint string) ui.Launcher {
-	// One local state file holds the recent boards and seen times; with
-	// both settings off jiraffe neither reads nor writes it.
+	// With both settings off, jiraffe neither reads nor writes the state file.
 	var state *store.Store
 	if cfg.RecentBoards || cfg.TrackChanges {
 		state = store.New(store.Path(getenv))
@@ -305,9 +281,8 @@ func newLauncher(cfg config.Config, client *jira.Client, getenv func(string) str
 	return launch
 }
 
-// parseAnywhere parses flags before and after positional arguments, so
-// "jiraffe 112 --plain" works like "jiraffe --plain 112". The flag package
-// alone stops at the first positional argument.
+// The flag package stops at the first positional argument; this lets
+// flags follow the board id ("jiraffe 112 --plain").
 func parseAnywhere(fs *flag.FlagSet, args []string) ([]string, error) {
 	var pos []string
 	for {
@@ -323,8 +298,7 @@ func parseAnywhere(fs *flag.FlagSet, args []string) ([]string, error) {
 	}
 }
 
-// printGlyphs shows every glyph in both versions, so users can see in their
-// own terminal whether the Nerd Font ones render.
+// Lets users check whether Nerd Font glyphs render in their terminal.
 func printGlyphs(out io.Writer) error {
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "NERD FONT\tPLAIN\tMEANING")

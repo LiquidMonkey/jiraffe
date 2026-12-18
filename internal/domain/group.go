@@ -5,13 +5,11 @@ import (
 	"strings"
 )
 
-// Column is one board column and the statuses mapped onto it.
 type Column struct {
 	Name      string
 	StatusIDs []string
 }
 
-// GroupBy selects how issues are grouped.
 type GroupBy int
 
 const (
@@ -21,7 +19,6 @@ const (
 	ByEpic
 )
 
-// String names the grouping for display.
 func (g GroupBy) String() string {
 	switch g {
 	case ByParent:
@@ -34,10 +31,8 @@ func (g GroupBy) String() string {
 	return "column"
 }
 
-// groupings lists every GroupBy.
 var groupings = []GroupBy{ByColumn, ByParent, ByEpic, ByAssignee}
 
-// GroupByNames returns the String names of every grouping.
 func GroupByNames() []string {
 	out := make([]string, len(groupings))
 	for i, g := range groupings {
@@ -46,8 +41,6 @@ func GroupByNames() []string {
 	return out
 }
 
-// ParseGroupBy reads a grouping by its String name; ok is false for an
-// unknown name.
 func ParseGroupBy(s string) (GroupBy, bool) {
 	for _, g := range groupings {
 		if g.String() == s {
@@ -57,7 +50,6 @@ func ParseGroupBy(s string) (GroupBy, bool) {
 	return ByColumn, false
 }
 
-// Fallback group names for issues without a value.
 const (
 	GroupOther      = "Other"
 	GroupNoParent   = "No subtasks"
@@ -65,21 +57,18 @@ const (
 	GroupUnassigned = "Unassigned"
 )
 
-// Group is a named run of issues.
 type Group struct {
 	Name   string
 	Issues []Issue
 }
 
-// Open drops finished issues, for the open view.
 func Open(issues []Issue) []Issue {
 	return slices.DeleteFunc(slices.Clone(issues), func(i Issue) bool {
 		return i.StatusCategory == CategoryDone
 	})
 }
 
-// GroupIssues groups issues, keeping their input (board rank) order inside
-// each group and leaving out empty groups.
+// Keeps input (board rank) order inside each group; leaves out empty groups.
 //
 //   - ByColumn follows the board's column order; issues whose status is on
 //     no column go to a trailing "Other" group.
@@ -141,8 +130,7 @@ func groupByAssignee(issues []Issue) []Group {
 	return groups
 }
 
-// epicOf returns an issue's epic, for a subtask its story's when the story
-// is in issues.
+// A subtask gets its story's epic when the story is in issues.
 func epicOf(issues []Issue) func(Issue) string {
 	epics := make(map[string]string, len(issues))
 	for _, is := range issues {
@@ -156,14 +144,13 @@ func epicOf(issues []Issue) func(Issue) string {
 	}
 }
 
-// headKey is the issue key of a "KEY Summary" head name.
+// name is "KEY Summary".
 func headKey(name string) string {
 	key, _, _ := strings.Cut(name, " ")
 	return key
 }
 
-// groupByHead groups issues by headOf, a "KEY Summary" name. An issue whose
-// key heads a group leads that group instead of joining its own head's.
+// An issue whose key heads a group leads that group instead of joining its own head's.
 func groupByHead(issues []Issue, fallback string, headOf func(Issue) string) []Group {
 	pos := make(map[string]int, len(issues))
 	for i, is := range issues {
@@ -190,8 +177,6 @@ func groupByHead(issues []Issue, fallback string, headOf func(Issue) string) []G
 			groups[gi].Issues[0] = head
 		}
 	}
-	// rank is the head's own position when it is on the board, else the
-	// position of the group's first issue.
 	rank := func(g Group) int {
 		if p, ok := pos[headKey(g.Name)]; ok {
 			return p
@@ -202,8 +187,7 @@ func groupByHead(issues []Issue, fallback string, headOf func(Issue) string) []G
 	return groups
 }
 
-// collectByName buckets issues by nameOf, in order of first appearance;
-// issues with an empty name go to fallback.
+// Groups in order of first appearance; an empty name goes to fallback.
 func collectByName(issues []Issue, fallback string, nameOf func(Issue) string) []Group {
 	index := map[string]int{}
 	var groups []Group
@@ -223,7 +207,6 @@ func collectByName(issues []Issue, fallback string, nameOf func(Issue) string) [
 	return groups
 }
 
-// sortFallbackLast sorts groups by cmp, with the fallback group last.
 func sortFallbackLast(groups []Group, fallback string, cmp func(a, b Group) int) {
 	slices.SortStableFunc(groups, func(a, b Group) int {
 		aLast, bLast := a.Name == fallback, b.Name == fallback

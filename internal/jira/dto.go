@@ -6,11 +6,8 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// jiraTimeLayout is Jira's timestamp format, e.g. 2026-12-01T10:15:00.000+0100.
 const jiraTimeLayout = "2006-01-02T15:04:05.000-0700"
 
-// issuePage is one page of GET /rest/agile/1.0/board/{id}/issue or
-// /board/{id}/sprint/{id}/issue.
 type issuePage struct {
 	Total  int        `json:"total"`
 	Issues []issueDTO `json:"issues"`
@@ -42,8 +39,8 @@ type issueDTO struct {
 				IssueType issueTypeDTO `json:"issuetype"`
 			} `json:"fields"`
 		} `json:"parent"`
-		// Epic is the legacy epic link, still set on some company-managed
-		// projects next to (or instead of) parent.
+		// Legacy epic link, still set on some company-managed projects next
+		// to (or instead of) parent.
 		Epic *struct {
 			Key     string `json:"key"`
 			Name    string `json:"name"`
@@ -57,9 +54,9 @@ type issueDTO struct {
 	} `json:"fields"`
 }
 
-// attachmentDTO is one entry of the attachment field. Its content and
-// thumbnail URLs are ignored: jiraffe builds the URL from the configured
-// site and the id, so Jira data cannot point the browser elsewhere.
+// Jira's content and thumbnail URLs are ignored: jiraffe builds the URL
+// from the configured site and the id, so Jira data cannot point the
+// browser elsewhere.
 type attachmentDTO struct {
 	ID       string `json:"id"`
 	Filename string `json:"filename"`
@@ -67,8 +64,7 @@ type attachmentDTO struct {
 	Size     int64  `json:"size"`
 }
 
-// attachmentsToDomain converts attachments, dropping any whose id is not a
-// plain number.
+// Drops attachments whose id is not a plain number.
 func attachmentsToDomain(dtos []attachmentDTO) []domain.Attachment {
 	var out []domain.Attachment
 	for _, d := range dtos {
@@ -95,7 +91,6 @@ type commentDTO struct {
 	Created string `json:"created"`
 }
 
-// commentPage is GET /rest/api/2/issue/{key}/comment.
 type commentPage struct {
 	Comments []commentDTO `json:"comments"`
 }
@@ -118,8 +113,8 @@ func commentsToDomain(dtos []commentDTO) []domain.Comment {
 	return out
 }
 
-// parseTime parses a Jira timestamp; a malformed one yields the zero time
-// rather than failing the whole board.
+// A malformed timestamp yields the zero time rather than failing the whole
+// board.
 func parseTime(s string) time.Time {
 	t, err := time.Parse(jiraTimeLayout, s)
 	if err != nil {
@@ -150,16 +145,15 @@ func (d issueDTO) toDomain() domain.Issue {
 	return issue
 }
 
-// issueTypeDTO is an issue type. HierarchyLevel is 1 for an epic, 0 for a
-// story or task, -1 for a subtask; nil when Jira left it out.
+// HierarchyLevel: 1 epic, 0 story or task, -1 subtask; nil when Jira left
+// it out.
 type issueTypeDTO struct {
 	HierarchyLevel *int `json:"hierarchyLevel"`
 }
 
-// parentAndEpic splits the parent link: a parent above story level is the
-// epic, any other parent is the story of a subtask. Without the parent's
-// level, the issue's own level decides: a subtask's parent is its story.
-// The legacy epic link fills the epic when parent did not.
+// A parent above story level is the epic; any other parent is the story of
+// a subtask. Without the parent's level, the issue's own level decides. The
+// legacy epic link fills the epic when parent did not.
 func (d issueDTO) parentAndEpic() (parent, epic string) {
 	if p := d.Fields.Parent; p != nil && p.Key != "" {
 		name := sanitize(p.Key + " " + p.Fields.Summary)
@@ -179,8 +173,6 @@ func (d issueDTO) parentAndEpic() (parent, epic string) {
 	return parent, epic
 }
 
-// isEpicParent reports whether a parent is an epic, from the parent's
-// hierarchy level or else the child's.
 func isEpicParent(parentLevel, ownLevel *int) bool {
 	if parentLevel != nil {
 		return *parentLevel >= 1
@@ -188,13 +180,11 @@ func isEpicParent(parentLevel, ownLevel *int) bool {
 	return ownLevel == nil || *ownLevel >= 0
 }
 
-// boardDTO is GET /rest/agile/1.0/board/{id}.
 type boardDTO struct {
 	Name string `json:"name"`
 	Type string `json:"type"` // scrum, kanban or simple
 }
 
-// sprintPage is GET /rest/agile/1.0/board/{id}/sprint.
 type sprintPage struct {
 	IsLast bool `json:"isLast"`
 	Values []struct {
@@ -204,7 +194,6 @@ type sprintPage struct {
 	} `json:"values"`
 }
 
-// boardConfigDTO is GET /rest/agile/1.0/board/{id}/configuration.
 type boardConfigDTO struct {
 	ColumnConfig struct {
 		Columns []struct {
@@ -228,7 +217,6 @@ func (d boardConfigDTO) toDomain() []domain.Column {
 	return cols
 }
 
-// userDTO is GET /rest/api/2/user?expand=groups and /rest/api/2/myself.
 type userDTO struct {
 	AccountID   string `json:"accountId"`
 	AccountType string `json:"accountType"`

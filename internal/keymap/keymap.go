@@ -1,6 +1,4 @@
-// Package keymap names jiraffe's rebindable actions, their default keys,
-// and the rules a user's keybinding setting must follow
-// (docs/adr/0009-rebindable-keys.md).
+// Package keymap: rebindable actions, default keys, keybinding rules (ADR 0009).
 //
 // Keys are spelled the way Bubble Tea names a key press: "a", "A", "ctrl+u",
 // "pgdown", "space", "enter", "esc", "tab", "up", "home", "<".
@@ -12,13 +10,11 @@ import (
 	"strings"
 )
 
-// Contexts: the board view, and the group-by menu that g opens.
 const (
 	Board     = "board"
 	GroupMenu = "group_menu"
 )
 
-// Board actions.
 const (
 	Up           = "up"
 	Down         = "down"
@@ -55,7 +51,6 @@ const (
 	Quit         = "quit"
 )
 
-// Group menu actions.
 const (
 	ByColumn   = "column"
 	ByParent   = "parent"
@@ -63,13 +58,12 @@ const (
 	ByAssignee = "assignee"
 )
 
-// binding is one action and its default keys.
 type binding struct {
 	action string
 	keys   []string
 }
 
-// defaults lists every context's actions in display order.
+// In display order.
 var defaults = []struct {
 	context  string
 	bindings []binding
@@ -122,20 +116,17 @@ var defaults = []struct {
 // rebindable either; they live in their own popups.
 var Fixed = []string{"ctrl+c", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
 
-// popupKeys are the fixed keys of jiraffe's popups: y/n and esc in the
-// confirmations, a and s in the edit menu, and moving and picking in the
-// status picker. quit works in every popup, so it may not take one.
+// Fixed keys of the popups (confirmations, edit menu, status picker). quit
+// works in every popup, so it may not take one.
 var popupKeys = []string{"y", "n", "esc", "a", "s", "j", "k", "up", "down", "enter"}
 
-// mayShare lists board actions that may share a key, because they never
-// apply at the same moment: esc closes the details, or else clears the
-// filter.
+// Board actions that may share a key because they never apply at the same
+// moment: esc closes the details, or else clears the filter.
 var mayShare = [][2]string{{Close, ClearFilter}}
 
-// Map holds the keys per context and action.
 type Map map[string]map[string][]string
 
-// Defaults returns a fresh copy of the default keys.
+// Returns a fresh copy.
 func Defaults() Map {
 	m := Map{}
 	for _, c := range defaults {
@@ -147,7 +138,6 @@ func Defaults() Map {
 	return m
 }
 
-// Contexts lists the context names in order.
 func Contexts() []string {
 	var out []string
 	for _, c := range defaults {
@@ -156,7 +146,7 @@ func Contexts() []string {
 	return out
 }
 
-// Actions lists a context's action names in display order.
+// In display order.
 func Actions(context string) []string {
 	for _, c := range defaults {
 		if c.context != context {
@@ -171,7 +161,7 @@ func Actions(context string) []string {
 	return nil
 }
 
-// Keys returns an action's keys, or the default when m is nil or lacks it.
+// Falls back to the default when m is nil or lacks the action.
 func (m Map) Keys(context, action string) []string {
 	if ks := m[context][action]; len(ks) > 0 {
 		return ks
@@ -179,8 +169,7 @@ func (m Map) Keys(context, action string) []string {
 	return defaultKeys(context, action)
 }
 
-// defaultKeys returns a copy of an action's default keys, nil when the
-// context or action does not exist.
+// Returns a copy; nil when the context or action does not exist.
 func defaultKeys(context, action string) []string {
 	for _, c := range defaults {
 		if c.context != context {
@@ -195,10 +184,9 @@ func defaultKeys(context, action string) []string {
 	return nil
 }
 
-// Resolve lays overrides over the defaults and checks the result: every
-// context and action must exist, every action needs at least one key, no
-// key may be fixed, and no key may serve two actions in one context
-// (except the pairs in mayShare).
+// Rules: every context and action must exist, every action needs a key, no
+// key may be fixed, and no key may serve two actions in one context (except
+// the pairs in mayShare).
 func Resolve(overrides Map) (Map, error) {
 	m := Defaults()
 	for ctx, actions := range overrides {
@@ -231,8 +219,7 @@ func Resolve(overrides Map) (Map, error) {
 	return m, checkQuit(m)
 }
 
-// checkQuit makes sure quit takes no key a popup needs: quit wins over
-// every popup, so such a key could never answer or pick.
+// quit wins over every popup, so a popup key bound to quit could never answer or pick.
 func checkQuit(m Map) error {
 	for _, k := range m[Board][Quit] {
 		if slices.Contains(popupKeys, k) {
@@ -247,8 +234,7 @@ func checkQuit(m Map) error {
 	return nil
 }
 
-// checkConflicts reports a key bound to two actions of one context, in
-// display order so the message is stable.
+// Walks actions in display order so the message is stable.
 func checkConflicts(ctx string, actions map[string][]string) error {
 	owner := map[string]string{}
 	for _, action := range Actions(ctx) {

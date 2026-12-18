@@ -14,15 +14,14 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
 )
 
-// fakeJira serves the endpoints Source uses and counts calls per path.
+// Counts calls per path.
 type fakeJira struct {
 	t         *testing.T
 	boardType string
-	// sprints is the open-sprints response; empty means one active Sprint 9.
+	// Open-sprints response; empty means one active Sprint 9.
 	sprints string
-	// userFails makes the user lookup for these accountIds fail once.
-	userFails map[string]bool
-	// checklistFails makes the checklist search fail.
+	// User lookup for these accountIds fails once.
+	userFails      map[string]bool
 	checklistFails bool
 
 	mu    sync.Mutex
@@ -113,8 +112,7 @@ func newTestSource(t *testing.T, boardType string, userFails ...string) (*Source
 	return newSprintSource(t, boardType, "", "", userFails...)
 }
 
-// newSprintSource is newTestSource with a --sprint choice and an
-// open-sprints response (empty for the default).
+// Empty sprints uses the default open-sprints response.
 func newSprintSource(t *testing.T, boardType, sprint, sprints string, userFails ...string) (*Source, *fakeJira) {
 	t.Helper()
 	f := &fakeJira{t: t, boardType: boardType, sprints: sprints, calls: map[string]int{}, userFails: map[string]bool{}}

@@ -8,12 +8,10 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// Local memory of the board: the recent list and the "changed since you
-// last looked" markers (docs/adr/0004-local-board-history.md). Nothing here
-// is sent to Jira. A failing state file only shows in the title line.
+// Local board memory (ADR 0004). Nothing here is sent to Jira. A failing
+// state file only shows in the title line.
 
-// trackHistory runs after every load: it records the board once, marks my
-// own writes as seen, and works out which issues changed.
+// Runs after every load.
 func (m *Model) trackHistory() {
 	h := m.opts.History
 	if h == nil {
@@ -49,7 +47,7 @@ func (m *Model) trackHistory() {
 	m.justSeen = nil
 }
 
-// restoreView applies the board's remembered grouping and view, before the first fetch so the right issues load. Filters are never
+// Before the first fetch so the right issues load. Filters are never
 // restored: they would hide issues without the user noticing.
 func (m *Model) restoreView() {
 	if m.opts.History == nil {
@@ -65,15 +63,13 @@ func (m *Model) restoreView() {
 	m.view = parseViewMode(view)
 }
 
-// saveView remembers the grouping and view for next time.
 func (m *Model) saveView() {
 	if m.opts.History != nil {
 		m.historyErr(m.opts.History.SaveView(m.groupBy.String(), m.view.String()))
 	}
 }
 
-// noteWrite remembers an issue I changed in Jira, to mark it seen after
-// the reload.
+// My own writes are marked seen after the reload.
 func (m *Model) noteWrite(issueKey string) {
 	if m.wrote == nil {
 		m.wrote = map[string]bool{}
@@ -87,14 +83,12 @@ type seenChange struct {
 	change domain.Change
 }
 
-// markSeen clears one issue's marker and records it.
 func (m *Model) markSeen(is domain.Issue) {
 	delete(m.changed, is.Key)
 	m.historyErr(m.opts.History.MarkSeen(is))
 }
 
-// openReadMenu opens the mark-read popup, which offers to clear status
-// changes only or everything. The filter and needs-me view apply.
+// The filter and needs-me view apply.
 func (m Model) openReadMenu() (tea.Model, tea.Cmd) {
 	if m.anyCount() == 0 {
 		m.status = "nothing changed"
@@ -104,9 +98,7 @@ func (m Model) openReadMenu() (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleReadMenu marks status changes (s) or everything (a) read; esc
-// closes the menu. The keys live in the popup and are fixed, as in the
-// edit menu. A wide popup adds a cursor: j/k choose, enter marks.
+// The popup keys are fixed, as in the edit menu.
 func (m Model) handleReadMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	k := msg.String()
 	if m.scrollPreview(msg) {
@@ -137,8 +129,7 @@ func (m Model) handleReadMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// markSelectedRead clears the selected issue's markers without opening
-// it. In the digest it stays listed until the next load.
+// In the digest the issue stays listed until the next load.
 func (m *Model) markSelectedRead() {
 	is, ok := m.selected()
 	if !ok {
@@ -152,7 +143,6 @@ func (m *Model) markSelectedRead() {
 	m.status = "marked " + is.Key + " read"
 }
 
-// markAllRead clears every marker of the visible issues.
 func (m *Model) markAllRead() {
 	var seen []domain.Issue
 	for _, is := range m.visibleIssues() {
@@ -165,8 +155,7 @@ func (m *Model) markAllRead() {
 	m.historyErr(m.opts.History.MarkSeen(seen...))
 }
 
-// markStatusRead clears the status changes of the visible issues; other
-// changes keep their marker.
+// Other changes keep their marker.
 func (m *Model) markStatusRead() {
 	var seen []domain.Issue
 	for _, is := range m.visibleIssues() {
@@ -185,18 +174,15 @@ func (m *Model) markStatusRead() {
 	m.historyErr(m.opts.History.MarkStatusSeen(seen...))
 }
 
-// changedCount counts the visible issues with a content change (the
-// changed marker).
+// Content changes only (the changed marker).
 func (m Model) changedCount() int {
 	return m.countChanges(domain.Change.Content)
 }
 
-// movedCount counts the visible issues whose status changed.
 func (m Model) movedCount() int {
 	return m.countChanges(func(c domain.Change) bool { return c.StatusMoved })
 }
 
-// anyCount counts the visible issues with any change.
 func (m Model) anyCount() int {
 	return m.countChanges(domain.Change.Any)
 }

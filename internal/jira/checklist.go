@@ -10,15 +10,14 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// checklistProperty is the issue property a checklist app keeps its summary
-// in. The agile board endpoints ignore the properties parameter, so it is
-// read through issue search instead.
+// Issue property a checklist app keeps its summary in. The agile board
+// endpoints ignore the properties parameter, so it is read through issue
+// search instead.
 const checklistProperty = "checklist"
 
-// checklistBatch is how many issue keys go into one search request.
+// Issue keys per search request.
 const checklistBatch = 100
 
-// searchPage is one page of GET /rest/api/2/search/jql.
 type searchPage struct {
 	Issues []struct {
 		Key        string `json:"key"`
@@ -30,7 +29,6 @@ type searchPage struct {
 	IsLast        bool   `json:"isLast"`
 }
 
-// checklistDTO is the value of the "checklist" issue property.
 type checklistDTO struct {
 	AllItems                int    `json:"allItems"`
 	UncheckedItems          int    `json:"uncheckedItems"`
@@ -47,8 +45,7 @@ func (d checklistDTO) toDomain() domain.Checklist {
 	}
 }
 
-// Checklists returns the checklist of each given issue that has at least
-// one item, by issue key. Keys that are not valid issue keys are skipped.
+// Only issues with at least one item. Invalid issue keys are skipped.
 func (c *Client) Checklists(ctx context.Context, keys []string) (map[string]domain.Checklist, error) {
 	var valid []string
 	for _, k := range keys {
@@ -67,8 +64,6 @@ func (c *Client) Checklists(ctx context.Context, keys []string) (map[string]doma
 	return out, nil
 }
 
-// checklistBatch fetches the checklists of up to checklistBatch issues into
-// out, following the search's page tokens.
 func (c *Client) checklistBatch(ctx context.Context, keys []string, out map[string]domain.Checklist) error {
 	token := ""
 	for {

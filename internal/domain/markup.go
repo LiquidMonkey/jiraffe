@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-// Jira wiki markup patterns, in the order PlainText applies them.
 var (
 	reHeading   = regexp.MustCompile(`(?m)^h[1-6]\.\s*`)
 	reBlockTag  = regexp.MustCompile(`\{(?:code|noformat|quote|panel)(?::[^}]*)?\}`)
@@ -20,10 +19,9 @@ var (
 	reBlankRuns = regexp.MustCompile(`\n{3,}`)
 )
 
-// PlainText converts Jira wiki markup to readable plain text for a terminal.
-// It handles the markup seen on real boards (headings, lists, links, images,
-// mentions, {noformat}/{code}/{quote} blocks, {{monospace}}, *bold*) and
-// leaves anything else as-is rather than guessing.
+// Handles only markup seen on real boards (headings, lists, links, images,
+// mentions, {noformat}/{code}/{quote}, {{monospace}}, *bold*); anything else
+// stays as-is rather than guessing.
 func PlainText(wiki string) string {
 	s := strings.ReplaceAll(wiki, "\r\n", "\n")
 

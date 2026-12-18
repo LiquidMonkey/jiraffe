@@ -9,43 +9,34 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
-// keyMap holds jiraffe's own bindings plus the list's navigation bindings,
-// so the footer and the keys overlay can show both.
+// Includes the list's navigation bindings so the footer and keys overlay show both.
 type keyMap struct {
-	nav  table.KeyMap
-	Open key.Binding
-	Fold key.Binding
-	// FoldAll and UnfoldAll fold or unfold every shown group.
+	nav       table.KeyMap
+	Open      key.Binding
+	Fold      key.Binding
 	FoldAll   key.Binding
 	UnfoldAll key.Binding
-	// Group opens the group-by menu (ByColumn, ByParent, ByEpic, ByAssignee).
-	Group  key.Binding
-	View   key.Binding
-	Needed key.Binding
-	// Edit opens the edit menu for the selected issue: the changes jiraffe
-	// writes to Jira (assign, status) all sit behind it, so the plain keys
-	// only change the view.
+	Group     key.Binding
+	View      key.Binding
+	Needed    key.Binding
+	// Every Jira write (assign, status) sits behind Edit, so plain keys only
+	// change the view.
 	Edit key.Binding
-	// Back returns to the board list (start screen).
 	Back key.Binding
-	// Read marks the selected issue read; ReadAll opens the mark-read menu
-	// for every shown issue: status changes only, or everything.
+	// ReadAll opens a menu: status changes only, or everything.
 	Read    key.Binding
 	ReadAll key.Binding
-	// OpenBrowser opens the issue in the browser; Open shows details.
+	// Open shows details; OpenBrowser opens the browser.
 	OpenBrowser key.Binding
-	// Attachment opens attachment 1-9 of the selected issue.
 	Attachment  key.Binding
 	Refresh     key.Binding
 	Search      key.Binding
 	ClearSearch key.Binding
 	Close       key.Binding
 	Switch      key.Binding
-	// Zoom and Unzoom step the details through split, wide and full;
-	// Next and Prev move to the next or previous issue while details are
-	// open (docs/adr/0006-layout-for-small-terminals.md). ScrollDown and
-	// ScrollUp move the pane without focus: they scroll the details from
-	// the list, and move the list from the details.
+	// Next and Prev only work while details are open (ADR 0006). ScrollDown and
+	// ScrollUp move the unfocused pane: the details from the list, the list from
+	// the details.
 	Zoom       key.Binding
 	Unzoom     key.Binding
 	Next       key.Binding
@@ -54,15 +45,13 @@ type keyMap struct {
 	ScrollUp   key.Binding
 	Help       key.Binding
 	Quit       key.Binding
-	// ByColumn, ByParent, ByEpic and ByAssignee are the group-by menu's items.
 	ByColumn   key.Binding
 	ByParent   key.Binding
 	ByEpic     key.Binding
 	ByAssignee key.Binding
 }
 
-// binding makes the binding for an action in km; help names it, and its
-// first key stands for all of them in the footer and keys overlay.
+// The first key stands for all of them in the footer and keys overlay.
 func binding(km keymap.Map, context, action, help string) key.Binding {
 	keys := km.Keys(context, action)
 	return key.NewBinding(key.WithKeys(keys...), key.WithHelp(keyLabel(keys), help))
@@ -70,8 +59,7 @@ func binding(km keymap.Map, context, action, help string) key.Binding {
 
 func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 	bind := func(action, help string) key.Binding { return binding(km, keymap.Board, action, help) }
-	// off is bind for a binding that starts disabled: layout turns it on
-	// when the details are open.
+	// off starts disabled; layout enables it when the details are open.
 	off := func(action, help string) key.Binding {
 		b := bind(action, help)
 		b.SetEnabled(false)
@@ -120,7 +108,6 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 	}
 }
 
-// navKeyMap is the list's movement bindings, from km.
 func navKeyMap(km keymap.Map) table.KeyMap {
 	bind := func(action, help string) key.Binding { return binding(km, keymap.Board, action, help) }
 	return table.KeyMap{
@@ -135,11 +122,9 @@ func navKeyMap(km keymap.Map) table.KeyMap {
 	}
 }
 
-// arrows shows arrow keys as arrows in help.
 var arrows = map[string]string{"up": "↑", "down": "↓", "left": "←", "right": "→"}
 
-// keyLabel is how an action's keys show in help: the first key, or for an
-// arrow the arrow plus the next key ("↑/k").
+// keyLabel: the first key, or for an arrow the arrow plus the next key ("↑/k").
 func keyLabel(keys []string) string {
 	a, ok := arrows[keys[0]]
 	if !ok {
@@ -151,8 +136,8 @@ func keyLabel(keys []string) string {
 	return a
 }
 
-// footerKeys lists the bindings the footer offers, most useful first; it
-// shows as many as fit. ? and q are pinned separately (pinnedKeys).
+// Most useful first; the footer shows as many as fit. ? and q are pinned
+// separately (pinnedKeys).
 func (k keyMap) footerKeys(detail bool) []key.Binding {
 	if detail {
 		return []key.Binding{k.Close, k.Next, k.Switch, k.Zoom, k.OpenBrowser, k.Edit, k.Search, k.Needed, k.Group, k.View, k.Back}
@@ -160,18 +145,16 @@ func (k keyMap) footerKeys(detail bool) []key.Binding {
 	return []key.Binding{k.Open, k.OpenBrowser, k.Read, k.Search, k.Needed, k.Edit, k.Group, k.View, k.Back, k.Refresh}
 }
 
-// pinnedKeys are always shown, at the right end of the footer.
+// Always shown, at the right end of the footer.
 func (k keyMap) pinnedKeys() []key.Binding {
 	return []key.Binding{k.Help, k.Quit}
 }
 
-// keyGroup is one column of the keys overlay.
 type keyGroup struct {
 	title    string
 	bindings []key.Binding
 }
 
-// groups lists every binding for the keys overlay, by purpose.
 func (k keyMap) groups() []keyGroup {
 	return []keyGroup{
 		{"Move", []key.Binding{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown, k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom}},

@@ -12,8 +12,7 @@ import (
 
 var t0 = time.Date(2026, 12, 14, 12, 0, 0, 0, time.UTC)
 
-// newStore returns a store in a fresh temp dir (in a subdir that does not
-// exist yet) with a fixed clock.
+// The state dir does not exist yet; the clock is fixed.
 func newStore(t *testing.T) (*Store, *time.Time) {
 	t.Helper()
 	now := t0

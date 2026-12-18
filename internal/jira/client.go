@@ -1,5 +1,3 @@
-// Package jira is a minimal Jira Cloud REST client covering only what
-// jiraffe needs. It maps Jira's JSON into domain types.
 package jira
 
 import (
@@ -19,46 +17,39 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// pageSize is the number of issues requested per call. Jira caps it at 50
-// for the agile endpoints; Issues pages through larger scopes.
+// Jira caps the agile endpoints at 50 per page.
 const pageSize = 50
 
-// issueFields limits the payload to the fields jiraffe uses.
 const issueFields = "summary,status,assignee,updated,description,comment,issuetype,parent,epic,statuscategorychangedate,attachment"
 
-// ErrUnauthorized is returned when Jira rejects the credentials.
 var ErrUnauthorized = errors.New("jira rejected the credentials (HTTP 401): check JIRA_EMAIL and the API token (JIRA_API_TOKEN or token_command)")
 
-// TokenSource returns the API token. The client asks for it on every
-// request, so a source that is slow (a password manager) should cache it;
-// see tokencmd.Cached.
+// Called on every request, so a slow source (a password manager) should
+// cache; see tokencmd.Cached.
 type TokenSource func(ctx context.Context) (string, error)
 
-// Client talks to one Jira Cloud site.
 type Client struct {
 	baseURL  string
 	email    string
 	token    TokenSource
 	rejected func(token string)
 	http     *http.Client
-	// maxBody caps a response body; a field so tests can lower it.
+	// A field so tests can lower it.
 	maxBody int64
 }
 
-// maxResponseBytes caps any single Jira response. A page of 50 issues with
-// descriptions and comments is well under 1 MiB.
+// Caps any single response. A page of 50 issues with descriptions and
+// comments is well under 1 MiB.
 const maxResponseBytes = 32 << 20
 
-// New returns a client with a fixed token. httpClient may be nil to use a
-// default with timeout. Redirects are only followed within the same scheme
-// and host, so the credentials can never be sent over plain HTTP or to
-// another site.
+// httpClient may be nil. Redirects are only followed within the same scheme
+// and host, so credentials never go over plain HTTP or to another site.
 func New(baseURL, email, token string, httpClient *http.Client) *Client {
 	return NewWithTokenSource(baseURL, email, func(context.Context) (string, error) { return token, nil }, httpClient)
 }
 
-// NewWithTokenSource is New with a token fetched when a request needs it,
-// so the UI can start before a password manager hands it over.
+// The token is fetched when a request needs it, so the UI can start before
+// a password manager hands it over.
 func NewWithTokenSource(baseURL, email string, token TokenSource, httpClient *http.Client) *Client {
 	hc := http.Client{Timeout: 30 * time.Second}
 	if httpClient != nil {
@@ -74,7 +65,6 @@ func NewWithTokenSource(baseURL, email string, token TokenSource, httpClient *ht
 	}
 }
 
-// errRedirect is returned when Jira redirects off the configured origin.
 var errRedirect = errors.New("refusing redirect to a different scheme or host")
 
 func sameOriginRedirect(req *http.Request, via []*http.Request) error {
@@ -88,11 +78,10 @@ func sameOriginRedirect(req *http.Request, via []*http.Request) error {
 	return nil
 }
 
-// issueKeyPattern matches a Jira issue key. Only matching keys go into a
-// request path or JQL, so a key can never change the request.
+// Only matching keys go into a request path or JQL, so a key can never
+// change the request.
 var issueKeyPattern = regexp.MustCompile(`^[A-Z][A-Z0-9_]*-[0-9]+$`)
 
-// checkIssueKey rejects anything that is not a plain issue key.
 func checkIssueKey(issueKey string) error {
 	if !issueKeyPattern.MatchString(issueKey) {
 		return fmt.Errorf("not an issue key: %q", issueKey)
@@ -100,8 +89,7 @@ func checkIssueKey(issueKey string) error {
 	return nil
 }
 
-// isDigits reports a non-empty string of ASCII digits: the shape of
-// Jira's attachment and transition ids.
+// The shape of Jira's attachment and transition ids.
 func isDigits(s string) bool {
 	if s == "" {
 		return false
@@ -114,33 +102,28 @@ func isDigits(s string) bool {
 	return true
 }
 
-// BoardIssues is the result of fetching a board's issues.
 type BoardIssues struct {
 	Issues []domain.Issue
-	// Total is how many issues match the scope; it exceeds len(Issues) when
-	// the maxIssues cap was hit, or Jira stopped sending pages early.
+	// Exceeds len(Issues) when maxIssues was hit or Jira stopped sending
+	// pages early.
 	Total int
 }
 
-// Scope selects which issues Issues fetches.
 type Scope struct {
 	BoardID int
-	// SprintID limits the fetch to one sprint (scrum boards); 0 means the
-	// whole board.
-	SprintID int
-	// IncludeDone also returns issues whose status category is done.
+	// 0 means the whole board.
+	SprintID    int
 	IncludeDone bool
 }
 
-// openJQL filters out finished work server-side, so large boards stay cheap.
+// Filters server-side, so large boards stay cheap.
 const openJQL = "statusCategory != Done"
 
-// maxIssues caps a fetch so a huge board cannot stall the UI; BoardIssues
-// reports the real total, so the UI can say what is missing.
+// So a huge board cannot stall the UI; BoardIssues.Total still reports the
+// real total, so the UI can say what is missing.
 const maxIssues = 1000
 
-// Issues fetches every issue in scope (up to maxIssues), in board rank
-// order, following Jira's pagination.
+// In board rank order.
 func (c *Client) Issues(ctx context.Context, s Scope) (BoardIssues, error) {
 	base := fmt.Sprintf("/rest/agile/1.0/board/%d/issue", s.BoardID)
 	if s.SprintID != 0 {
@@ -173,14 +156,11 @@ func (c *Client) Issues(ctx context.Context, s Scope) (BoardIssues, error) {
 	}
 }
 
-// BoardInfo describes a board.
 type BoardInfo struct {
-	Name string
-	// Scrum is true for scrum boards, which work in sprints.
+	Name  string
 	Scrum bool
 }
 
-// Board fetches a board's name and type.
 func (c *Client) Board(ctx context.Context, boardID int) (BoardInfo, error) {
 	var b boardDTO
 	if err := c.getJSON(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d", boardID), &b); err != nil {
@@ -189,21 +169,18 @@ func (c *Client) Board(ctx context.Context, boardID int) (BoardInfo, error) {
 	return BoardInfo{Name: sanitize(b.Name), Scrum: b.Type == "scrum"}, nil
 }
 
-// Sprint identifies a sprint.
 type Sprint struct {
 	ID   int
 	Name string
-	// Active is true for a started sprint, false for a future one.
+	// false: a future sprint.
 	Active bool
 }
 
-// maxSprints caps OpenSprints, so a board with endless planned sprints
-// cannot stall the start-up.
+// So a board with endless planned sprints cannot stall the start-up.
 const maxSprints = 200
 
-// OpenSprints returns the board's active and future sprints, active ones
-// first, each group in Jira's backlog order. Only call it for scrum boards:
-// Jira rejects it for kanban.
+// Active first, each group in backlog order. Scrum boards only: Jira
+// rejects it for kanban.
 func (c *Client) OpenSprints(ctx context.Context, boardID int) ([]Sprint, error) {
 	var active, future []Sprint
 	for {
@@ -229,7 +206,7 @@ func (c *Client) OpenSprints(ctx context.Context, boardID int) ([]Sprint, error)
 	}
 }
 
-// Columns returns the board's columns in display order.
+// In display order.
 func (c *Client) Columns(ctx context.Context, boardID int) ([]domain.Column, error) {
 	var cfg boardConfigDTO
 	if err := c.getJSON(ctx, fmt.Sprintf("/rest/agile/1.0/board/%d/configuration", boardID), &cfg); err != nil {
@@ -238,11 +215,10 @@ func (c *Client) Columns(ctx context.Context, boardID int) ([]domain.Column, err
 	return cfg.toDomain(), nil
 }
 
-// commentLimit is how many of the newest comments Comments fetches.
 const commentLimit = 20
 
-// Comments fetches the newest comments of an issue, returned oldest first.
-// Use it when the board payload truncated an issue's comments.
+// The newest commentLimit comments, oldest first. For when the board
+// payload truncated an issue's comments.
 func (c *Client) Comments(ctx context.Context, issueKey string) ([]domain.Comment, error) {
 	if err := checkIssueKey(issueKey); err != nil {
 		return nil, err
@@ -261,7 +237,7 @@ func (c *Client) Comments(ctx context.Context, issueKey string) ([]domain.Commen
 	return comments, nil
 }
 
-// Myself returns the accountId of the authenticated user.
+// The authenticated user's accountId.
 func (c *Client) Myself(ctx context.Context) (string, error) {
 	var u userDTO
 	if err := c.getJSON(ctx, "/rest/api/2/myself", &u); err != nil {
@@ -270,13 +246,12 @@ func (c *Client) Myself(ctx context.Context) (string, error) {
 	return u.AccountID, nil
 }
 
-// User describes a Jira user for role classification.
+// For role classification.
 type User struct {
 	AccountType string
 	Groups      []string
 }
 
-// User looks up a user's account type and group names.
 func (c *Client) User(ctx context.Context, accountID string) (User, error) {
 	q := url.Values{}
 	q.Set("accountId", accountID)
@@ -292,7 +267,6 @@ func (c *Client) User(ctx context.Context, accountID string) (User, error) {
 	return out, nil
 }
 
-// getJSON performs an authenticated GET and decodes the JSON body into out.
 func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path, nil)
 	if err != nil {
@@ -322,7 +296,6 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	return nil
 }
 
-// auth sets the request's basic auth from the token source.
 func (c *Client) auth(req *http.Request) error {
 	token, err := c.token(req.Context())
 	if err != nil {
@@ -332,8 +305,8 @@ func (c *Client) auth(req *http.Request) error {
 	return nil
 }
 
-// OnRejected receives the token of every 401, so a cache can drop it
-// (tokencmd.Cached). Not synchronized: set it before first use.
+// f gets the token of every 401, so a cache can drop it (tokencmd.Cached).
+// Not synchronized: set it before first use.
 func (c *Client) OnRejected(f func(token string)) { c.rejected = f }
 
 func (c *Client) unauthorized(req *http.Request) error {
@@ -343,8 +316,6 @@ func (c *Client) unauthorized(req *http.Request) error {
 	return ErrUnauthorized
 }
 
-// errorMessage extracts Jira's error text from a failed response, falling
-// back to a short raw snippet.
 func errorMessage(body io.Reader) string {
 	return sanitize(rawErrorMessage(body))
 }

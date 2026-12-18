@@ -13,33 +13,26 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// Wide popups (docs/adr/0014-wide-popups-with-a-preview.md): on a screen of
-// at least splitMinWidth × widePopupMinHeight, a popup with something to
-// preview splits in two: the menu or list on the left, a preview of the
-// option or issue under the cursor on the right. Smaller screens keep the
-// one-column popup unchanged.
+// Wide popups (ADR 0014) need at least splitMinWidth × widePopupMinHeight;
+// smaller screens keep the one-column popup.
 
-// widePopupMinHeight is the least screen height for a wide popup: below it
-// the list and the preview get too short to be of use.
+// Below this the list and preview get too short to be of use.
 const widePopupMinHeight = 24
 
-// widePopups reports whether popups may split in two on this screen.
 func (m Model) widePopups() bool {
 	return m.width >= splitMinWidth && m.height >= widePopupMinHeight
 }
 
-// widePopupLayout is the size of a wide popup and its panes.
 type widePopupLayout struct {
 	width, height int
-	// left and right are the panes' outer widths, borders included.
+	// Outer widths, borders included.
 	left, right int
-	// rows is how many content lines a pane holds.
+	// Content lines per pane.
 	rows int
 }
 
-// widePopupSize lays out a wide popup on a screen width × height: 90% of
-// the screen, at most 160 × 50. The left pane takes two fifths, or left
-// columns (borders included) when left is above 0 and fits in that.
+// widePopupSize: 90% of the screen, at most 160 × 50. The left pane takes
+// two fifths, or left columns (borders included) when left > 0 and fits.
 func widePopupSize(width, height, left int) widePopupLayout {
 	l := widePopupLayout{width: min(160, width*9/10), height: min(50, height*9/10)}
 	l.left = l.width * 2 / 5
@@ -52,14 +45,10 @@ func widePopupSize(width, height, left int) widePopupLayout {
 	return l
 }
 
-// paneRoom is the text width inside a pane of outer width w: the borders
-// and a column of padding on each side.
 func paneRoom(w int) int { return max(1, w-4) }
 
-// widePopup draws a wide popup: the left pane with title over the lines,
-// the right pane with rightTitle over the pre-rendered preview, scrolled
-// down scroll lines, and keys below. Lines above or below the pane are
-// counted in its first or last line.
+// preview is pre-rendered. Lines above or below the pane are counted in its
+// first or last line.
 func widePopup(l widePopupLayout, title string, left [][]span, rightTitle, preview string, scroll int, keys []span) string {
 	leftLines := make([]string, 0, len(left))
 	for _, it := range left {
@@ -83,8 +72,7 @@ func widePopup(l widePopupLayout, title string, left [][]span, rightTitle, previ
 	return body + "\n" + spanLine(l.width, keys...)
 }
 
-// borderedPane draws a bordered box of outer width w with rows content lines and
-// title in its top border. Lines are cut or padded to fit.
+// Lines are cut or padded to fit.
 func borderedPane(w, rows int, title string, lines []string, border lipgloss.Style) string {
 	b := lipgloss.RoundedBorder()
 	room := paneRoom(w)
@@ -104,7 +92,7 @@ func borderedPane(w, rows int, title string, lines []string, border lipgloss.Sty
 	return strings.Join(out, "\n")
 }
 
-// spanLine renders spans on the terminal background, cut and padded to w.
+// On the terminal background, cut and padded to w.
 func spanLine(w int, spans ...span) string {
 	room := w
 	var b strings.Builder
@@ -120,7 +108,6 @@ func spanLine(w int, spans ...span) string {
 	return b.String()
 }
 
-// cursorMark is a list line's cursor column.
 func cursorMark(on bool) span {
 	if on {
 		return span{"> ", st.TitleAccent}
@@ -128,10 +115,9 @@ func cursorMark(on bool) span {
 	return span{"  ", st.TitleAccent}
 }
 
-// readOptions are the mark-read menu's items in cursor order.
+// In cursor order.
 var readOptions = []string{"s", "a"}
 
-// readMenu is the wide mark-read menu's left pane.
 func (m Model) readMenu() [][]span {
 	keyStyle := st.TitleAccent
 	statusOnly := m.dialog.cursor == 0
@@ -141,8 +127,7 @@ func (m Model) readMenu() [][]span {
 	}
 }
 
-// readLayout lays out the wide mark-read menu: the menu pane fits its
-// widest option, so the issues get the room.
+// The menu pane fits its widest option, so the issues get the room.
 func (m Model) readLayout() widePopupLayout {
 	menu := 0
 	for _, it := range m.readMenu() {
@@ -151,8 +136,6 @@ func (m Model) readLayout() widePopupLayout {
 	return widePopupSize(m.width, m.height, menu+4)
 }
 
-// wideReadView draws the mark-read menu with, on the right, the issues the
-// option under the cursor would mark read.
 func (m Model) wideReadView() string {
 	keyStyle, muted := st.TitleAccent, st.PopupMuted
 	title := "Status changes to mark read"
@@ -164,9 +147,8 @@ func (m Model) wideReadView() string {
 		[]span{{"j/k", keyStyle}, {" choose  ", muted}, {"enter", keyStyle}, {"/", muted}, {"s", keyStyle}, {"/", muted}, {"a", keyStyle}, {" mark  ", muted}, m.previewScrollKeys(), {" scroll  ", muted}, {"esc", keyStyle}, {" close", muted}})
 }
 
-// refreshPreview is the refresh summary's right pane: the issue under the
-// cursor as the detail pane draws it, with what changed since the last
-// refresh. room is the pane's text width.
+// refreshPreview draws the issue as the detail pane does, with what changed
+// since the last refresh. room is the pane's text width.
 func (m Model) refreshPreview(room int) string {
 	it := m.dialog.refresh[m.dialog.cursor]
 	var note string
@@ -182,9 +164,7 @@ func (m Model) refreshPreview(room int) string {
 	return note + renderDetail(it.issue, m.attn[it.issue.Key], ch, room, m.now())
 }
 
-// wideRefreshView draws the refresh summary as a list of issues, one line
-// each, with the issue under the cursor and what changed on the right. It
-// reads and writes no state: the preview marks nothing read.
+// Reads and writes no state: the preview marks nothing read.
 func (m Model) wideRefreshView() string {
 	d := m.dialog
 	keyStyle, muted := st.TitleAccent, st.PopupMuted
@@ -201,7 +181,6 @@ func (m Model) wideRefreshView() string {
 		[]span{{"j/k", keyStyle}, {" choose  ", muted}, {"enter", keyStyle}, {" go to  ", muted}, m.previewScrollKeys(), {" scroll  ", muted}, {"esc", keyStyle}, {" close", muted}})
 }
 
-// widePreview is the open wide popup's layout and preview text.
 func (m Model) widePreview() (widePopupLayout, string) {
 	if m.dialog.kind == dialogRead {
 		l := m.readLayout()
@@ -211,8 +190,7 @@ func (m Model) widePreview() (widePopupLayout, string) {
 	return l, m.refreshPreview(paneRoom(l.right))
 }
 
-// previewScrollKeys names the keys that scroll a wide popup's preview:
-// the ones that scroll the details from the list (J/K by default).
+// The keys that scroll the details from the list (J/K by default).
 func (m Model) previewScrollKeys() span {
 	first := func(b key.Binding) string {
 		if ks := b.Keys(); len(ks) > 0 {
@@ -223,15 +201,13 @@ func (m Model) previewScrollKeys() span {
 	return span{first(m.keys.ScrollDown) + "/" + first(m.keys.ScrollUp), st.TitleAccent}
 }
 
-// boundTo reports whether msg is one of b's keys, enabled or not: the
-// scroll keys are off on the board while the details are closed, but a
-// popup's preview still scrolls with them.
+// Enabled or not: the scroll keys are off on the board while the details
+// are closed, but a popup's preview still scrolls with them.
 func boundTo(msg tea.KeyPressMsg, b key.Binding) bool {
 	return slices.Contains(b.Keys(), msg.String())
 }
 
-// scrollPreview handles the keys that scroll a wide popup's preview, and
-// reports whether msg was one. The scroll stops at the preview's end.
+// Reports whether msg was a scroll key. The scroll stops at the preview's end.
 func (m *Model) scrollPreview(msg tea.KeyPressMsg) bool {
 	if !m.widePopups() {
 		return false
@@ -248,8 +224,7 @@ func (m *Model) scrollPreview(msg tea.KeyPressMsg) bool {
 	return true
 }
 
-// maxScroll is the furthest a preview scrolls in a pane of rows lines:
-// its last line at the bottom.
+// maxScroll puts the preview's last line at the bottom of a rows-line pane.
 func maxScroll(preview string, rows int) int {
 	return max(0, len(previewLines(preview))-rows)
 }
@@ -258,7 +233,6 @@ func previewLines(preview string) []string {
 	return strings.Split(strings.TrimRight(preview, "\n"), "\n")
 }
 
-// spansWidth is the width of a line of spans.
 func spansWidth(spans []span) int {
 	w := 0
 	for _, sp := range spans {
@@ -267,15 +241,12 @@ func spansWidth(spans []span) int {
 	return w
 }
 
-// readSection is a heading of the mark-read preview and the changes it
-// takes.
 type readSection struct {
 	title string
 	match func(domain.Change) bool
 }
 
-// readSections are the mark-read preview's sections, in digest order
-// (domain.Interest without the waiting-on-me rank).
+// In digest order (domain.Interest without the waiting-on-me rank).
 var readSections = []readSection{
 	{"Reopened", domain.Change.Reopened},
 	{"Changed", domain.Change.Content},
@@ -284,9 +255,7 @@ var readSections = []readSection{
 	{"Status moved", func(c domain.Change) bool { return c.StatusMoved }},
 }
 
-// readPreview lists the shown issues that marking read would clear, under
-// a heading per kind of change, each issue in the first section it fits:
-// its key and what changed, its summary below. statusOnly limits it to
+// Each issue goes under the first section it fits. statusOnly limits it to
 // status moves, as the s option does. room is the pane's text width.
 func (m Model) readPreview(statusOnly bool, room int) string {
 	keyStyle := st.TitleAccent

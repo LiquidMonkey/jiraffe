@@ -10,10 +10,9 @@ import (
 	"net/url"
 )
 
-// AssignIssue sets an issue's assignee. It is one of jiraffe's two write
-// calls, with TransitionIssue (see docs/adr/0002-allow-assigning-issues.md
-// and 0003): a new write needs its own method and ADR, and this must not
-// turn into a generic write helper.
+// One of jiraffe's two writes, with TransitionIssue (ADR 0002, 0003). A new
+// write needs its own method and ADR; never turn this into a generic write
+// helper.
 func (c *Client) AssignIssue(ctx context.Context, issueKey, accountID string) error {
 	if err := checkIssueKey(issueKey); err != nil {
 		return err
@@ -49,7 +48,7 @@ func (c *Client) AssignIssue(ctx context.Context, issueKey, accountID string) er
 	if resp.StatusCode == http.StatusUnauthorized {
 		return c.unauthorized(req)
 	}
-	// Jira answers a successful assign with 204 and nothing else.
+	// Jira answers a successful assign with 204 only.
 	if resp.StatusCode != http.StatusNoContent {
 		return fmt.Errorf("assign %s: jira returned HTTP %d: %s", issueKey, resp.StatusCode, errorMessage(resp.Body))
 	}

@@ -1,7 +1,6 @@
 // Package store keeps jiraffe's local memory of boards in one JSON file:
-// which boards were opened (for the recent list) and, per issue, the
-// updated time and a snapshot last seen (for "changed since last look"). Nothing here is
-// sent to Jira. See docs/adr/0004-local-board-history.md.
+// recent boards and, per issue, the last seen updated time and snapshot.
+// Nothing here is sent to Jira (ADR 0004).
 package store
 
 import (
@@ -18,33 +17,26 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// KeepFor is how long an entry survives without activity: boards not
-// opened and issues not updated for this long are dropped on every save,
-// so the file stays small without a cleanup command.
+// Boards not opened and issues not updated for KeepFor are dropped on every
+// save, so the file stays small without a cleanup command.
 const KeepFor = 90 * 24 * time.Hour
 
-// Board is what is remembered about one board.
 type Board struct {
 	Name string `json:"name"`
-	// Recent lists the board on the start screen; false when it is only
-	// tracked for change markers (recent_boards: false).
+	// False when only tracked for change markers (recent_boards: false).
 	Recent     bool      `json:"recent,omitempty"`
 	LastOpened time.Time `json:"last_opened"`
-	// View is how the board was last shown; nil when never changed.
+	// Nil when never changed.
 	View *View `json:"view,omitempty"`
-	// Seen holds, per issue key, the Jira updated time the user last saw.
-	// An issue without an entry is new to jiraffe: it is recorded as seen,
-	// never marked, so only changes after a first look count.
+	// Issue key to Jira updated time last seen. An issue without an entry is
+	// new: recorded as seen, never marked, so only changes after a first look count.
 	Seen map[string]time.Time `json:"seen,omitempty"`
-	// Snaps holds, per issue key, the issue as last seen, to tell what
-	// changed (docs/adr/0011-what-changed-snapshots.md). It is pruned with
-	// Seen.
+	// Pruned with Seen (ADR 0011).
 	Snaps map[string]domain.Snapshot `json:"snapshots,omitempty"`
 }
 
-// View is a board's last layout: the grouping (by name, e.g. "assignee")
-// and the view (all, open or digest). Filters are not kept: restored
-// silently they would hide issues without the user noticing.
+// Filters are not kept: restored silently they would hide issues without the
+// user noticing.
 type View struct {
 	GroupBy string `json:"group_by"`
 	Mode    string `json:"mode,omitempty"`
@@ -52,19 +44,15 @@ type View struct {
 	All bool `json:"all,omitempty"`
 }
 
-// State is the whole file: boards by id.
 type State struct {
 	Boards map[string]*Board `json:"boards"`
 }
 
-// Store reads and writes the state file.
 type Store struct {
 	path string
 	now  func() time.Time
 }
 
-// Path returns the state file path: $XDG_STATE_HOME/jiraffe/state.json,
-// else ~/.local/state/jiraffe/state.json.
 func Path(getenv func(string) string) string {
 	base := getenv("XDG_STATE_HOME")
 	if base == "" {
@@ -73,15 +61,13 @@ func Path(getenv func(string) string) string {
 	return filepath.Join(base, "jiraffe", "state.json")
 }
 
-// New returns a store for the file at path; the file is created on the
-// first write.
+// The file is created on the first write.
 func New(path string) *Store {
 	return &Store{path: path, now: time.Now}
 }
 
-// Load reads the state. A missing file is an empty state. A broken file is
-// also an empty state, with an error saying so: it is a cache, so the next
-// write replaces it.
+// A missing file is an empty state. A broken file is too, with an error: it
+// is a cache, so the next write replaces it.
 func (s *Store) Load() (State, error) {
 	st := State{Boards: map[string]*Board{}}
 	raw, err := os.ReadFile(s.path)
@@ -105,9 +91,8 @@ func (s *Store) Load() (State, error) {
 	return st, nil
 }
 
-// Update changes one board's entry and saves. It reads the file again
-// first, so another jiraffe window's boards are kept. fn gets the entry,
-// new and empty when the board is unknown.
+// Re-reads the file first, so another jiraffe window's boards are kept. fn
+// gets a new, empty entry when the board is unknown.
 func (s *Store) Update(boardID int, fn func(*Board)) error {
 	st, loadErr := s.Load()
 	id := strconv.Itoa(boardID)
@@ -125,14 +110,13 @@ func (s *Store) Update(boardID int, fn func(*Board)) error {
 	return loadErr
 }
 
-// RecentBoard is a board in the recent list.
 type RecentBoard struct {
 	ID         int
 	Name       string
 	LastOpened time.Time
 }
 
-// Recent lists the boards marked recent, last opened first.
+// Last opened first.
 func (s *Store) Recent() ([]RecentBoard, error) {
 	st, err := s.Load()
 	var out []RecentBoard
@@ -152,7 +136,6 @@ func (s *Store) Recent() ([]RecentBoard, error) {
 	return out, err
 }
 
-// Forget removes a board and everything remembered about it.
 func (s *Store) Forget(boardID int) error {
 	st, _ := s.Load()
 	delete(st.Boards, strconv.Itoa(boardID))
@@ -160,7 +143,6 @@ func (s *Store) Forget(boardID int) error {
 	return s.write(st)
 }
 
-// prune drops boards not opened and issues not updated within KeepFor.
 func (s *Store) prune(st *State) {
 	cutoff := s.now().Add(-KeepFor)
 	for id, b := range st.Boards {
@@ -183,8 +165,7 @@ func (s *Store) prune(st *State) {
 	}
 }
 
-// write saves the state atomically: a temp file in the same directory,
-// then a rename, so a crash never leaves half a file.
+// Temp file plus rename, so a crash never leaves half a file.
 func (s *Store) write(st State) error {
 	raw, err := json.MarshalIndent(st, "", "  ")
 	if err != nil {

@@ -10,30 +10,25 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// latestComments is how many comments the detail pane shows, newest first.
 const latestComments = 3
 
-// narrowDetailWidth: narrower detail panes stack the key, summary and meta.
+// Narrower detail panes stack the key, summary and meta.
 const narrowDetailWidth = 60
 
-// detailChange is what changed on the shown issue since I last saw it, with
-// what renderDetail needs to draw it: my accountId (my comments are not
-// new) and the changed and status-changed glyphs. heading titles the
-// section; empty means "Since you last looked".
+// detailChange: my accountId keeps my own comments from counting as new;
+// an empty heading means "Since you last looked".
 type detailChange struct {
 	change          domain.Change
 	me, mark, moved string
 	heading         string
 }
 
-// renderDetail renders one issue for a pane of the given width. ch, when
-// set, adds the "Since you last looked" section and marks new comments.
+// A nil ch leaves out the "Since you last looked" section and new-comment marks.
 func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, width int, now time.Time) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	var b strings.Builder
 
-	// Narrow panes put the summary under the key and split the meta line,
-	// status and assignee first (docs/adr/0006-layout-for-small-terminals.md).
+	// Narrow panes: summary under the key, status and assignee first (ADR 0006).
 	narrow := width < narrowDetailWidth
 	head := st.Key.Bold(true).Render(is.Key) + "  " + st.Title.Render(is.Summary)
 	if narrow {
@@ -133,7 +128,6 @@ func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, width i
 	return b.String()
 }
 
-// changeLines lists what changed, one line per field.
 func changeLines(ch *detailChange, is domain.Issue) []string {
 	c := ch.change
 	mark := st.Changed.Render(ch.mark) + " "
@@ -175,12 +169,10 @@ func orUnassigned(name string) string {
 	return name
 }
 
-// maxAttachmentKeys is how many attachments the number keys can open.
 const maxAttachmentKeys = 9
 
-// numberImages adds the attachment number to "[image: name]" placeholders
-// whose name matches an attachment, so the description says which key
-// opens the image.
+// numberImages numbers "[image: name]" placeholders that match an attachment,
+// so the description shows which key opens the image.
 func numberImages(text string, atts []domain.Attachment) string {
 	for i, a := range atts {
 		if i >= maxAttachmentKeys {
@@ -191,7 +183,6 @@ func numberImages(text string, atts []domain.Attachment) string {
 	return text
 }
 
-// humanSize formats a byte count as B, KB or MB.
 func humanSize(n int64) string {
 	switch {
 	case n < 1024:
@@ -202,8 +193,7 @@ func humanSize(n int64) string {
 	return fmt.Sprintf("%.1f MB", float64(n)/(1024*1024))
 }
 
-// relTime formats t relative to now: "just now", "5m ago", "3h ago",
-// "2d ago", or a date beyond 30 days.
+// relTime: "just now", "5m ago", "3h ago", "2d ago", or a date beyond 30 days.
 func relTime(now, t time.Time) string {
 	if t.IsZero() {
 		return "unknown"
@@ -222,7 +212,6 @@ func relTime(now, t time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-// neededReason explains why an issue waits on me.
 func neededReason(a domain.Attention) string {
 	var why []string
 	if a.HasComment && a.LastBy != domain.RoleMe {
@@ -234,8 +223,7 @@ func neededReason(a domain.Attention) string {
 	return strings.Join(why, ", ")
 }
 
-// detailKey identifies what the detail pane should show for the cursor:
-// an issue key, or "group:<name>" on a group header.
+// detailKey is the issue key, or "group:<name>" on a group header.
 func (m Model) detailKey() string {
 	r, ok := m.list.current()
 	switch {
@@ -247,16 +235,12 @@ func (m Model) detailKey() string {
 	return r.issue.Key
 }
 
-// syncDetail re-renders the detail pane when the cursor moved to another
-// issue or group.
 func (m *Model) syncDetail() {
 	if m.detailOpen && m.detailKey() != m.shownKey {
 		m.showDetail(true)
 	}
 }
 
-// showDetail redraws the detail pane for the row under the cursor,
-// optionally scrolling back to the top.
 func (m *Model) showDetail(toTop bool) {
 	r, ok := m.list.current()
 	if !ok {
@@ -285,7 +269,6 @@ func (m *Model) showDetail(toTop bool) {
 	}
 }
 
-// renderGroupDetail is shown while the cursor is on a group header.
 func renderGroupDetail(r row, width int) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	state := "open"

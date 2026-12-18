@@ -9,9 +9,8 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// theme holds the UI's colours. The default is built from the terminal's
-// own 16 ANSI colours, so it follows the terminal theme; the theme setting
-// can pick a fixed palette instead (see themes).
+// The default uses the terminal's 16 ANSI colours so it follows the terminal
+// theme; the theme setting can pick a fixed palette (themes).
 type theme struct {
 	Panel  color.Color // popup background
 	Card   color.Color // inner block of a popup; NoColor shows the terminal background
@@ -59,7 +58,6 @@ var ansiTheme = theme{
 	BorderFocus: lipgloss.Color("7"),
 }
 
-// styles are the lipgloss styles the UI draws with, built from one theme.
 type styles struct {
 	th theme
 
@@ -68,10 +66,9 @@ type styles struct {
 	Key, Needed, Stale, Mine, Changed, Moved lipgloss.Style
 	// Reopened marks a status that left done; MovedOn a status that moved
 	// forward, the least interesting move.
-	Reopened, MovedOn    lipgloss.Style
-	Section, CommentHead lipgloss.Style
-	HelpKey, HelpDesc    lipgloss.Style
-	// Popup text on Panel and Card: normal and secondary.
+	Reopened, MovedOn     lipgloss.Style
+	Section, CommentHead  lipgloss.Style
+	HelpKey, HelpDesc     lipgloss.Style
 	PopupText, PopupMuted lipgloss.Style
 	// Border is the left border of the detail pane beside the list, in the
 	// focus colour when the detail has focus; Divider is the line above it
@@ -79,12 +76,11 @@ type styles struct {
 	Border, BorderFocus, Divider, DividerFocus lipgloss.Style
 }
 
-// st is the active style set. One theme per run, so a package variable is
-// enough; SetTheme replaces it at start-up.
+// One theme per run, so a package variable is enough; SetTheme replaces it at start-up.
 var st = newStyles(ansiTheme)
 
-// SetTheme picks the theme by its theme setting name; call it before the
-// first model is built. An unknown name is an error and keeps the theme.
+// Call SetTheme before the first model is built. An unknown name is an error
+// and keeps the theme.
 func SetTheme(name string) error {
 	th, ok := themes[name]
 	if !ok {
@@ -128,7 +124,6 @@ func newStyles(th theme) styles {
 	}
 }
 
-// statusStyle colours a status by its category.
 func (s styles) statusStyle(c domain.StatusCategory) lipgloss.Style {
 	switch c {
 	case domain.CategoryInProgress:
@@ -139,7 +134,6 @@ func (s styles) statusStyle(c domain.StatusCategory) lipgloss.Style {
 	return lipgloss.NewStyle().Foreground(s.th.ToDo)
 }
 
-// roleStyle colours a commenter role.
 func (s styles) roleStyle(r domain.Role) lipgloss.Style {
 	switch r {
 	case domain.RoleMe:

@@ -74,7 +74,6 @@ func runAll(t *testing.T, r Root, msg tea.Msg, depth int) Root {
 	return r
 }
 
-// flatten runs a command and unpacks batches into their messages.
 func flatten(cmd tea.Cmd) []tea.Msg {
 	if cmd == nil {
 		return nil

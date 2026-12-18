@@ -10,15 +10,13 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// signalPart is one piece of a signal with the style the list draws it in.
 type signalPart struct {
 	text  string
 	style lipgloss.Style
 }
 
-// signalParts lists the pieces of an issue's signal: who commented last and
-// how long ago, the days in status when stale, and the ticked checklist
-// items when some are open. nerd picks the Nerd Font glyphs.
+// Days in status show only when stale, checklist items only when some are
+// open. nerd picks the Nerd Font glyphs.
 func signalParts(a domain.Attention, cl domain.Checklist, now time.Time, nerd bool) []signalPart {
 	var parts []signalPart
 	if a.HasComment {
@@ -33,17 +31,15 @@ func signalParts(a domain.Attention, cl domain.Checklist, now time.Time, nerd bo
 	return parts
 }
 
-// SignalText summarises attention as plain text, e.g. "PO 2d ⧖6d ☐1/3".
+// e.g. "PO 2d ⧖6d ☐1/3".
 func SignalText(a domain.Attention, cl domain.Checklist, now time.Time, nerd bool) string {
 	return joinParts(signalParts(a, cl, now, nerd), func(p signalPart) string { return p.text })
 }
 
-// styledSignal is SignalText with each piece in its colour.
 func styledSignal(a domain.Attention, cl domain.Checklist, now time.Time, nerd bool) string {
 	return joinParts(signalParts(a, cl, now, nerd), func(p signalPart) string { return p.style.Render(p.text) })
 }
 
-// joinParts renders each part and joins them with spaces.
 func joinParts(parts []signalPart, render func(signalPart) string) string {
 	texts := make([]string, 0, len(parts))
 	for _, p := range parts {
@@ -52,7 +48,6 @@ func joinParts(parts []signalPart, render func(signalPart) string) string {
 	return strings.Join(texts, " ")
 }
 
-// shortAge formats a duration as "5m", "3h" or "2d".
 func shortAge(d time.Duration) string {
 	switch {
 	case d < time.Hour:

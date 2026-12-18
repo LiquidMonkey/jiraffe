@@ -47,7 +47,6 @@ func transitionModel(t *testing.T, listErr, runErr error) (Model, *[]string) {
 	return m, nil
 }
 
-// update sends one key and returns the model and command.
 func update(m Model, msg tea.Msg) (Model, tea.Cmd) {
 	next, cmd := m.Update(msg)
 	return next.(Model), cmd

@@ -9,18 +9,13 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// Every change jiraffe writes to Jira sits behind the e key (see
-// docs/adr/0003-edit-menu-and-status-transitions.md). e opens the edit
-// menu; a write only goes out after a y/n confirmation.
-//
+// Every Jira write sits behind the e menu and a y/n confirmation (ADR 0003).
 // Popups close the lazygit way: esc cancels (n too in a y/n), quit still
-// quits, and other keys do nothing (docs/adr/0010-popups-cancel-with-esc.md).
+// quits, other keys do nothing (ADR 0010).
 
-// isCancel reports a key that closes a popup without acting.
 func isCancel(k string) bool { return k == "esc" }
 
-// answer reads a key in a y/n confirmation: yes for y, decided for y, n
-// or esc. Any other key leaves the question open.
+// answer: yes for y; decided for y, n or esc; other keys leave the question open.
 func answer(k string) (yes, decided bool) {
 	switch {
 	case k == "y":
@@ -35,30 +30,22 @@ type dialogKind int
 
 const (
 	dialogNone dialogKind = iota
-	// dialogEdit is the edit menu: a assign to me, s change status.
 	dialogEdit
-	// dialogAssign asks y/n before assigning the issue to me.
 	dialogAssign
-	// dialogStatus lists the issue's transitions to pick one.
 	dialogStatus
-	// dialogTransition asks y/n before running the picked transition.
 	dialogTransition
-	// dialogGroup is the group-by menu. It writes nothing to Jira.
+	// Writes nothing to Jira.
 	dialogGroup
-	// dialogRead marks status changes or everything read. It writes
-	// nothing to Jira.
+	// Writes nothing to Jira.
 	dialogRead
-	// dialogRefresh lists what changed with the last refresh (R).
 	dialogRefresh
 )
 
-// groupItem is one item of the group-by menu.
 type groupItem struct {
 	key key.Binding
 	by  domain.GroupBy
 }
 
-// groupMenu lists the group-by menu's items, in menu order.
 func (m Model) groupMenu() []groupItem {
 	return []groupItem{
 		{m.keys.ByColumn, domain.ByColumn},
@@ -68,20 +55,18 @@ func (m Model) groupMenu() []groupItem {
 	}
 }
 
-// dialog is the popup state. The issue is kept by key, so a reload under
-// the popup does not change which issue it acts on.
+// The issue is kept by key, so a reload under the popup does not change
+// which issue it acts on.
 type dialog struct {
 	kind dialogKind
 	key  string
-	// transitions and cursor are the status picker's list and selection;
-	// picked is the transition waiting for its y/n.
+	// Status picker: transitions and cursor; picked waits for its y/n.
 	transitions []domain.Transition
 	cursor      int
 	picked      domain.Transition
-	// refresh is the refresh summary's list; cursor selects in it too.
+	// The refresh summary's list; cursor selects in it too.
 	refresh []refreshItem
-	// scroll is how far a wide popup's preview is scrolled; moving the
-	// cursor resets it.
+	// Wide popup preview offset; moving the cursor resets it.
 	scroll int
 }
 
@@ -89,7 +74,6 @@ func (o Options) canAssign() bool { return o.Assign != nil }
 
 func (o Options) canTransition() bool { return o.Transitions != nil && o.Transition != nil }
 
-// openEdit opens the edit menu for the selected issue.
 func (m Model) openEdit() (tea.Model, tea.Cmd) {
 	is, ok := m.selected()
 	if !ok {
@@ -120,7 +104,6 @@ func (m Model) handleDialogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleEditMenu runs the chosen menu item; esc closes the menu.
 func (m Model) handleEditMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	issueKey := m.dialog.key
 	switch {
@@ -136,7 +119,6 @@ func (m Model) handleEditMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleGroupMenu regroups by the chosen item; esc closes the menu.
 func (m Model) handleGroupMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if isCancel(msg.String()) {
 		m.dialog = dialog{}
@@ -156,7 +138,6 @@ func (m Model) handleGroupMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// askAssign opens the y/n confirmation for assigning an issue to me.
 // Nothing is sent to Jira until the user presses y.
 func (m Model) askAssign(issueKey string) (tea.Model, tea.Cmd) {
 	is, ok := m.issueByKey(issueKey)
@@ -175,8 +156,6 @@ func (m Model) askAssign(issueKey string) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleConfirmAssign takes the answer to the assign confirmation: y
-// assigns, n or esc cancels, other keys do nothing.
 func (m Model) handleConfirmAssign(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	yes, decided := answer(msg.String())
 	if !decided {
@@ -193,8 +172,7 @@ func (m Model) handleConfirmAssign(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, func() tea.Msg { return assignedMsg{key: issueKey, err: assign(issueKey, me)} }
 }
 
-// askTransitions fetches the transitions Jira allows for the issue now;
-// the picker opens when they arrive (gotTransitions).
+// The picker opens when they arrive (gotTransitions).
 func (m Model) askTransitions(issueKey string) (tea.Model, tea.Cmd) {
 	list := m.opts.Transitions
 	m.status = "loading statuses for " + issueKey + "…"
@@ -204,8 +182,7 @@ func (m Model) askTransitions(issueKey string) (tea.Model, tea.Cmd) {
 	}
 }
 
-// gotTransitions opens the status picker, without the transitions that
-// lead to the status the issue is already in.
+// Transitions to the issue's current status are left out.
 func (m Model) gotTransitions(msg transitionsMsg) (tea.Model, tea.Cmd) {
 	if msg.err != nil {
 		m.status = "could not load statuses for " + msg.key + ": " + msg.err.Error()
@@ -233,8 +210,6 @@ func (m Model) gotTransitions(msg transitionsMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handlePickStatus moves through the picker; enter or a number picks a
-// transition and asks y/n, esc cancels. Other keys do nothing.
 func (m Model) handlePickStatus(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &m.dialog
 	k := msg.String()
@@ -257,8 +232,6 @@ func (m Model) handlePickStatus(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// handleConfirmTransition takes the answer to the status confirmation: y
-// runs the transition, n or esc cancels, other keys do nothing.
 func (m Model) handleConfirmTransition(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	yes, decided := answer(msg.String())
 	if !decided {
@@ -277,8 +250,7 @@ func (m Model) handleConfirmTransition(msg tea.KeyPressMsg) (tea.Model, tea.Cmd)
 	}
 }
 
-// transitionLabel names a transition by the status it leads to, plus its
-// own name when that says something else ("Reject", to "Closed").
+// Adds the transition's own name when it says something else ("Reject", to "Closed").
 func transitionLabel(t domain.Transition) (name, to string) {
 	if t.Name == "" || strings.EqualFold(t.Name, t.To) {
 		return "", t.To

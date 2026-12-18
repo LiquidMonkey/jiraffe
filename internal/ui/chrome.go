@@ -9,21 +9,17 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The chrome is everything around the panes: the title line, the footer,
-// the keys overlay and the too-small message. Each gives way by priority
-// when the terminal is narrow (docs/adr/0006-layout-for-small-terminals.md).
+// Chrome (title, footer, keys overlay, too-small message) gives way by
+// priority on narrow terminals (ADR 0006).
 
 const (
-	// minWidth and minHeight are the smallest terminal jiraffe draws in;
-	// below it shows what it needs instead.
+	// Below this, jiraffe says what size it needs instead.
 	minWidth  = 40
 	minHeight = 8
-	// compactChromeHeight: shorter terminals drop the blank line under the
-	// title.
+	// Shorter terminals drop the blank line under the title.
 	compactChromeHeight = 20
 )
 
-// hint is one key and what it does, for a footer line.
 type hint struct{ key, desc string }
 
 func hintsOf(bindings []key.Binding) []hint {
@@ -40,8 +36,7 @@ func (h hint) render() string {
 	return st.HelpKey.Render(h.key) + " " + st.HelpDesc.Render(h.desc)
 }
 
-// keyLine renders hints from the left, as many as fit, and pinned at the
-// right end; pinned always shows, cut only when even it does not fit.
+// pinned always shows, cut only when even it does not fit.
 func keyLine(width int, hints, pinned []hint) string {
 	const gap = "  "
 	right := make([]string, len(pinned))
@@ -70,7 +65,6 @@ func keyLine(width int, hints, pinned []hint) string {
 	return line + strings.Repeat(" ", max(len(gap), width-used-ansi.StringWidth(pin))) + pin
 }
 
-// footer is the search input while searching, else one line of keys.
 func (m Model) footer() string {
 	if m.searching {
 		return m.search.View()
@@ -78,14 +72,12 @@ func (m Model) footer() string {
 	return keyLine(m.width, hintsOf(m.keys.footerKeys(m.detailOpen)), hintsOf(m.keys.pinnedKeys()))
 }
 
-// titleHead is the jiraffe badge and the board name.
 func (m Model) titleHead() string {
 	return st.Badge.Render(" jiraffe ") + " " + st.Title.Render(m.boardName())
 }
 
-// title is the top line: board, sprint, view, grouping and counts. When it
-// does not fit, the grouping and the view go first, then the counts get
-// shorter, then the sprint goes; the counts stay.
+// When it does not fit, grouping and view go first, then counts shorten, then
+// the sprint goes; counts stay.
 func (m Model) title() string {
 	var sprint, issue, filter, status string
 	if m.board.Sprint != "" {
@@ -153,9 +145,8 @@ func (m Model) title() string {
 	return fit(candidates[len(candidates)-1], m.width)
 }
 
-// keysBox is the keys overlay: every enabled binding, grouped by purpose,
-// in as many columns as fit. Groups flow down the columns like a
-// newspaper, so a narrow box gets longer rather than cut off.
+// Groups flow down the columns like a newspaper, so a narrow box gets longer
+// rather than cut off.
 func keysBox(width, height int, groups []keyGroup) string {
 	box := keysBoxOf(width, groups)
 	// Too tall: drop the Move group first, since arrows need no help.
@@ -169,7 +160,6 @@ func keysBox(width, height int, groups []keyGroup) string {
 }
 
 func keysBoxOf(width int, groups []keyGroup) string {
-	// cell is one line of a column: a group title, a key, or a gap.
 	type cell struct{ title, key, desc string }
 	var blocks [][]cell
 	keyW, colW := 0, 0
@@ -243,7 +233,6 @@ func keysBoxOf(width int, groups []keyGroup) string {
 	return strings.Join(lines, "\n")
 }
 
-// tooSmall says what size jiraffe needs, centred in the terminal.
 func tooSmall(width, height int) string {
 	msg := []string{
 		fmt.Sprintf("jiraffe needs at least %d×%d", minWidth, minHeight),
@@ -253,8 +242,7 @@ func tooSmall(width, height int) string {
 	return lipgloss.PlaceVertical(height, lipgloss.Center, box)
 }
 
-// fade draws a screen faint and without colours, as the backdrop of a
-// popup.
+// Backdrop of a popup.
 func fade(screen string) string {
 	lines := strings.Split(screen, "\n")
 	for i, l := range lines {

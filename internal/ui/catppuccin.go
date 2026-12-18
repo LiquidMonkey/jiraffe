@@ -6,7 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 )
 
-// Theme names, as the theme setting spells them. ThemeNames lists them all.
+// As the theme setting spells them.
 const (
 	ThemeANSI                = "ansi"
 	ThemeCatppuccinLatte     = "catppuccin-latte"
@@ -15,7 +15,7 @@ const (
 	ThemeCatppuccinMocha     = "catppuccin-mocha"
 )
 
-// ThemeNames lists every theme, default first.
+// Default first.
 var ThemeNames = []string{ThemeANSI, ThemeCatppuccinLatte, ThemeCatppuccinFrappe, ThemeCatppuccinMacchiato, ThemeCatppuccinMocha}
 
 var themes = map[string]theme{
@@ -26,8 +26,7 @@ var themes = map[string]theme{
 	ThemeCatppuccinMocha:     catppuccin(mocha),
 }
 
-// flavor holds the Catppuccin colours jiraffe uses, from the official
-// palette (https://catppuccin.com/palette).
+// From the official palette (https://catppuccin.com/palette).
 type flavor struct {
 	pink, mauve, red, peach, yellow, green, teal, sapphire, blue, lavender string
 	text, subtext0, overlay2, surface2, surface0, base, crust              string

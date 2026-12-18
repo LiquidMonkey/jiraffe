@@ -10,8 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// assignModel is loadedAttention with assigning enabled, recording calls,
-// and the cursor on D-3 (assigned to someone else).
+// Cursor on D-3, assigned to someone else.
 func assignModel(t *testing.T, assignErr error) (Model, *[]string) {
 	t.Helper()
 	var calls []string

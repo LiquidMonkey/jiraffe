@@ -1,4 +1,3 @@
-// Package ui is jiraffe's Bubble Tea interface.
 package ui
 
 import (
@@ -16,93 +15,74 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/keymap"
 )
 
-// Board is what the UI needs from a fetch.
 type Board struct {
 	Name string
-	// Sprint is the shown sprint's name on scrum boards, else empty.
+	// Empty on kanban boards.
 	Sprint string
-	// SprintStarted is false for a future sprint, which Jira lists under
-	// the backlog.
+	// False for a future sprint, which Jira lists under the backlog.
 	SprintStarted bool
 	Columns       []domain.Column
 	Issues        []domain.Issue
-	// Total is the number of issues in scope; larger than len(Issues) when
-	// not every page was fetched.
+	// Issues in scope; larger than len(Issues) when not every page was fetched.
 	Total int
-	// Me is my Jira accountId; StaleDays the stale threshold. Both feed the
-	// attention signals.
+	// Me is my Jira accountId. Me and StaleDays feed the attention signals.
 	Me        string
 	StaleDays int
 }
 
-// Options are optional capabilities supplied by the caller.
 type Options struct {
-	// Open opens an issue in the browser; nil disables the o key.
+	// nil disables the o key.
 	Open func(issueKey string) error
-	// OpenAttachment opens an attachment in the browser; nil disables the
-	// 1-9 keys.
+	// nil disables the 1-9 keys.
 	OpenAttachment func(a domain.Attachment) error
-	// NerdFont draws Nerd Font glyphs instead of plain Unicode ones.
-	NerdFont bool
-	// Assign sets an issue's assignee in Jira; nil hides "assign to me" in
-	// the edit menu.
+	NerdFont       bool
+	// nil hides "assign to me" in the edit menu.
 	Assign func(issueKey, accountID string) error
-	// Transitions lists an issue's allowed transitions and Transition runs
-	// one; both must be set for "change status" in the edit menu.
+	// Transitions and Transition must both be set for "change status" in the edit
+	// menu.
 	Transitions func(issueKey string) ([]domain.Transition, error)
 	Transition  func(issueKey, transitionID string) error
-	// History is the board's local memory (recent list, seen times); nil
-	// keeps nothing.
+	// nil keeps no local state.
 	History History
-	// Back enables the b key, which returns to the board list. Set by
-	// the Root model.
+	// Enables the b key (back to the board list). Set by Root.
 	Back bool
-	// Layout is the layout setting: LayoutAuto (also for ""), LayoutSplit,
-	// LayoutPortrait or LayoutSingle.
+	// "" means LayoutAuto.
 	Layout string
-	// GroupBy is the grouping a board starts in, unless its History
-	// remembers another.
+	// Start grouping, unless the board's History remembers another.
 	GroupBy domain.GroupBy
-	// Keys holds the keybinding setting, resolved (keymap.Resolve); nil
-	// means the default keys.
+	// Resolved by keymap.Resolve; nil means the default keys.
 	Keys keymap.Map
-	// RefreshSummary opens a popup after r that lists what changed since
-	// the previous load.
+	// Popup after a refresh that lists what changed since the previous load.
 	RefreshSummary bool
-	// LoadHint, when set, says how to fix a failed board load (a rejected
-	// token, a failing token_command); "" adds nothing.
+	// Says how to fix a failed board load (rejected token, failing
+	// token_command); "" adds nothing.
 	LoadHint func(error) string
 }
 
-// backMsg asks the Root model to show the board list again.
+// Handled by Root: shows the board list again.
 type backMsg struct{}
 
-// History is what the UI needs from the local state (internal/store).
+// Implemented by internal/store.
 type History interface {
-	// Opened records the board for the recent list.
 	Opened(boardName string) error
-	// Tracking reports whether change markers are on.
+	// Whether change markers are on.
 	Tracking() bool
-	// Seen returns when I last saw each issue and what it looked like
-	// then (domain.Diff tells what changed), and records new issues as
-	// seen without returning them.
+	// Returns when I last saw each issue and its snapshot then (see domain.Diff).
+	// Records new issues as seen without returning them.
 	Seen(issues []domain.Issue) (map[string]domain.Seen, error)
-	// MarkSeen records the issues as seen as they are now.
 	MarkSeen(issues ...domain.Issue) error
-	// MarkStatusSeen records only the issues' current status as seen.
+	// Records only the current status as seen.
 	MarkStatusSeen(issues ...domain.Issue) error
-	// LastView returns the grouping (domain.GroupBy name) and view (all,
-	// open or digest) last used on the board; ok is false when none is
-	// remembered.
+	// groupBy is a domain.GroupBy name, view is all, open or digest; ok is false
+	// when none is remembered.
 	LastView() (groupBy, view string, ok bool)
-	// SaveView remembers the grouping and view.
 	SaveView(groupBy, view string) error
 }
 
-// Source supplies Jira data. Injected so the UI never imports the Jira
-// client and tests can supply canned data.
+// Injected so the UI never imports the Jira client and tests can supply canned
+// data.
 type Source interface {
-	// Board fetches the board's issues: open ones only unless includeDone.
+	// Open issues only unless includeDone.
 	Board(ctx context.Context, includeDone bool) (Board, error)
 }
 
@@ -121,7 +101,6 @@ const (
 	paneDetail
 )
 
-// Messages produced by commands.
 type (
 	loadedMsg struct {
 		board       Board
@@ -148,66 +127,54 @@ type (
 )
 
 const (
-	// splitMinWidth is the narrowest terminal that shows list and detail
-	// side by side.
 	splitMinWidth = 110
-	// portraitMinHeight is the shortest terminal that shows the details
-	// below the list; shorter, narrow terminals show them full-screen.
+	// Shorter, narrow terminals show the details full-screen.
 	portraitMinHeight = 34
-	// listShare is the list's share of the width in split mode, in percent.
+	// Percent of the width in split mode.
 	listShare = 50
 )
 
-// Model is the Bubble Tea model for one board; Root switches between it
-// and the start screen.
 type Model struct {
 	boardID int
 	source  Source
 	opts    Options
 	now     func() time.Time
 
-	// status is a one-off message for the title line, e.g. "opened X".
+	// One-off message for the title line, e.g. "opened X".
 	status string
-	// changed holds what changed on each issue since I last saw it, only
-	// issues with a change; justSeen is the change the detail pane cleared,
-	// still shown there while the issue stays on screen.
+	// changed holds only issues with a change since I last saw them. justSeen is
+	// the change the detail pane cleared, still shown while the issue stays on
+	// screen.
 	changed  map[string]domain.Change
 	justSeen *seenChange
-	// wrote holds issues I just changed through e; after the reload they
-	// are marked seen, so my own change is not flagged.
+	// Issues I just changed through e; marked seen after the reload so my own
+	// change is not flagged.
 	wrote map[string]bool
-	// opened is set once the board is recorded in the recent list.
+	// Set once the board is in the recent list.
 	opened bool
 
-	// dialog is the open popup (edit menu, status picker, confirmation);
-	// its zero value means none.
+	// Zero value means no popup.
 	dialog dialog
 
 	state state
 	err   error
 	board Board
 
-	// view is the shown view (all, open, digest); loadedAll records whether
-	// the loaded board includes finished issues.
+	// loadedAll: the loaded board includes finished issues.
 	view      viewMode
 	loadedAll bool
-	// digest holds the digest view's issues and their rank, fixed when
-	// the view is entered or the board loads (captureDigest).
+	// Digest issues and their rank, fixed on view entry or load (captureDigest).
 	digest map[string]int
-	// refreshing is set while a fetch started by r runs, so its result
-	// opens the refresh summary.
+	// Set while a refresh fetch runs, so its result opens the refresh summary.
 	refreshing bool
-	// neededOnly hides issues that are not waiting on me.
 	neededOnly bool
 	groupBy    domain.GroupBy
-	// attn holds each loaded issue's attention signals, by key.
-	attn map[string]domain.Attention
-	// folded holds explicit fold toggles per "<grouping>:<group>"; groups
-	// without an entry use the default (fold when all issues are done).
+	attn       map[string]domain.Attention
+	// Explicit fold toggles per "<grouping>:<group>"; groups without one fold
+	// when all their issues are done.
 	folded map[string]bool
 
-	// searching is true while the search input has focus; query is the
-	// active text filter (kept after the input closes).
+	// query is the active filter, kept after the input closes.
 	searching bool
 	search    textinput.Model
 	query     string
@@ -217,8 +184,7 @@ type Model struct {
 	detailOpen bool
 	focus      pane
 	shownKey   string // issue currently rendered in the detail pane
-	// zoom is the details' zoom level (zoomNormal, zoomWide, zoomFull),
-	// kept for the session; showKeys shows the keys overlay.
+	// zoom (zoomNormal, zoomWide, zoomFull) is kept for the session.
 	zoom     int
 	showKeys bool
 
@@ -228,7 +194,6 @@ type Model struct {
 	detail  viewport.Model
 }
 
-// New returns the model for one board.
 func New(boardID int, source Source, opts Options) Model {
 	list := newList(opts.Keys)
 	search := textinput.New()
@@ -264,7 +229,6 @@ func New(boardID int, source Source, opts Options) Model {
 	return m
 }
 
-// Init starts the spinner and the board fetch in parallel.
 func (m Model) Init() tea.Cmd {
 	return tea.Batch(m.spinner.Tick, m.fetchBoard())
 }
@@ -280,7 +244,6 @@ func (m Model) fetchBoard() tea.Cmd {
 	}
 }
 
-// Update handles one message.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
@@ -355,8 +318,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	}
 	if m.showKeys {
-		// esc or the keys key close the overlay. Other keys do nothing,
-		// so a stray key does not close it.
+		// Other keys do nothing, so a stray key does not close it.
 		if isCancel(msg.String()) || key.Matches(msg, m.keys.Help) {
 			m.showKeys = false
 		}
@@ -461,10 +423,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m.handleListKey(msg)
 }
 
-// moveOtherPane moves the pane without focus by one step (J/K): with the
-// list focused it scrolls the details, with the details focused it moves
-// the list to the next or previous issue. Without the list on screen the
-// details scroll.
+// J/K: with the list focused it scrolls the details; with the details focused
+// it moves the list one issue. Without the list on screen the details scroll.
 func (m *Model) moveOtherPane(dir int) {
 	if m.focus == paneDetail && m.arrangement() != arrFull {
 		if m.list.moveIssue(dir) {
@@ -479,8 +439,6 @@ func (m *Model) moveOtherPane(dir int) {
 	}
 }
 
-// handleListKey handles a key on the focused list: folding, opening the
-// details, and the list's own movement.
 func (m Model) handleListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	r, ok := m.list.current()
 	switch {
@@ -508,9 +466,7 @@ func (m Model) handleListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// afterWrite reports a write to Jira: on failure fail plus the error, else
-// it reloads the board and reports ok. The issue is noted first, so my own
-// change is not flagged as changed.
+// The issue is noted before the reload, so my own change is not flagged.
 func (m Model) afterWrite(issueKey string, err error, fail, ok string) (tea.Model, tea.Cmd) {
 	if err != nil {
 		m.status = fail + ": " + err.Error()
@@ -523,13 +479,11 @@ func (m Model) afterWrite(issueKey string, err error, fail, ok string) (tea.Mode
 	return nm, cmd
 }
 
-// reload fetches the board again for the current view.
 func (m Model) reload() (tea.Model, tea.Cmd) {
 	m.state = stateLoading
 	return m, tea.Batch(m.spinner.Tick, m.fetchBoard())
 }
 
-// visibleIssues applies the current view and filter to the loaded board.
 func (m Model) visibleIssues() []domain.Issue {
 	issues := m.board.Issues
 	switch m.view {
@@ -556,7 +510,6 @@ func (m Model) visibleIssues() []domain.Issue {
 	return out
 }
 
-// assess computes the attention signals of every loaded issue.
 func (m *Model) assess() {
 	now := m.now()
 	m.attn = make(map[string]domain.Attention, len(m.board.Issues))
@@ -565,7 +518,6 @@ func (m *Model) assess() {
 	}
 }
 
-// rebuild regroups the visible issues into list rows.
 func (m *Model) rebuild() {
 	groups := domain.GroupIssues(m.visibleIssues(), m.groupBy, m.board.Columns)
 	now := m.now()
@@ -586,8 +538,8 @@ func (m Model) foldKey(group string) string {
 	return m.groupBy.String() + ":" + group
 }
 
-// isFolded reports whether a group is folded: an explicit toggle wins,
-// otherwise groups holding only finished issues start folded.
+// An explicit toggle wins; otherwise groups holding only finished issues start
+// folded.
 func (m Model) isFolded(g domain.Group) bool {
 	if f, ok := m.folded[m.foldKey(g.Name)]; ok {
 		return f
@@ -613,8 +565,7 @@ func (m *Model) toggleFold(group string) {
 	m.list.cursorToGroup(group)
 }
 
-// setAllFolded folds or unfolds every shown group. The cursor stays on
-// current's header.
+// The cursor stays on current's header.
 func (m *Model) setAllFolded(fold bool, current string) {
 	for _, r := range m.list.rows {
 		if !r.header {
@@ -626,7 +577,7 @@ func (m *Model) setAllFolded(fold bool, current string) {
 	m.list.cursorToGroup(current)
 }
 
-// openAttachment opens attachment n (0-based) of the selected issue.
+// n is 0-based.
 func (m Model) openAttachment(n int) (tea.Model, tea.Cmd) {
 	is, ok := m.selected()
 	if !ok {
@@ -641,7 +592,6 @@ func (m Model) openAttachment(n int) (tea.Model, tea.Cmd) {
 	return m, func() tea.Msg { return openedMsg{key: a.Filename, err: open(a)} }
 }
 
-// issueByKey finds a loaded issue.
 func (m Model) issueByKey(issueKey string) (domain.Issue, bool) {
 	for _, is := range m.board.Issues {
 		if is.Key == issueKey {
@@ -651,7 +601,6 @@ func (m Model) issueByKey(issueKey string) (domain.Issue, bool) {
 	return domain.Issue{}, false
 }
 
-// selected returns the issue under the cursor.
 func (m Model) selected() (domain.Issue, bool) {
 	return m.list.selectedIssue()
 }
