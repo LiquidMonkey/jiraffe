@@ -173,7 +173,7 @@ whole board.
 | `tab` | switch between list and details (when both show) |
 | `esc` | close details, or clear the filter |
 | `]` / `[` | next / previous issue while details are open |
-| `J` / `K` | move the other pane: scroll the details from the list, next / previous issue from the details |
+| `J` / `K` | move the other pane: scroll the details from the list, next / previous issue from the details; scroll the preview in a wide popup |
 | `+` / `_` | zoom the details in / out: beside the list, wide, full |
 | `space` | fold/unfold the current group |
 | `-` / `=` | fold / unfold all groups |
@@ -187,7 +187,7 @@ whole board.
 | `/` | filter by key, summary, status, assignee, parent or epic |
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
-| `R` | refresh from Jira |
+| `R` | refresh from Jira; after a failed load, try again |
 | `?` | all keys (`esc` closes) |
 | `q` | quit (also inside a popup; `esc` closes popups) |
 
