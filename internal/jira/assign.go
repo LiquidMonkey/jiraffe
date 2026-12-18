@@ -30,7 +30,9 @@ func (c *Client) AssignIssue(ctx context.Context, issueKey, accountID string) er
 	if err != nil {
 		return err
 	}
-	req.SetBasicAuth(c.email, c.token)
+	if err := c.auth(req); err != nil {
+		return err
+	}
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Content-Type", "application/json")
 

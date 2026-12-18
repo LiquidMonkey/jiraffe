@@ -219,7 +219,7 @@ func TestBackToBoardsAndStaleBoardMessages(t *testing.T) {
 func TestBoardLoadFailureOffersBack(t *testing.T) {
 	r := NewRoot((&fakeLauncher{}).launcher(), Options{}, 5)
 	r = drive(t, r, boardMsg{gen: r.gen, msg: loadFailedMsg{err: context.DeadlineExceeded}})
-	if !strings.Contains(ansi.Strip(r.board.content()), "Press b for the board list") {
+	if !strings.Contains(ansi.Strip(r.board.content()), "b for the board list") {
 		t.Errorf("content:\n%s", ansi.Strip(r.board.content()))
 	}
 }

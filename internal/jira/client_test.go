@@ -378,3 +378,34 @@ func TestResponseSizeCapped(t *testing.T) {
 		t.Fatalf("err = %v, want MaxBytesError", err)
 	}
 }
+
+// A token source is asked when a request needs the token; when it fails,
+// no request goes out.
+func TestTokenSource(t *testing.T) {
+	var requests int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		if _, pass, _ := r.BasicAuth(); pass != "from-source" {
+			t.Errorf("token = %q, want the source's", pass)
+		}
+		fmt.Fprint(w, `{"accountId":"me"}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	failing := NewWithTokenSource(srv.URL, "me@example.com", func(context.Context) (string, error) {
+		return "", errors.New("vault locked")
+	}, srv.Client())
+	if _, err := failing.Myself(context.Background()); err == nil || !strings.Contains(err.Error(), "vault locked") {
+		t.Fatalf("err = %v, want the source's error", err)
+	}
+	if requests != 0 {
+		t.Fatalf("%d request(s) sent without a token", requests)
+	}
+
+	c := NewWithTokenSource(srv.URL, "me@example.com", func(context.Context) (string, error) {
+		return "from-source", nil
+	}, srv.Client())
+	if id, err := c.Myself(context.Background()); err != nil || id != "me" {
+		t.Fatalf("Myself = %q, %v", id, err)
+	}
+}

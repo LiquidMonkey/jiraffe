@@ -27,13 +27,18 @@ const pageSize = 50
 const issueFields = "summary,status,assignee,updated,description,comment,issuetype,parent,epic,statuscategorychangedate,attachment"
 
 // ErrUnauthorized is returned when Jira rejects the credentials.
-var ErrUnauthorized = errors.New("jira rejected the credentials (HTTP 401): check JIRA_EMAIL and JIRA_API_TOKEN")
+var ErrUnauthorized = errors.New("jira rejected the credentials (HTTP 401): check JIRA_EMAIL and the API token (JIRA_API_TOKEN or token_command)")
+
+// TokenSource returns the API token. The client asks for it on every
+// request, so a source that is slow (a password manager) should cache it;
+// see tokencmd.Cached.
+type TokenSource func(ctx context.Context) (string, error)
 
 // Client talks to one Jira Cloud site.
 type Client struct {
 	baseURL string
 	email   string
-	token   string
+	token   TokenSource
 	http    *http.Client
 	// maxBody caps a response body; a field so tests can lower it.
 	maxBody int64
@@ -43,10 +48,17 @@ type Client struct {
 // descriptions and comments is well under 1 MiB.
 const maxResponseBytes = 32 << 20
 
-// New returns a client. httpClient may be nil to use a default with timeout.
-// Redirects are only followed within the same scheme and host, so the
-// credentials can never be sent over plain HTTP or to another site.
+// New returns a client with a fixed token. httpClient may be nil to use a
+// default with timeout. Redirects are only followed within the same scheme
+// and host, so the credentials can never be sent over plain HTTP or to
+// another site.
 func New(baseURL, email, token string, httpClient *http.Client) *Client {
+	return NewWithTokenSource(baseURL, email, func(context.Context) (string, error) { return token, nil }, httpClient)
+}
+
+// NewWithTokenSource is New with a token fetched when a request needs it,
+// so the UI can start before a password manager hands it over.
+func NewWithTokenSource(baseURL, email string, token TokenSource, httpClient *http.Client) *Client {
 	hc := http.Client{Timeout: 30 * time.Second}
 	if httpClient != nil {
 		hc = *httpClient
@@ -285,7 +297,9 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	if err != nil {
 		return err
 	}
-	req.SetBasicAuth(c.email, c.token)
+	if err := c.auth(req); err != nil {
+		return err
+	}
 	req.Header.Set("Accept", "application/json")
 
 	resp, err := c.http.Do(req)
@@ -304,6 +318,16 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	if err := json.NewDecoder(body).Decode(out); err != nil {
 		return fmt.Errorf("decode jira response: %w", err)
 	}
+	return nil
+}
+
+// auth sets the request's basic auth from the token source.
+func (c *Client) auth(req *http.Request) error {
+	token, err := c.token(req.Context())
+	if err != nil {
+		return err
+	}
+	req.SetBasicAuth(c.email, token)
 	return nil
 }
 

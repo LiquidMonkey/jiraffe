@@ -1,11 +1,20 @@
 # jiraffe settings. Every key is listed with its default value; change what
-# you need. The API token never goes here: jiraffe reads it from
-# JIRA_API_TOKEN only (see the README).
+# you need. The API token itself never goes here: set JIRA_API_TOKEN, or let
+# token_command fetch it from your password manager (see the README).
 
 # Your Jira Cloud site and login email. Required, here or in JIRA_URL and
 # JIRA_EMAIL (the environment wins).
 url: ""     # e.g. https://example.atlassian.net
 email: ""   # e.g. you@example.com
+
+# Command that prints the API token, run through your shell (sh -c; cmd.exe
+# on Windows) when JIRA_API_TOKEN is not set. jiraffe starts at once and
+# keeps the token in memory for the session. Examples:
+#   op read "op://Work/Jira/credential"                      # 1Password
+#   pass-cli item view --vault-name Work --item-title "Jira" --field token  # Proton Pass
+#   bw get password jira                                     # Bitwarden
+#   secret-tool lookup service jira                          # GNOME keyring
+token_command: ""
 
 # Commenters in one of these Jira groups count as product owner (PO).
 po_groups: [flink-product-owner]

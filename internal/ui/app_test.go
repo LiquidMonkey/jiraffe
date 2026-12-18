@@ -118,8 +118,22 @@ func TestPartialBoardShowsTotal(t *testing.T) {
 
 func TestLoadFailedShowsError(t *testing.T) {
 	m := send(t, New(1, nil, Options{}), loadFailedMsg{err: errors.New("HTTP 401")})
-	if !strings.Contains(m.content(), "HTTP 401") {
+	if !strings.Contains(m.content(), "HTTP 401") || !strings.Contains(m.content(), "Press R to try again") {
 		t.Errorf("view = %q", m.content())
+	}
+}
+
+// R after a failed load fetches again, e.g. once a password manager that
+// was locked hands over the token.
+func TestRetryAfterFailedLoad(t *testing.T) {
+	b := testBoard(2)
+	m := send(t, New(1, fakeSource{board: b}, Options{}), tea.WindowSizeMsg{Width: 100, Height: 20}, loadFailedMsg{err: errors.New("token_command failed")})
+	tm, cmd := m.Update(press("R"))
+	if m = tm.(Model); m.state != stateLoading || cmd == nil {
+		t.Fatalf("R: state = %v, cmd = %v; want a new load", m.state, cmd)
+	}
+	if m = send(t, m, loadedMsg{board: b}); m.state != stateReady || m.dialog.kind != dialogNone {
+		t.Errorf("after the retry: state = %v, dialog = %v", m.state, m.dialog.kind)
 	}
 }
 

@@ -65,15 +65,34 @@ go install github.com/LiquidMonkey/jiraffe/cmd/jiraffe@latest
 ### API token
 
 Create a token at <https://id.atlassian.com/manage-profile/security/api-tokens>.
-jiraffe reads it from `JIRA_API_TOKEN` only, never from a file. Pass it per
-run from your password manager instead of exporting it in your shell
-profile. For example, with Proton Pass in `~/.zshrc`:
+jiraffe never reads the token from a file. Keep it in your password manager
+and let jiraffe ask for it with `token_command` in the config file: a
+command that prints the token.
+
+```yaml
+token_command: op read "op://Work/Jira/credential"                                    # 1Password
+token_command: pass-cli item view --vault-name Work --item-title "Jira" --field token  # Proton Pass
+token_command: bw get password jira                                                   # Bitwarden
+token_command: secret-tool lookup service jira                                        # GNOME keyring
+```
+
+- It runs through your shell: `sh -c` on Linux and macOS, `cmd.exe /c` on
+  Windows. Write it as you would type it there; quotes, pipes and
+  variables work.
+- jiraffe starts at once and runs the command in the background; the board
+  loads when the token arrives. The token stays in memory for the session,
+  never on disk.
+- The command gets no input from the terminal, so it cannot ask for a
+  password there. Unlock your password manager first (`pass-cli login`,
+  `op signin`, `bw unlock`), or use its desktop app, whose unlock prompt
+  works. A run that fails shows the command's error output (never its
+  output) on the board; press `R` to try again once unlocked. A run gets
+  30 seconds.
+- `JIRA_API_TOKEN` wins when it is set, so passing the token per run still
+  works:
 
 ```zsh
-jiraffe() {
-  JIRA_API_TOKEN="$(pass-cli item view --vault-name Work --item-title 'Jira API token' --field token)" \
-    ~/go/bin/jiraffe "$@"
-}
+JIRA_API_TOKEN="$(pass-cli item view --vault-name Work --item-title 'Jira API token' --field token)" jiraffe 128
 ```
 
 ### Config file
@@ -91,9 +110,16 @@ and never overwrites an existing file. Set `url` and `email`, then change
 what you need. `JIRA_URL` and `JIRA_EMAIL` override `url` and `email`. A
 setting left out of the file keeps its default.
 
+Started without a usable config, jiraffe opens a setup screen instead: it
+names what is missing (url, email, the API token) or what is wrong with the
+file, with keys to create the file (`i`), open it in `$VISUAL`/`$EDITOR`
+(`e`) and check again (`r`). When a board fails to load because Jira
+rejects the token or `token_command` fails, the error says what to check.
+
 ```yaml
 url: https://example.atlassian.net
 email: you@example.com
+token_command: ""    # prints the API token (see "API token")
 po_groups: [flink-product-owner]
 internal_group_prefixes: [flink-]
 stale_days: 5
@@ -108,7 +134,10 @@ track_changes: true
 refresh_summary: true  # see "After a refresh"
 ```
 
-Unknown keys are rejected, so a token pasted into the file fails loudly.
+Unknown keys are rejected, so a token pasted into the file fails loudly. A
+token pasted into `token_command` fails too: the shell cannot find it as a
+command, and jiraffe does not repeat the shell's message, which would show
+it.
 
 ## Use
 

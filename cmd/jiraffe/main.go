@@ -33,6 +33,7 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
 	"github.com/LiquidMonkey/jiraffe/internal/source"
 	"github.com/LiquidMonkey/jiraffe/internal/store"
+	"github.com/LiquidMonkey/jiraffe/internal/tokencmd"
 	"github.com/LiquidMonkey/jiraffe/internal/ui"
 )
 
@@ -96,10 +97,23 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 
 	cfg, err := config.Load(getenv, os.ReadFile)
+	// A config jiraffe cannot start with opens the setup screen, which
+	// explains what to set; r there loads the config again.
+	for err != nil && !*plain {
+		var se *config.SetupError
+		if !errors.As(err, &se) {
+			return err
+		}
+		retry, serr := runSetup(se, getenv)
+		if serr != nil || !retry {
+			return serr
+		}
+		cfg, err = config.Load(getenv, os.ReadFile)
+	}
 	if err != nil {
 		return err
 	}
-	client := jira.New(cfg.BaseURL, cfg.Email, cfg.Token, nil)
+	client, token := newClient(cfg)
 
 	if *plain {
 		return printPlain(context.Background(), source.New(client, boardID, *sprint, cfg), *all, cfg.NerdFont, stdout)
@@ -114,6 +128,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		Keys:    cfg.Keys,
 
 		RefreshSummary: cfg.RefreshSummary,
+		LoadHint:       func(err error) string { return loadHint(err, config.Path(getenv)) },
 		Open: func(issueKey string) error {
 			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
 		},
@@ -126,8 +141,48 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	}
 	addEdits(&opts, cfg, client)
 	launch := newLauncher(cfg, client, getenv, boardID, *sprint)
+	// Fetch the token while the UI starts; the first Jira request waits
+	// for this run instead of starting its own.
+	go func() { _, _ = token(context.Background()) }()
 	_, err = tea.NewProgram(ui.NewRoot(launch, opts, boardID)).Run()
 	return err
+}
+
+// loadHint says how to fix a board load that failed on the credentials.
+func loadHint(err error, path string) string {
+	switch {
+	case errors.Is(err, tokencmd.ErrCommand):
+		return "token_command in " + path + " did not hand over a token. Run it in a terminal to see what it says, unlock your password manager if it is locked, then press R."
+	case errors.Is(err, jira.ErrUnauthorized):
+		return "Check email in " + path + " (or JIRA_EMAIL) and that the token belongs to that account. A revoked or expired token needs a new one: https://id.atlassian.com/manage-profile/security/api-tokens"
+	}
+	return ""
+}
+
+// runSetup shows the setup screen for a config jiraffe cannot start with;
+// retry reports that the user asked to check the config again.
+func runSetup(se *config.SetupError, getenv func(string) string) (retry bool, err error) {
+	editor := getenv("VISUAL")
+	if editor == "" {
+		editor = getenv("EDITOR")
+	}
+	setup := ui.NewSetup(se, func() (string, error) { return config.Init(getenv) }, editor)
+	m, err := tea.NewProgram(setup).Run()
+	if err != nil {
+		return false, err
+	}
+	return m.(ui.Setup).Retry, nil
+}
+
+// newClient returns the Jira client and its token source: JIRA_API_TOKEN
+// when set, else token_command, run once per session and kept in memory
+// (docs/adr/0015-token-command.md).
+func newClient(cfg config.Config) (*jira.Client, jira.TokenSource) {
+	token := func(context.Context) (string, error) { return cfg.Token, nil }
+	if cfg.Token == "" {
+		token = tokencmd.Cached(tokencmd.Command(cfg.TokenCommand))
+	}
+	return jira.NewWithTokenSource(cfg.BaseURL, cfg.Email, token, nil), token
 }
 
 // jiraTimeout bounds each Jira call made from the TUI.

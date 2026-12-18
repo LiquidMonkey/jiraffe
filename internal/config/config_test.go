@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -110,7 +111,7 @@ func TestLoadErrors(t *testing.T) {
 		files map[string]string
 		want  string
 	}{
-		{"all missing", map[string]string{"HOME": "/home/u"}, nil, "JIRA_API_TOKEN, JIRA_EMAIL (or email in"},
+		{"all missing", map[string]string{"HOME": "/home/u"}, nil, "JIRA_API_TOKEN (or token_command in " + cfgPath + "), JIRA_EMAIL (or email in"},
 		{"http url", with(map[string]string{EnvURL: "http://x.atlassian.net", EnvEmail: "a@b.c"}), nil, "must be an https URL"},
 		{"token in file rejected", okEnv, map[string]string{cfgPath: "token: abc\n"}, "field token not found"},
 		{"bad yaml", okEnv, map[string]string{cfgPath: "url: [\n"}, "parse " + cfgPath},
@@ -270,5 +271,37 @@ func TestKeybinding(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: err = %v, want %q", in, err, want)
 		}
+	}
+}
+
+// token_command stands in for JIRA_API_TOKEN; the environment still wins.
+func TestTokenCommand(t *testing.T) {
+	file := map[string]string{cfgPath: "url: https://x.atlassian.net\nemail: a@b.c\ntoken_command: ' op read \"op://Work/Jira/credential\" '\n"}
+	cfg, err := Load(env(map[string]string{"HOME": "/home/u"}), files(file))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Token != "" || cfg.TokenCommand != `op read "op://Work/Jira/credential"` {
+		t.Errorf("token = %q, command = %q", cfg.Token, cfg.TokenCommand)
+	}
+	if cfg, _ = Load(env(with(nil)), files(file)); cfg.Token != "tok" {
+		t.Errorf("token = %q, want JIRA_API_TOKEN when both are set", cfg.Token)
+	}
+	_, err = Load(env(map[string]string{"HOME": "/home/u"}), files(map[string]string{cfgPath: "url: https://x.atlassian.net\nemail: a@b.c\n"}))
+	if err == nil || !strings.Contains(err.Error(), "JIRA_API_TOKEN (or token_command in") {
+		t.Errorf("err = %v, want both ways named", err)
+	}
+}
+
+// Every Load error is a SetupError, so the UI can show a setup screen.
+func TestLoadErrorsAreSetupErrors(t *testing.T) {
+	_, err := Load(env(map[string]string{"HOME": "/home/u"}), files(nil))
+	var se *SetupError
+	if !errors.As(err, &se) || !se.NoFile || !reflect.DeepEqual(se.Missing, []string{SettingURL, SettingEmail, SettingToken}) || se.Path != cfgPath {
+		t.Fatalf("err = %#v", err)
+	}
+	_, err = Load(env(with(nil)), files(map[string]string{cfgPath: "url: https://x.atlassian.net\nemail: a@b.c\ntheme: neon\n"}))
+	if !errors.As(err, &se) || se.Err == nil || len(se.Missing) > 0 || !strings.Contains(se.Error(), "unknown theme") {
+		t.Fatalf("err = %#v", err)
 	}
 }

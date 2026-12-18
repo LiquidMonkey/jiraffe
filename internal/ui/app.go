@@ -69,6 +69,9 @@ type Options struct {
 	// RefreshSummary opens a popup after r that lists what changed since
 	// the previous load.
 	RefreshSummary bool
+	// LoadHint, when set, says how to fix a failed board load (a rejected
+	// token, a failing token_command); "" adds nothing.
+	LoadHint func(error) string
 }
 
 // backMsg asks the Root model to show the board list again.
@@ -368,6 +371,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case key.Matches(msg, m.keys.Back):
 		return m, func() tea.Msg { return backMsg{} }
+	case m.state == stateFailed && key.Matches(msg, m.keys.Refresh):
+		// Try again: a locked password manager may be open by now.
+		return m.reload()
 	}
 	if m.state != stateReady {
 		return m, nil

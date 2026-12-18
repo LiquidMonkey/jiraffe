@@ -10,7 +10,25 @@ permissions:
   contents: write # create the release and upload its files
 
 jobs:
+  # The token command runs through cmd.exe on Windows (internal/tokencmd),
+  # which only a Windows runner can test.
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        shell: bash
+        run: |
+          git clone --quiet "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" .
+          git checkout --quiet "$GITHUB_SHA"
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Test
+        # Only the token command is Windows-specific; other tests assume Unix paths.
+        run: go test ./internal/tokencmd/...
+
   release:
+    needs: test-windows
     runs-on: ubuntu-latest
     steps:
       # The repo uses SHA-256 object ids, which actions/checkout cannot fetch

@@ -10,7 +10,8 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 - `internal/jira` — REST client + DTOs; `sanitize.go` strips terminal control chars
 - `internal/source` — loads a board (config, sprint scope, issues, comments)
 - `internal/domain` — issue model, grouping, attention signals, wiki markup
-- `internal/ui` — `Root` (`root.go`) switches the start screen (`picker.go`) and a board
+- `internal/ui` — `Setup` (`setup.go`) is shown when the config cannot start jiraffe
+  (`config.SetupError`); `Root` (`root.go`) switches the start screen (`picker.go`) and a board
   (`Model`, `app.go`); list/detail/search views, keys;
   views all/open/digest and the refresh summary in `views.go` (ADR 0012). Layout by size (ADR 0006): list
   tiers in `list.go`, arrangements and zoom in `view.go`, title/footer/keys overlay in
@@ -18,6 +19,7 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 - `internal/config`, `internal/browser` — config file, opening issues
 - `internal/keymap` — rebindable actions, default keys, `keybinding` validation (ADR 0009);
   a new board action goes here and in `internal/config/default.yaml`
+- `internal/tokencmd` — runs `token_command` for the API token, cached in memory (ADR 0015)
 - `internal/store` — local state file (recent boards, seen times and snapshots; ADR 0004, 0011), never sent to Jira
 
 ## Hard rules
@@ -28,7 +30,9 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
   edit menu and a y/n confirmation. Never add other writes (create/edit fields/comment) or
   a generic write helper; a new write needs its own method, `allow_edits` value and ADR. Never test writes against a
   real board: `httptest` only.
-- **Token from `JIRA_API_TOKEN` only.** Never read it from a file, never log or print it.
+- **Token from `JIRA_API_TOKEN` or `token_command` only** (ADR 0015). Never read it from a
+  file or cache it on disk, never log or print it. `internal/tokencmd` runs the command
+  (`sh -c`, `cmd.exe /c` on Windows); its errors never include the command's stdout.
   Config rejects unknown keys on purpose (catches a pasted token) — keep that.
 - **`internal/config/default.yaml` lists every setting at its default** (written by
   `--init-config`). A new setting goes in there too; `TestDefaultFileMatchesDefaults`

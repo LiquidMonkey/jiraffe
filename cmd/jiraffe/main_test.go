@@ -1,11 +1,17 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/LiquidMonkey/jiraffe/internal/jira"
+	"github.com/LiquidMonkey/jiraffe/internal/tokencmd"
 )
 
 func TestParseAnywhere(t *testing.T) {
@@ -31,5 +37,19 @@ func TestVersionFlag(t *testing.T) {
 	defer func() { version = "" }()
 	if err := run([]string{"--version"}, func(string) string { return "" }, &out); err != nil || out.String() != "jiraffe v1.2.3\n" {
 		t.Errorf("out = %q, err = %v", out.String(), err)
+	}
+}
+
+func TestLoadHint(t *testing.T) {
+	wrapped := fmt.Errorf("current user: %w", jira.ErrUnauthorized)
+	if h := loadHint(wrapped, "/c.yaml"); !strings.Contains(h, "email in /c.yaml") {
+		t.Errorf("401 hint = %q", h)
+	}
+	_, cmdErr := tokencmd.Command("exit 4")(context.Background())
+	if h := loadHint(fmt.Errorf("current user: %w", cmdErr), "/c.yaml"); !strings.Contains(h, "token_command in /c.yaml") {
+		t.Errorf("token_command hint = %q", h)
+	}
+	if h := loadHint(errors.New("timeout"), "/c.yaml"); h != "" {
+		t.Errorf("other errors get no hint, got %q", h)
 	}
 }

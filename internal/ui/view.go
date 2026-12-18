@@ -154,11 +154,18 @@ func (m Model) content() string {
 	case stateLoading:
 		return fmt.Sprintf("%s\n\n%s loading issues…\n", m.titleHead(), m.spinner.View())
 	case stateFailed:
-		hint := "Press q to quit."
+		retry := m.keys.Refresh.Help().Key
+		hint := "Press " + retry + " to try again, or q to quit."
 		if m.opts.Back {
-			hint = "Press b for the board list, or q to quit."
+			hint = "Press " + retry + " to try again, b for the board list, or q to quit."
 		}
-		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\n%s\n", m.titleHead(), m.err, hint)
+		advice := ""
+		if m.opts.LoadHint != nil {
+			if h := m.opts.LoadHint(m.err); h != "" {
+				advice = lipgloss.NewStyle().Width(max(20, m.width-2)).Render(h) + "\n\n"
+			}
+		}
+		return fmt.Sprintf("%s\n\nCould not load the board:\n%v\n\n%s%s\n", m.titleHead(), m.err, advice, hint)
 	}
 	gap := "\n\n"
 	if m.compactChrome() {

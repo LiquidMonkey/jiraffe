@@ -1,10 +1,9 @@
 // Package config loads jiraffe's settings from an optional YAML file and the
 // environment.
 //
-// The API token is deliberately read from the environment only, never from
-// the file: fill it per process from a password manager, e.g.
-//
-//	JIRA_API_TOKEN="$(pass-cli item view ... --field ...)" jiraffe 128
+// The API token itself is never read from the file. It comes from the
+// environment (JIRA_API_TOKEN), or from token_command: a command that asks
+// a password manager for it, run by package tokencmd once jiraffe is up.
 package config
 
 import (
@@ -75,7 +74,10 @@ const DefaultStaleDays = 5
 type Config struct {
 	BaseURL string // e.g. https://example.atlassian.net, no trailing slash
 	Email   string
-	Token   string
+	// Token is JIRA_API_TOKEN. When it is empty, TokenCommand is the
+	// command that prints the token (docs/adr/0015-token-command.md).
+	Token        string
+	TokenCommand string
 
 	// InternalGroupPrefixes marks a Jira user as an internal colleague when
 	// one of their groups starts with any of these.
@@ -122,6 +124,7 @@ type Config struct {
 type fileConfig struct {
 	URL                   string   `yaml:"url"`
 	Email                 string   `yaml:"email"`
+	TokenCommand          string   `yaml:"token_command"`
 	InternalGroupPrefixes []string `yaml:"internal_group_prefixes"`
 	POGroups              []string `yaml:"po_groups"`
 	StaleDays             *int     `yaml:"stale_days"`
@@ -171,10 +174,60 @@ func Path(getenv func(string) string) string {
 	return filepath.Join(base, "jiraffe", "config.yaml")
 }
 
+// Settings a SetupError can name as missing.
+const (
+	SettingURL   = "url"
+	SettingEmail = "email"
+	SettingToken = "token"
+)
+
+// SetupError is a config that jiraffe cannot start with: settings missing
+// (Missing, in SettingURL, SettingEmail, SettingToken) or a file that does
+// not read or check out (Err). The UI turns it into a setup screen.
+type SetupError struct {
+	Path    string
+	NoFile  bool // no config file at Path
+	Missing []string
+	Err     error
+}
+
+func (e *SetupError) Error() string {
+	if e.Err != nil {
+		return e.Err.Error()
+	}
+	names := map[string]string{
+		SettingURL:   EnvURL + " (or url in " + e.Path + ")",
+		SettingEmail: EnvEmail + " (or email in " + e.Path + ")",
+		SettingToken: EnvToken + " (or token_command in " + e.Path + ")",
+	}
+	var missing []string
+	for _, m := range e.Missing {
+		missing = append(missing, names[m])
+	}
+	slices.Sort(missing)
+	hint := ""
+	if e.NoFile {
+		hint = "; run jiraffe --init-config to create " + e.Path
+	}
+	return fmt.Sprintf("missing setting(s): %s%s", strings.Join(missing, ", "), hint)
+}
+
+func (e *SetupError) Unwrap() error { return e.Err }
+
 // Load reads the optional config file through readFile (os.ReadFile in
 // production), applies environment overrides through getenv (os.Getenv),
 // and reports every missing or invalid setting at once.
+// Every error is a *SetupError.
 func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Config, error) {
+	cfg, err := load(getenv, readFile)
+	var se *SetupError
+	if err != nil && !errors.As(err, &se) {
+		err = &SetupError{Path: Path(getenv), Err: err}
+	}
+	return cfg, err
+}
+
+func load(getenv func(string) string, readFile func(string) ([]byte, error)) (Config, error) {
 	path := Path(getenv)
 	var fc fileConfig
 	raw, err := readFile(path)
@@ -197,6 +250,7 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		BaseURL:               firstNonEmpty(getenv(EnvURL), fc.URL),
 		Email:                 firstNonEmpty(getenv(EnvEmail), fc.Email),
 		Token:                 strings.TrimSpace(getenv(EnvToken)),
+		TokenCommand:          strings.TrimSpace(fc.TokenCommand),
 		InternalGroupPrefixes: orDefault(fc.InternalGroupPrefixes, DefaultInternalGroupPrefixes),
 		POGroups:              orDefault(fc.POGroups, DefaultPOGroups),
 		StaleDays:             DefaultStaleDays,
@@ -251,21 +305,16 @@ func Load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 
 	var missing []string
 	if cfg.BaseURL == "" {
-		missing = append(missing, EnvURL+" (or url in "+path+")")
+		missing = append(missing, SettingURL)
 	}
 	if cfg.Email == "" {
-		missing = append(missing, EnvEmail+" (or email in "+path+")")
+		missing = append(missing, SettingEmail)
 	}
-	if cfg.Token == "" {
-		missing = append(missing, EnvToken)
+	if cfg.Token == "" && cfg.TokenCommand == "" {
+		missing = append(missing, SettingToken)
 	}
 	if len(missing) > 0 {
-		slices.Sort(missing)
-		hint := ""
-		if noFile {
-			hint = "; run jiraffe --init-config to create " + path
-		}
-		return Config{}, fmt.Errorf("missing setting(s): %s%s", strings.Join(missing, ", "), hint)
+		return Config{}, &SetupError{Path: path, NoFile: noFile, Missing: missing}
 	}
 
 	u, err := url.Parse(cfg.BaseURL)

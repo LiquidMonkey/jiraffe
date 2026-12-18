@@ -21,6 +21,10 @@ func sanitize(s string) string {
 	}, s)
 }
 
+// Sanitize is sanitize for text from outside Jira that reaches the
+// terminal too, such as a token command's error output.
+func Sanitize(s string) string { return sanitize(s) }
+
 func isControl(r rune) bool {
 	switch {
 	case r == '\n' || r == '\t':
