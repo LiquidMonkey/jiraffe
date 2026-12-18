@@ -26,7 +26,8 @@ func TestCommandErrorsWindows(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	_, err = Command(`ATATT3xFAKETOKEN0123`)(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "could not find the command") || strings.Contains(err.Error(), "ATATT3xFAKETOKEN0123") {
+	// cmd.exe may exit 1 here, not 9009: the token must be gone either way.
+	if err == nil || strings.Contains(err.Error(), "ATATT3xFAKETOKEN0123") {
 		t.Errorf("pasted token: err = %v", err)
 	}
 }

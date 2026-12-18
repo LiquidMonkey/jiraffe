@@ -34,6 +34,8 @@ func TestCommandErrors(t *testing.T) {
 		{"stdout never shown", `echo secret-out; exit 1`, []string{"exit status 1"}, []string{"secret-out"}},
 		{"control characters stripped", `printf 'bad\033]52;c;x\007 thing' >&2; exit 2`, []string{"bad]52;c;x thing"}, []string{"\033", "\007"}},
 		{"pasted token not repeated", `ATATT3xFAKETOKEN0123`, []string{"could not find the command"}, []string{"ATATT3xFAKETOKEN0123"}},
+		// Not-found exit codes vary (cmd.exe exits 1), so stderr is redacted too.
+		{"token in error output redacted", `echo "no such item ATATT3xFAKETOKEN0123 in op" >&2; exit 1`, []string{"no such item [redacted] in op"}, []string{"ATATT3xFAKETOKEN0123"}},
 		{"nothing printed", `true`, []string{"printed nothing"}, nil},
 		{"more than one line", `printf 'a\nb\n'`, []string{"more than one line"}, []string{"a\nb"}},
 	} {

@@ -54,7 +54,7 @@ func Command(line string) jira.TokenSource {
 		case ctx.Err() != nil:
 			return "", fmt.Errorf("token_command: %w", ctx.Err())
 		case err != nil:
-			return "", runError(err, stderr.String())
+			return "", runError(err, stderr.String(), line)
 		}
 		token := strings.TrimSpace(stdout.String())
 		switch {
@@ -67,9 +67,11 @@ func Command(line string) jira.TokenSource {
 	}
 }
 
-// runError never quotes stdout. On "not found" it drops stderr too: if a
-// token was pasted into token_command, the shell's message repeats it.
-func runError(err error, stderr string) error {
+// runError never quotes stdout. If a token was pasted into token_command,
+// the shell's "not found" message repeats it, so stderr also loses every
+// long word of line. The exit code alone is not enough: cmd.exe /c exits 1,
+// not 9009, on the GitHub Windows runner.
+func runError(err error, stderr, line string) error {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {
 		return failf("token_command: %v", err)
@@ -77,7 +79,7 @@ func runError(err error, stderr string) error {
 	if notFound(exit.ExitCode()) {
 		return failf("token_command: the shell could not find the command; check the program name (and that the setting holds a command, not the token)")
 	}
-	msg := strings.Join(strings.Fields(jira.Sanitize(stderr)), " ")
+	msg := strings.Join(strings.Fields(redactLine(jira.Sanitize(stderr), line)), " ")
 	if len(msg) > maxErrText {
 		msg = msg[:maxErrText] + "…"
 	}
@@ -149,6 +151,19 @@ func Cached(src jira.TokenSource) (source jira.TokenSource, forget func(token st
 		token = ""
 	}
 	return source, forget
+}
+
+// minSecretLen: shorter words of line (program names, flags) stay readable
+// in errors; Atlassian API tokens are far longer.
+const minSecretLen = 16
+
+func redactLine(msg, line string) string {
+	for _, w := range strings.Fields(line) {
+		if len(w) >= minSecretLen {
+			msg = strings.ReplaceAll(msg, w, "[redacted]")
+		}
+	}
+	return msg
 }
 
 // limitedBuffer drops bytes past max, so a runaway command cannot fill
