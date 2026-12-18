@@ -174,15 +174,17 @@ func runSetup(se *config.SetupError, getenv func(string) string) (retry bool, er
 	return m.(ui.Setup).Retry, nil
 }
 
-// newClient returns the Jira client and its token source: JIRA_API_TOKEN
-// when set, else token_command, run once per session and kept in memory
-// (docs/adr/0015-token-command.md).
+// JIRA_API_TOKEN wins over token_command (docs/adr/0015, 0016).
 func newClient(cfg config.Config) (*jira.Client, jira.TokenSource) {
-	token := func(context.Context) (string, error) { return cfg.Token, nil }
-	if cfg.Token == "" {
-		token = tokencmd.Cached(tokencmd.Command(cfg.TokenCommand))
+	if cfg.Token != "" {
+		token := func(context.Context) (string, error) { return cfg.Token, nil }
+		return jira.NewWithTokenSource(cfg.BaseURL, cfg.Email, token, nil), token
 	}
-	return jira.NewWithTokenSource(cfg.BaseURL, cfg.Email, token, nil), token
+	token, forget := tokencmd.Cached(tokencmd.Command(cfg.TokenCommand))
+	client := jira.NewWithTokenSource(cfg.BaseURL, cfg.Email, token, nil)
+	// Without this, R after a 401 resends the cached bad token.
+	client.OnRejected(forget)
+	return client, token
 }
 
 // jiraTimeout bounds each Jira call made from the TUI.

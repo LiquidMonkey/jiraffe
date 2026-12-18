@@ -409,3 +409,28 @@ func TestTokenSource(t *testing.T) {
 		t.Fatalf("Myself = %q, %v", id, err)
 	}
 }
+
+// A 401 hands the rejected token to OnRejected, so a cache can drop it.
+func TestOnRejected(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	t.Cleanup(srv.Close)
+
+	c := New(srv.URL, "me@example.com", "bad-token", srv.Client())
+	var rejected []string
+	c.OnRejected(func(tok string) { rejected = append(rejected, tok) })
+	ctx := context.Background()
+	if _, err := c.Myself(ctx); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("Myself: err = %v, want ErrUnauthorized", err)
+	}
+	if err := c.AssignIssue(ctx, "DEMO-1", "me"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("AssignIssue: err = %v, want ErrUnauthorized", err)
+	}
+	if err := c.TransitionIssue(ctx, "DEMO-1", "21"); !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("TransitionIssue: err = %v, want ErrUnauthorized", err)
+	}
+	if len(rejected) != 3 || rejected[0] != "bad-token" || rejected[2] != "bad-token" {
+		t.Fatalf("rejected = %q, want bad-token three times", rejected)
+	}
+}

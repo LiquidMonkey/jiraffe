@@ -4,7 +4,7 @@ Date: 2026-12-18
 
 ## Status
 
-Accepted. Extends the token rule of [0001](0001-go-bubbletea-direct-rest.md)
+Accepted, amended by [0016](0016-token-command-no-terminal-and-rejected-token.md). Extends the token rule of [0001](0001-go-bubbletea-direct-rest.md)
 ("token from `JIRA_API_TOKEN` only").
 
 ## Context

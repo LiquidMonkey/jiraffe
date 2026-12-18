@@ -10,10 +10,8 @@ import (
 	"syscall"
 )
 
-// shellCommand runs line with cmd.exe /c. cmd.exe does not parse its
-// command line the way Go quotes arguments, so the line goes in as written
-// (SysProcAttr.CmdLine, as the os/exec docs advise for cmd.exe): /s with
-// the outer quotes keeps the quotes inside line intact.
+// cmd.exe does not parse Go's argument quoting, so the line goes in raw via
+// SysProcAttr.CmdLine; /s with the outer quotes keeps inner quotes intact.
 func shellCommand(ctx context.Context, line string) *exec.Cmd {
 	shell := os.Getenv("ComSpec")
 	if shell == "" {
@@ -24,6 +22,5 @@ func shellCommand(ctx context.Context, line string) *exec.Cmd {
 	return cmd
 }
 
-// notFound reports cmd.exe's exit status for a command it cannot find
-// ("is not recognized as an internal or external command").
+// 9009: "is not recognized as an internal or external command".
 func notFound(code int) bool { return code == 9009 }

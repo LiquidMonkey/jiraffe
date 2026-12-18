@@ -1,10 +1,6 @@
-// Package tokencmd gets the Jira API token from a password manager: it runs
-// the token_command setting through the system shell and reads the token
-// from its output (docs/adr/0015-token-command.md).
-//
-// The token stays in memory: it is never written to disk, never logged, and
-// never part of an error. Errors carry the exit status and the command's
-// error output, sanitized, never its standard output.
+// Package tokencmd runs token_command to get the Jira API token
+// (docs/adr/0015, 0016). The token must never reach disk, a log or an
+// error: errors quote stderr, never stdout.
 package tokencmd
 
 import (
@@ -20,11 +16,9 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
 )
 
-// ErrCommand matches every error of a failed token command (errors.Is), so
-// the UI can say how to fix it.
+// ErrCommand lets the UI pick a fix-it hint via errors.Is.
 var ErrCommand = errors.New("token_command failed")
 
-// commandError is a failed token command: its message, matching ErrCommand.
 type commandError struct{ msg string }
 
 func (e commandError) Error() string        { return e.msg }
@@ -32,30 +26,25 @@ func (e commandError) Is(target error) bool { return target == ErrCommand }
 
 func failf(format string, args ...any) error { return commandError{fmt.Sprintf(format, args...)} }
 
-// Timeout bounds one run of the command, a password prompt included.
+// Timeout includes time for a desktop unlock prompt.
 const Timeout = 30 * time.Second
 
-// maxOutput caps what is read from the command's output and error output.
-const maxOutput = 64 << 10
+const (
+	maxOutput  = 64 << 10
+	maxErrText = 300
+)
 
-// maxErrText caps the error output quoted in an error.
-const maxErrText = 300
-
-// Command returns a token source that runs line through the system shell
-// (sh -c, or cmd.exe /c on Windows) each time it is called. Wrap it in
-// Cached so the command runs once per session.
+// Command runs line on every call; wrap it in Cached.
 func Command(line string) jira.TokenSource {
 	return func(ctx context.Context) (string, error) {
 		ctx, cancel := context.WithTimeout(ctx, Timeout)
 		defer cancel()
 		cmd := shellCommand(ctx, line)
-		// No stdin: Bubble Tea owns the terminal, so a prompt there could
-		// not be answered. Desktop-app unlock prompts still work.
-		cmd.Stdin = nil
+		cmd.Stdin = nil // Bubble Tea owns the terminal
 		var stdout, stderr limitedBuffer
 		stdout.max, stderr.max = maxOutput, maxOutput
 		cmd.Stdout, cmd.Stderr = &stdout, &stderr
-		// A grandchild that keeps the pipes open must not hang jiraffe.
+		// A grandchild holding the pipes open must not hang jiraffe.
 		cmd.WaitDelay = time.Second
 
 		err := cmd.Run()
@@ -78,9 +67,8 @@ func Command(line string) jira.TokenSource {
 	}
 }
 
-// runError describes a failed run without its standard output. A command
-// the shell cannot find gets no error output either: when a token was
-// pasted into token_command, the shell's "not found" message would repeat it.
+// runError never quotes stdout. On "not found" it drops stderr too: if a
+// token was pasted into token_command, the shell's message repeats it.
 func runError(err error, stderr string) error {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) {
@@ -99,12 +87,17 @@ func runError(err error, stderr string) error {
 	return failf("token_command failed with exit status %d: %s", exit.ExitCode(), msg)
 }
 
-// Cached returns a source that asks src once and then keeps the token.
-// Callers that arrive while src runs share its answer, a failure too, so
-// a prompt never shows twice. A failure is not kept after that: the next
-// request (a refresh) tries again, for instance once the password manager
-// is unlocked. A waiting caller gives up when its own context ends.
-func Cached(src jira.TokenSource) jira.TokenSource {
+// Cached keeps the token for the session. Overlapping callers share one run,
+// its failure too, so an unlock prompt never shows twice; a failure is not
+// kept, so R retries after the vault is unlocked.
+//
+// The run is detached from every caller's context (bounded by Timeout):
+// one caller giving up must not fail the others.
+//
+// forget is for jira.Client.OnRejected: after a 401, R fetches a fresh
+// token. It only drops a matching token, so a late 401 for an old token
+// keeps a newer one.
+func Cached(src jira.TokenSource) (source jira.TokenSource, forget func(token string)) {
 	type call struct {
 		done  chan struct{}
 		token string
@@ -115,39 +108,51 @@ func Cached(src jira.TokenSource) jira.TokenSource {
 		token string
 		cur   *call
 	)
-	return func(ctx context.Context) (string, error) {
+	source = func(ctx context.Context) (string, error) {
 		mu.Lock()
 		if token != "" {
+			t := token
 			mu.Unlock()
-			return token, nil
+			return t, nil
 		}
-		if c := cur; c != nil {
-			mu.Unlock()
-			select {
-			case <-c.done:
-				return c.token, c.err
-			case <-ctx.Done():
-				return "", ctx.Err()
-			}
+		c := cur
+		if c == nil {
+			c = &call{done: make(chan struct{})}
+			cur = c
+			go func() {
+				runCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), Timeout)
+				defer cancel()
+				c.token, c.err = src(runCtx)
+				mu.Lock()
+				if c.err == nil {
+					token = c.token
+				}
+				cur = nil
+				mu.Unlock()
+				close(c.done)
+			}()
 		}
-		c := &call{done: make(chan struct{})}
-		cur = c
 		mu.Unlock()
-
-		c.token, c.err = src(ctx)
-		mu.Lock()
-		if c.err == nil {
-			token = c.token
+		select {
+		case <-c.done:
+			return c.token, c.err
+		case <-ctx.Done():
+			return "", ctx.Err()
 		}
-		cur = nil
-		mu.Unlock()
-		close(c.done)
-		return c.token, c.err
 	}
+	forget = func(rejected string) {
+		mu.Lock()
+		defer mu.Unlock()
+		if rejected != token {
+			return
+		}
+		token = ""
+	}
+	return source, forget
 }
 
-// limitedBuffer keeps the first max bytes written to it and drops the rest,
-// so a runaway command cannot fill memory.
+// limitedBuffer drops bytes past max, so a runaway command cannot fill
+// memory.
 type limitedBuffer struct {
 	bytes.Buffer
 	max int

@@ -47,7 +47,7 @@ func (c *Client) AssignIssue(ctx context.Context, issueKey, accountID string) er
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusUnauthorized {
-		return ErrUnauthorized
+		return c.unauthorized(req)
 	}
 	// Jira answers a successful assign with 204 and nothing else.
 	if resp.StatusCode != http.StatusNoContent {

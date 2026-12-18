@@ -36,10 +36,11 @@ type TokenSource func(ctx context.Context) (string, error)
 
 // Client talks to one Jira Cloud site.
 type Client struct {
-	baseURL string
-	email   string
-	token   TokenSource
-	http    *http.Client
+	baseURL  string
+	email    string
+	token    TokenSource
+	rejected func(token string)
+	http     *http.Client
 	// maxBody caps a response body; a field so tests can lower it.
 	maxBody int64
 }
@@ -309,7 +310,7 @@ func (c *Client) getJSON(ctx context.Context, path string, out any) error {
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusUnauthorized {
-		return ErrUnauthorized
+		return c.unauthorized(req)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("jira returned HTTP %d: %s", resp.StatusCode, errorMessage(resp.Body))
@@ -329,6 +330,17 @@ func (c *Client) auth(req *http.Request) error {
 	}
 	req.SetBasicAuth(c.email, token)
 	return nil
+}
+
+// OnRejected receives the token of every 401, so a cache can drop it
+// (tokencmd.Cached). Not synchronized: set it before first use.
+func (c *Client) OnRejected(f func(token string)) { c.rejected = f }
+
+func (c *Client) unauthorized(req *http.Request) error {
+	if _, token, ok := req.BasicAuth(); ok && c.rejected != nil {
+		c.rejected(token)
+	}
+	return ErrUnauthorized
 }
 
 // errorMessage extracts Jira's error text from a failed response, falling

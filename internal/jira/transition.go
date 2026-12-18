@@ -97,7 +97,7 @@ func (c *Client) TransitionIssue(ctx context.Context, issueKey, transitionID str
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusUnauthorized {
-		return ErrUnauthorized
+		return c.unauthorized(req)
 	}
 	// Jira answers a successful transition with 204 and nothing else.
 	if resp.StatusCode != http.StatusNoContent {

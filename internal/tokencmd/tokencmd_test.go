@@ -5,6 +5,7 @@ package tokencmd
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -73,7 +74,7 @@ func TestCommandHonoursContext(t *testing.T) {
 func TestCachedRunsOnceAndRetriesFailures(t *testing.T) {
 	runs := 0
 	fail := true
-	src := Cached(func(context.Context) (string, error) {
+	src, _ := Cached(func(context.Context) (string, error) {
 		runs++
 		if fail {
 			return "", errors.New("locked")
@@ -98,7 +99,7 @@ func TestCachedRunsOnceAndRetriesFailures(t *testing.T) {
 func TestCachedSharesARun(t *testing.T) {
 	var runs atomic.Int32
 	release := make(chan struct{})
-	src := Cached(func(context.Context) (string, error) {
+	src, _ := Cached(func(context.Context) (string, error) {
 		runs.Add(1)
 		<-release
 		return "", errors.New("locked")
@@ -119,5 +120,68 @@ func TestCachedSharesARun(t *testing.T) {
 	}
 	if n := runs.Load(); n != 1 {
 		t.Errorf("runs = %d, want 1 for overlapping callers", n)
+	}
+}
+
+// The command has no controlling terminal: it leads a session of its own,
+// and /dev/tty cannot be opened, so a password prompt there fails.
+func TestCommandNoTerminal(t *testing.T) {
+	tok, err := Command(`if [ "$(ps -o sid= -p $$ | tr -d ' ')" = "$$" ]; then echo leader; else echo not-leader; fi`)(context.Background())
+	if err != nil || tok != "leader" {
+		t.Fatalf("token = %q, %v; want the command to lead its own session", tok, err)
+	}
+	tok, err = Command(`if (: </dev/tty) 2>/dev/null; then echo tty; else echo no-tty; fi`)(context.Background())
+	if err != nil || tok != "no-tty" {
+		t.Fatalf("token = %q, %v; want no terminal", tok, err)
+	}
+}
+
+// A rejected token is dropped and fetched again; a late rejection of an
+// older token keeps the newer one.
+func TestCachedForget(t *testing.T) {
+	var runs atomic.Int32
+	src, forget := Cached(func(context.Context) (string, error) {
+		return fmt.Sprintf("tok-%d", runs.Add(1)), nil
+	})
+	ctx := context.Background()
+	if tok, _ := src(ctx); tok != "tok-1" {
+		t.Fatalf("token = %q, want tok-1", tok)
+	}
+	forget("tok-1")
+	if tok, _ := src(ctx); tok != "tok-2" {
+		t.Fatalf("after forget: token = %q, want tok-2 from a new run", tok)
+	}
+	forget("tok-1")
+	forget("")
+	if tok, _ := src(ctx); tok != "tok-2" {
+		t.Fatalf("stale forget: token = %q, want tok-2 kept", tok)
+	}
+	if n := runs.Load(); n != 2 {
+		t.Errorf("runs = %d, want 2", n)
+	}
+}
+
+// The first caller's deadline does not end the run for the others.
+func TestCachedRunOutlivesFirstCaller(t *testing.T) {
+	release := make(chan struct{})
+	src, _ := Cached(func(ctx context.Context) (string, error) {
+		select {
+		case <-release:
+			return "tok", nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	})
+	short, cancel := context.WithTimeout(context.Background(), 10*time.Millisecond)
+	defer cancel()
+	if _, err := src(short); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("first caller: err = %v, want its own deadline", err)
+	}
+	got := make(chan string, 1)
+	go func() { tok, _ := src(context.Background()); got <- tok }()
+	time.Sleep(20 * time.Millisecond)
+	close(release)
+	if tok := <-got; tok != "tok" {
+		t.Fatalf("second caller: token = %q, want the shared run's token", tok)
 	}
 }
