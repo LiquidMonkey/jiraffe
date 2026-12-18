@@ -319,7 +319,7 @@ func (l listModel) columns() ([]column, int) {
 	status := func(w int) column {
 		return column{head: "Status", width: l.statusWidth(w), cell: func(r row) string { return l.statusCell(r.issue) }}
 	}
-	glyph := column{width: 1, cell: func(r row) string { return l.statusGlyph(r.issue) }}
+	glyph := column{width: l.glyphWidth(), cell: func(r row) string { return l.glyphCell(r.issue) }}
 	signal := func(w int) column {
 		return column{head: "Signal", width: w, cell: func(r row) string { return r.styled }}
 	}
@@ -445,19 +445,14 @@ func (l listModel) stackedRow(r row) []string {
 }
 
 // markers is the two-column indent: ! waits on me, then changed. A status
-// change shows next to the status (statusCell); tiers that show the status
-// as a glyph only have room for it here.
+// change shows next to the status (statusCell, glyphCell).
 func (l listModel) markers(r row) string {
 	needed, changed := " ", " "
 	if r.needed {
 		needed = st.Needed.Render("!")
 	}
-	c := l.changed[r.issue.Key]
-	switch {
-	case c.Content():
+	if l.changed[r.issue.Key].Content() {
 		changed = st.Changed.Render(l.mark)
-	case c.StatusMoved && l.statusAsGlyph():
-		changed = movedStyle(c).Render(l.moved)
 	}
 	return needed + changed
 }
@@ -506,11 +501,33 @@ func (l listModel) statusWidth(base int) int {
 	return min(w, base+maxMoveExtra)
 }
 
-// statusAsGlyph reports a tier that shows the status as a glyph, without
-// its name.
-func (l listModel) statusAsGlyph() bool {
-	t := l.tier()
-	return t == tierCompact || t == tierMini
+// glyphCell is the status glyph of the tiers without a status name. A
+// status move shows as the old glyph, an arrow coloured by direction, and
+// the new glyph: "○→◐". With no old category, the move mark goes first.
+func (l listModel) glyphCell(is domain.Issue) string {
+	now := l.statusGlyph(is)
+	c := l.changed[is.Key]
+	switch {
+	case !c.StatusMoved:
+		return now
+	case c.FromCategory == "":
+		return movedStyle(c).Render(l.moved) + " " + now
+	}
+	from := l.statusGlyph(domain.Issue{StatusCategory: c.FromCategory})
+	return from + movedStyle(c).Render("→") + now
+}
+
+// glyphWidth is the glyph column's width: one glyph, wider while a shown
+// issue has a status move.
+func (l listModel) glyphWidth() int {
+	w := 1
+	for _, r := range l.rows {
+		if r.header || !l.changed[r.issue.Key].StatusMoved {
+			continue
+		}
+		w = max(w, ansi.StringWidth(l.glyphCell(r.issue)))
+	}
+	return w
 }
 
 // statusGlyph is the status category as one coloured glyph.

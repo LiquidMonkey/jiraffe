@@ -80,6 +80,9 @@ type dialog struct {
 	picked      domain.Transition
 	// refresh is the refresh summary's list; cursor selects in it too.
 	refresh []refreshItem
+	// scroll is how far a wide popup's preview is scrolled; moving the
+	// cursor resets it.
+	scroll int
 }
 
 func (o Options) canAssign() bool { return o.Assign != nil }

@@ -18,10 +18,12 @@ const narrowDetailWidth = 60
 
 // detailChange is what changed on the shown issue since I last saw it, with
 // what renderDetail needs to draw it: my accountId (my comments are not
-// new) and the changed and status-changed glyphs.
+// new) and the changed and status-changed glyphs. heading titles the
+// section; empty means "Since you last looked".
 type detailChange struct {
 	change          domain.Change
 	me, mark, moved string
+	heading         string
 }
 
 // renderDetail renders one issue for a pane of the given width. ch, when
@@ -54,7 +56,11 @@ func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, width i
 	b.WriteString(wrap.Render(meta))
 	b.WriteString("\n\n")
 	if ch != nil {
-		b.WriteString(st.Section.Render("Since you last looked"))
+		heading := ch.heading
+		if heading == "" {
+			heading = "Since you last looked"
+		}
+		b.WriteString(st.Section.Render(heading))
 		b.WriteString("\n")
 		for _, line := range changeLines(ch, is) {
 			b.WriteString(wrap.Render(line) + "\n")

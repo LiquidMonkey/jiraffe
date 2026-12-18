@@ -106,9 +106,25 @@ func (m Model) openReadMenu() (tea.Model, tea.Cmd) {
 
 // handleReadMenu marks status changes (s) or everything (a) read; esc
 // closes the menu. The keys live in the popup and are fixed, as in the
-// edit menu.
+// edit menu. A wide popup adds a cursor: j/k choose, enter marks.
 func (m Model) handleReadMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
+	k := msg.String()
+	if m.scrollPreview(msg) {
+		return m, nil
+	}
+	if m.widePopups() {
+		switch k {
+		case "up", "k":
+			m.dialog.cursor, m.dialog.scroll = max(0, m.dialog.cursor-1), 0
+			return m, nil
+		case "down", "j":
+			m.dialog.cursor, m.dialog.scroll = min(len(readOptions)-1, m.dialog.cursor+1), 0
+			return m, nil
+		case "enter":
+			k = readOptions[m.dialog.cursor]
+		}
+	}
+	switch k {
 	case "esc":
 		m.dialog = dialog{}
 	case "s":

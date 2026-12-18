@@ -275,8 +275,8 @@ how it looked when you last saw it:
 - `⇄ Done→To do` in the status column: the status changed, old status
   first. The `⇄` stands out (warning colour) when the issue was reopened
   (it left done), and is faint when it moved forward (to do to in progress
-  to done). When the list shows the status as a glyph, a coloured `⇄`
-  takes the `●` place instead.
+  to done). When the list shows the status as a glyph, the move shows as
+  old glyph, arrow, new glyph (`✓→○`), the arrow coloured the same way.
 - No marker: Jira updated only fields jiraffe does not show (rank, sprint,
   labels, automation), or nothing changed at all.
 
@@ -291,7 +291,10 @@ description changed, not how.
 menu for every shown issue: `s` marks only the status changes read (other
 changes keep their `●`), `a` marks everything read. Both act on the shown
 issues (the filter and `n` apply). Changes you make yourself with `e` are
-not marked.
+not marked. On a terminal of at least 110 × 24 the menu also lists the
+issues the chosen option would mark read, grouped like the digest
+(reopened, changed, moved back, moved forward); `j`/`k` choose and `enter`
+marks.
 
 Only changes after a first look count. The first time jiraffe shows a
 board, or an issue it has not shown before, nothing is marked: it is
@@ -307,6 +310,12 @@ issues no longer on it. It is ranked like the digest. `j`/`k` choose,
 `enter` jumps to the issue (unfolding its group), `esc` closes. With no
 changes the title line says so. The summary compares the two loads only;
 it does not mark anything read, and it does not need `track_changes`.
+
+On a terminal of at least 110 × 24 the summary splits in two: the issues
+on the left, one line each, and the chosen issue on the right with what
+changed, its description and latest comments. `J`/`K` scroll the
+preview (in both wide popups). The preview marks nothing read. Smaller
+terminals keep the one-column popup.
 
 ### Local state
 

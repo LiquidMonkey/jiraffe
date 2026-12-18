@@ -167,13 +167,16 @@ func (m *Model) showRefreshSummary(before []domain.Issue) {
 // chosen issue, esc closes. Other keys do nothing.
 func (m Model) handleRefreshSummary(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &m.dialog
+	if m.scrollPreview(msg) {
+		return m, nil
+	}
 	switch k := msg.String(); {
 	case isCancel(k):
 		m.dialog = dialog{}
 	case k == "up" || k == "k":
-		d.cursor = max(0, d.cursor-1)
+		d.cursor, d.scroll = max(0, d.cursor-1), 0
 	case k == "down" || k == "j":
-		d.cursor = min(len(d.refresh)-1, d.cursor+1)
+		d.cursor, d.scroll = min(len(d.refresh)-1, d.cursor+1), 0
 	case k == "enter":
 		it := d.refresh[d.cursor]
 		m.dialog = dialog{}
@@ -248,6 +251,9 @@ func refreshBrief(it refreshItem, moved string) []span {
 		return []span{{"no longer on the board", muted}}
 	}
 	c := it.change
+	if c.Unknown {
+		return []span{{"updated in Jira", muted}}
+	}
 	var out []span
 	sep := func() {
 		if len(out) > 0 {
