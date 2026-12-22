@@ -81,7 +81,11 @@ outward-facing: only push one when the user asks.
 - `/rest/api/2/attachment/content/{id}` (and `/secure/attachment/…`) always redirect with
   `dl=true` / `Content-Disposition: attachment`, so browsers download. For images use
   `/rest/api/2/attachment/thumbnail/{id}?width=10000&height=10000`: inline, original size.
-- Agile board endpoints return v2 fields: description and comments are wiki markup,
+- Board issues come from `/rest/software/1.0` (ADR 0021): pages by `nextPageToken`, no total,
+  and its search lags behind writes, so an issue changed through jiraffe goes in
+  `reconcileIssues` (at most 50 ids, repeated parameter). Other board calls stay on
+  `/rest/agile/1.0`.
+- Board endpoints return v2 fields: description and comments are wiki markup,
   not ADF. Render with `domain.PlainText`.
 - Jira Cloud hides other users' email addresses; roles come from group membership.
 - Check a new field's real shape with one `curl` GET before writing the DTO.

@@ -26,6 +26,8 @@ type fakeJira struct {
 
 	mu    sync.Mutex
 	calls map[string]int
+	// The last reconcileIssues sent.
+	reconciled []string
 }
 
 var groups = map[string]string{
@@ -39,6 +41,9 @@ const comment = `{"author":{"accountId":%q,"accountType":%q,"displayName":%q},"b
 func (f *fakeJira) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.calls[r.URL.Path]++
+	if ids := r.URL.Query()["reconcileIssues"]; ids != nil {
+		f.reconciled = ids
+	}
 	f.mu.Unlock()
 
 	switch p := r.URL.Path; {
@@ -54,9 +59,9 @@ func (f *fakeJira) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `{"isLast":true,"values":[{"id":9,"name":"Sprint 9","state":"active"}]}`)
 	case p == "/rest/agile/1.0/board/7/configuration":
 		fmt.Fprint(w, `{"columnConfig":{"columns":[{"name":"Actief","statuses":[{"id":"3"}]}]}}`)
-	case p == "/rest/agile/1.0/board/7/sprint/9/issue", p == "/rest/agile/1.0/board/7/issue":
+	case p == "/rest/software/1.0/board/7/sprint/9/issue", p == "/rest/software/1.0/board/7/sprint/10/issue", p == "/rest/software/1.0/board/7/issue":
 		embedded := fmt.Sprintf(comment, "col", "atlassian", "Colleague", 1)
-		fmt.Fprintf(w, `{"total":1,"issues":[{"key":"A-1","fields":{"summary":"s","status":{"id":"3","name":"Actief","statusCategory":{"key":"indeterminate"}},
+		fmt.Fprintf(w, `{"isLast":true,"issues":[{"id":"11","key":"A-1","fields":{"summary":"s","status":{"id":"3","name":"Actief","statusCategory":{"key":"indeterminate"}},
 			"comment":{"total":25,"comments":[%s]}}}]}`, embedded)
 	case p == "/rest/api/2/issue/A-1/comment":
 		// Newest first, as requested with orderBy=-created.
@@ -146,7 +151,7 @@ func TestScrumBoardScopedToActiveSprint(t *testing.T) {
 	if b.Name != "Demo" || b.Sprint != "Sprint 9" || !b.SprintStarted || b.Me != "me" || b.StaleDays != 5 || len(b.Columns) != 1 {
 		t.Errorf("board = %+v", b)
 	}
-	if f.count("/rest/agile/1.0/board/7/sprint/9/issue") != 1 || f.count("/rest/agile/1.0/board/7/issue") != 0 {
+	if f.count("/rest/software/1.0/board/7/sprint/9/issue") != 1 || f.count("/rest/software/1.0/board/7/issue") != 0 {
 		t.Error("scrum board not scoped to the active sprint")
 	}
 }
@@ -157,7 +162,7 @@ func TestKanbanBoardHasNoSprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Sprint != "" || f.count("/rest/agile/1.0/board/7/sprint") != 0 || f.count("/rest/agile/1.0/board/7/issue") != 1 {
+	if b.Sprint != "" || f.count("/rest/agile/1.0/board/7/sprint") != 0 || f.count("/rest/software/1.0/board/7/issue") != 1 {
 		t.Errorf("kanban: sprint=%q sprint calls=%d", b.Sprint, f.count("/rest/agile/1.0/board/7/sprint"))
 	}
 }
@@ -168,7 +173,7 @@ func TestScrumBoardFallsBackToFutureSprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Sprint != "Q4" || b.SprintStarted || f.count("/rest/agile/1.0/board/7/sprint/9/issue") != 1 {
+	if b.Sprint != "Q4" || b.SprintStarted || f.count("/rest/software/1.0/board/7/sprint/9/issue") != 1 {
 		t.Errorf("sprint=%q started=%v, want the first future sprint, not started", b.Sprint, b.SprintStarted)
 	}
 }
@@ -179,7 +184,7 @@ func TestScrumBoardWithoutOpenSprintShowsWholeBoard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Sprint != "" || f.count("/rest/agile/1.0/board/7/issue") != 1 {
+	if b.Sprint != "" || f.count("/rest/software/1.0/board/7/issue") != 1 {
 		t.Errorf("sprint=%q, want the whole board", b.Sprint)
 	}
 }
@@ -197,7 +202,7 @@ func TestUnknownSprintFails(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), `"Sprint 9" (9)`) {
 		t.Errorf("err = %v, want one naming the open sprints", err)
 	}
-	if f.count("/rest/agile/1.0/board/7/issue") != 0 {
+	if f.count("/rest/software/1.0/board/7/issue") != 0 {
 		t.Error("fetched issues despite the bad sprint")
 	}
 }
@@ -272,6 +277,19 @@ func TestMetadataAndRolesCachedAcrossLoads(t *testing.T) {
 	// One lookup per human author who is not me: col, po, client.
 	if n := f.count("/rest/api/2/user"); n != 3 {
 		t.Errorf("user lookups = %d, want 3 (me and bots need none)", n)
+	}
+}
+
+func TestWrittenIssuesAreReconciled(t *testing.T) {
+	s, f := newTestSource(t, "kanban")
+	if _, err := s.Board(context.Background(), false); err != nil || f.reconciled != nil {
+		t.Fatalf("reconciled = %v, %v; want none before a write", f.reconciled, err)
+	}
+	for _, id := range []string{"11", "11", "", "12"} {
+		s.Wrote(id)
+	}
+	if _, err := s.Board(context.Background(), false); err != nil || strings.Join(f.reconciled, ",") != "11,12" {
+		t.Errorf("reconciled = %v, %v; want 11 and 12", f.reconciled, err)
 	}
 }
 

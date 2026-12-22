@@ -104,8 +104,9 @@ func (m Model) title() string {
 
 	n := len(m.visibleIssues())
 	count, short := fmt.Sprintf("%d issues", n), fmt.Sprint(n)
-	if m.board.Total > len(m.board.Issues) {
-		count, short = fmt.Sprintf("%d of %d issues", n, m.board.Total), fmt.Sprintf("%d/%d", n, m.board.Total)
+	if m.board.More {
+		loaded := len(m.board.Issues)
+		count, short = fmt.Sprintf("%d of %d+ issues", n, loaded), fmt.Sprintf("%d/%d+", n, loaded)
 	}
 	changed, changedShort := "", ""
 	if c := m.changedCount(); c > 0 {

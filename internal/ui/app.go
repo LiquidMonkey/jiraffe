@@ -23,8 +23,8 @@ type Board struct {
 	SprintStarted bool
 	Columns       []domain.Column
 	Issues        []domain.Issue
-	// Issues in scope; larger than len(Issues) when not every page was fetched.
-	Total int
+	// Jira has more issues than were fetched.
+	More bool
 	// Me is my Jira accountId. Me and StaleDays feed the attention signals.
 	Me        string
 	StaleDays int
@@ -84,6 +84,9 @@ type History interface {
 type Source interface {
 	// Open issues only unless includeDone.
 	Board(ctx context.Context, includeDone bool) (Board, error)
+	// The issue was changed just now, so later loads must not show it from a
+	// search index that lags behind.
+	Wrote(issueID string)
 }
 
 type state int
@@ -238,7 +241,17 @@ func (m Model) Init() tea.Cmd {
 
 func (m Model) fetchBoard() tea.Cmd {
 	includeDone := m.view.includeDone()
+	// Collected here, told in the command: the source blocks during a load.
+	var wrote []string
+	for k := range m.wrote {
+		if is, ok := m.issueByKey(k); ok {
+			wrote = append(wrote, is.ID)
+		}
+	}
 	return func() tea.Msg {
+		for _, id := range wrote {
+			m.source.Wrote(id)
+		}
 		b, err := m.source.Board(context.Background(), includeDone)
 		if err != nil {
 			return loadFailedMsg{err: err}

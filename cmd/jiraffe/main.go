@@ -336,8 +336,8 @@ func printPlain(ctx context.Context, src *source.Source, includeDone, nerd bool,
 	if err := tw.Flush(); err != nil {
 		return err
 	}
-	if b.Total > len(b.Issues) {
-		fmt.Fprintf(out, "\nshowing the first %d of %d issues\n", len(b.Issues), b.Total)
+	if b.More {
+		fmt.Fprintf(out, "\nshowing the first %d issues; the board has more\n", len(b.Issues))
 	}
 	return nil
 }

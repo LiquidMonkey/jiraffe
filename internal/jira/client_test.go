@@ -30,7 +30,7 @@ func TestIssues(t *testing.T) {
 	}
 
 	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/rest/agile/1.0/board/128/issue" {
+		if r.URL.Path != "/rest/software/1.0/board/128/issue" {
 			t.Errorf("path = %q", r.URL.Path)
 		}
 		if got := r.URL.Query().Get("fields"); got != issueFields {
@@ -50,8 +50,8 @@ func TestIssues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Total != 3 || len(got.Issues) != 3 {
-		t.Fatalf("total=%d len=%d, want 3/3", got.Total, len(got.Issues))
+	if got.More || len(got.Issues) != 3 {
+		t.Fatalf("more=%v len=%d, want all 3", got.More, len(got.Issues))
 	}
 
 	first := got.Issues[0]
@@ -172,9 +172,9 @@ func TestIssuesScope(t *testing.T) {
 		wantPath string
 		wantJQL  string
 	}{
-		{"kanban digest", Scope{BoardID: 5}, "/rest/agile/1.0/board/5/issue", openJQL},
-		{"kanban all", Scope{BoardID: 5, IncludeDone: true}, "/rest/agile/1.0/board/5/issue", ""},
-		{"sprint digest", Scope{BoardID: 5, SprintID: 77}, "/rest/agile/1.0/board/5/sprint/77/issue", openJQL},
+		{"kanban digest", Scope{BoardID: 5}, "/rest/software/1.0/board/5/issue", openJQL},
+		{"kanban all", Scope{BoardID: 5, IncludeDone: true}, "/rest/software/1.0/board/5/issue", ""},
+		{"sprint digest", Scope{BoardID: 5, SprintID: 77}, "/rest/software/1.0/board/5/sprint/77/issue", openJQL},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -185,7 +185,7 @@ func TestIssuesScope(t *testing.T) {
 				if got := r.URL.Query().Get("jql"); got != tt.wantJQL {
 					t.Errorf("jql = %q, want %q", got, tt.wantJQL)
 				}
-				w.Write([]byte(`{"total":0,"issues":[]}`))
+				w.Write([]byte(`{"isLast":true,"issues":[]}`))
 			})
 			if _, err := c.Issues(context.Background(), tt.scope); err != nil {
 				t.Fatal(err)
@@ -254,41 +254,71 @@ func TestOpenSprintsPaginates(t *testing.T) {
 }
 
 func TestIssuesPaginates(t *testing.T) {
-	var starts []string
+	var tokens []string
 	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		start := r.URL.Query().Get("startAt")
-		starts = append(starts, start)
-		switch start {
-		case "0":
-			w.Write([]byte(`{"startAt":0,"total":3,"issues":[{"key":"P-1"},{"key":"P-2"}]}`))
-		case "2":
-			w.Write([]byte(`{"startAt":2,"total":3,"issues":[{"key":"P-3"}]}`))
-		default:
-			t.Errorf("unexpected startAt %q", start)
-			w.Write([]byte(`{"total":3,"issues":[]}`))
+		q := r.URL.Query()
+		tokens = append(tokens, q.Get("nextPageToken"))
+		if q.Has("startAt") {
+			t.Error("startAt sent to a token-paged endpoint")
 		}
+		if got := q["reconcileIssues"]; !reflect.DeepEqual(got, []string{"11", "12"}) {
+			t.Errorf("reconcileIssues = %v, want the same ids on every page", got)
+		}
+		if q.Get("nextPageToken") == "" {
+			w.Write([]byte(`{"nextPageToken":"t2","isLast":false,"issues":[{"key":"P-1","id":"11"},{"key":"P-2","id":"x"}]}`))
+			return
+		}
+		w.Write([]byte(`{"isLast":true,"issues":[{"key":"P-3"}]}`))
 	})
 
-	got, err := c.Issues(context.Background(), Scope{BoardID: 1})
+	got, err := c.Issues(context.Background(), Scope{BoardID: 1, Changed: []string{"11", "12"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Issues) != 3 || got.Issues[2].Key != "P-3" || got.Total != 3 {
-		t.Errorf("got %d issues (total %d), want all 3", len(got.Issues), got.Total)
+	if len(got.Issues) != 3 || got.Issues[2].Key != "P-3" || got.More {
+		t.Errorf("got %d issues (more %v), want all 3", len(got.Issues), got.More)
 	}
-	if strings.Join(starts, ",") != "0,2" {
-		t.Errorf("startAt sequence = %v, want 0,2", starts)
+	if got.Issues[0].ID != "11" || got.Issues[1].ID != "" {
+		t.Errorf("ids = %q, %q; want 11 and a non-number dropped", got.Issues[0].ID, got.Issues[1].ID)
+	}
+	if strings.Join(tokens, ",") != ",t2" {
+		t.Errorf("tokens = %q", tokens)
 	}
 }
 
-func TestIssuesStopsOnEmptyPage(t *testing.T) {
-	calls := 0
+func TestIssuesReconcilesTheLastFifty(t *testing.T) {
+	var ids []string
+	for i := range 60 {
+		ids = append(ids, strconv.Itoa(i))
+	}
 	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		w.Write([]byte(`{"total":10,"issues":[]}`))
+		if got := r.URL.Query()["reconcileIssues"]; !reflect.DeepEqual(got, ids[10:]) {
+			t.Errorf("reconcileIssues = %v, want the last 50", got)
+		}
+		w.Write([]byte(`{"isLast":true,"issues":[]}`))
 	})
-	if _, err := c.Issues(context.Background(), Scope{BoardID: 1}); err != nil || calls != 1 {
-		t.Errorf("calls=%d err=%v, want one call and no error", calls, err)
+	if _, err := c.Issues(context.Background(), Scope{BoardID: 1, Changed: ids}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestIssuesStopsWithoutALastPage(t *testing.T) {
+	for name, tt := range map[string]struct {
+		page  string
+		calls int
+	}{
+		"empty page":     {`{"nextPageToken":"t","issues":[]}`, 1},
+		"repeated token": {`{"nextPageToken":"t","issues":[{"key":"P-1"}]}`, 2},
+	} {
+		calls := 0
+		c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
+			calls++
+			w.Write([]byte(tt.page))
+		})
+		got, err := c.Issues(context.Background(), Scope{BoardID: 1})
+		if err != nil || calls != tt.calls || !got.More {
+			t.Errorf("%s: calls=%d more=%v err=%v, want %d calls and more", name, calls, got.More, err, tt.calls)
+		}
 	}
 }
 
@@ -320,19 +350,19 @@ func TestIssuesStopsAtMaxIssues(t *testing.T) {
 	calls := 0
 	c := newTestServer(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		start, _ := strconv.Atoi(r.URL.Query().Get("startAt"))
+		start := (calls - 1) * pageSize
 		var issues []string
 		for i := range pageSize {
 			issues = append(issues, fmt.Sprintf(`{"key":"P-%d"}`, start+i))
 		}
-		fmt.Fprintf(w, `{"total":5000,"issues":[%s]}`, strings.Join(issues, ","))
+		fmt.Fprintf(w, `{"nextPageToken":"t%d","issues":[%s]}`, calls, strings.Join(issues, ","))
 	})
 	got, err := c.Issues(context.Background(), Scope{BoardID: 1})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Issues) != maxIssues || got.Total != 5000 || calls != maxIssues/pageSize {
-		t.Errorf("got %d issues in %d calls (total %d), want %d in %d", len(got.Issues), calls, got.Total, maxIssues, maxIssues/pageSize)
+	if len(got.Issues) != maxIssues || !got.More || calls != maxIssues/pageSize {
+		t.Errorf("got %d issues in %d calls (more %v), want %d in %d", len(got.Issues), calls, got.More, maxIssues, maxIssues/pageSize)
 	}
 }
 

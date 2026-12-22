@@ -9,11 +9,13 @@ import (
 const jiraTimeLayout = "2006-01-02T15:04:05.000-0700"
 
 type issuePage struct {
-	Total  int        `json:"total"`
-	Issues []issueDTO `json:"issues"`
+	Issues        []issueDTO `json:"issues"`
+	NextPageToken string     `json:"nextPageToken"`
+	IsLast        bool       `json:"isLast"`
 }
 
 type issueDTO struct {
+	ID     string `json:"id"`
 	Key    string `json:"key"`
 	Fields struct {
 		Summary string `json:"summary"`
@@ -136,6 +138,9 @@ func (d issueDTO) toDomain() domain.Issue {
 		Comments:       commentsToDomain(d.Fields.Comment.Comments),
 		CommentTotal:   d.Fields.Comment.Total,
 		Attachments:    attachmentsToDomain(d.Fields.Attachment),
+	}
+	if isDigits(d.ID) {
+		issue.ID = d.ID
 	}
 	issue.Parent, issue.Epic = d.parentAndEpic()
 	if d.Fields.Assignee != nil {

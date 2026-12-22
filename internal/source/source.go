@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -25,8 +26,9 @@ type Source struct {
 	staleDays int
 	rules     domain.RoleRules // MyAccountID filled in by metadata
 
-	mu    sync.Mutex // guards meta and roles; held during lookups
+	mu    sync.Mutex // guards the fields below; held during lookups
 	meta  *boardMeta
+	wrote []string // ids of issues changed through jiraffe this session
 	roles map[string]domain.Role
 }
 
@@ -61,7 +63,7 @@ func (s *Source) Board(ctx context.Context, includeDone bool) (ui.Board, error) 
 	if err != nil {
 		return ui.Board{}, err
 	}
-	res, err := s.client.Issues(ctx, jira.Scope{BoardID: s.boardID, SprintID: meta.sprint.ID, IncludeDone: includeDone})
+	res, err := s.client.Issues(ctx, jira.Scope{BoardID: s.boardID, SprintID: meta.sprint.ID, IncludeDone: includeDone, Changed: s.wrote})
 	if err != nil {
 		return ui.Board{}, err
 	}
@@ -78,7 +80,7 @@ func (s *Source) Board(ctx context.Context, includeDone bool) (ui.Board, error) 
 		SprintStarted: meta.sprint.Active,
 		Columns:       meta.columns,
 		Issues:        res.Issues,
-		Total:         res.Total,
+		More:          res.More,
 		Me:            s.rules.MyAccountID,
 		StaleDays:     s.staleDays,
 	}, nil
@@ -183,6 +185,17 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 	}
 	s.meta = meta
 	return meta, nil
+}
+
+// Loads after this show the issue as it is now, not as Jira's search last
+// indexed it. For the whole session, since the lag has no known limit.
+func (s *Source) Wrote(issueID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if issueID == "" || slices.Contains(s.wrote, issueID) {
+		return
+	}
+	s.wrote = append(s.wrote, issueID)
 }
 
 // Matches by id only, never by name.

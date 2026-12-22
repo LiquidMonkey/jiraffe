@@ -25,6 +25,7 @@ type Transition struct {
 }
 
 type Issue struct {
+	ID             string // Jira's numeric id; empty when it was not a number
 	Key            string
 	Summary        string
 	Status         string

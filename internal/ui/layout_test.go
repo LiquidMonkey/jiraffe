@@ -17,7 +17,7 @@ func layoutBoard() Board {
 	mk := func(k, sum, status string, cat domain.StatusCategory, who string) domain.Issue {
 		return domain.Issue{Key: k, Summary: sum, Status: status, StatusCategory: cat, Assignee: who}
 	}
-	return Board{Name: "Webshop", Sprint: "Sprint 14", SprintStarted: true, Total: 4, Issues: []domain.Issue{
+	return Board{Name: "Webshop", Sprint: "Sprint 14", SprintStarted: true, Issues: []domain.Issue{
 		mk("SHOP-142", "Checkout fails when voucher and gift card are combined", "In Progress", domain.CategoryInProgress, "Ada Visser"),
 		mk("SHOP-151", "Migrate product images to the new CDN bucket", "In Progress", domain.CategoryInProgress, "Sam de Wit"),
 		mk("SHOP-171", "Newsletter signup shows twice on mobile", "To Do", domain.CategoryToDo, ""),

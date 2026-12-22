@@ -30,7 +30,7 @@ func testBoard(n int) Board {
 			Description: fmt.Sprintf("h2. Goal\n* step one for issue %d\n* step two with a much longer line that has to wrap inside the detail pane", i+1),
 		}
 	}
-	return Board{Issues: issues, Total: n}
+	return Board{Issues: issues}
 }
 
 func send(t *testing.T, m tea.Model, msgs ...tea.Msg) Model {
@@ -74,9 +74,10 @@ func (f fakeSource) Board(_ context.Context, includeDone bool) (Board, error) {
 	}
 	b := f.board
 	b.Issues = domain.Open(b.Issues)
-	b.Total = len(b.Issues)
 	return b, nil
 }
+
+func (fakeSource) Wrote(string) {}
 
 func TestFetchBoardProducesMessages(t *testing.T) {
 	ok := New(1, fakeSource{board: testBoard(2)}, Options{})
@@ -105,11 +106,11 @@ func TestLoadingThenReady(t *testing.T) {
 	}
 }
 
-func TestPartialBoardShowsTotal(t *testing.T) {
+func TestPartialBoardSaysSo(t *testing.T) {
 	b := testBoard(2)
-	b.Total = 80
+	b.More = true
 	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 100, Height: 20}, loadedMsg{board: b})
-	if !strings.Contains(m.content(), "2 of 80 issues") {
+	if !strings.Contains(m.content(), "2 of 2+ issues") {
 		t.Errorf("view = %q", m.content())
 	}
 }
@@ -278,7 +279,6 @@ func groupedBoard() Board {
 			{Key: "D-2", Summary: "active one", StatusID: "2", StatusCategory: domain.CategoryInProgress, Assignee: "Alex", Parent: "D-9 Story A"},
 			{Key: "D-3", Summary: "done one", StatusID: "3", StatusCategory: domain.CategoryDone, Assignee: "Alex", Parent: "D-9 Story A"},
 		},
-		Total: 3,
 	}
 }
 
@@ -572,7 +572,6 @@ func attentionBoard(now time.Time) Board {
 			{Key: "D-4", StatusID: "2", StatusCategory: domain.CategoryInProgress, AssigneeID: "me", Assignee: "Me",
 				Comments: []domain.Comment{{Role: domain.RoleMe, Created: now.Add(-day)}}},
 		},
-		Total: 4,
 	}
 }
 
@@ -733,7 +732,7 @@ func TestOpenInBrowser(t *testing.T) {
 }
 
 func attachmentBoard() Board {
-	return Board{Total: 1, Issues: []domain.Issue{{
+	return Board{Issues: []domain.Issue{{
 		Key:         "D-1",
 		Summary:     "Menu",
 		Status:      "Nog doen",

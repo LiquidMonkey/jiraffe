@@ -17,8 +17,8 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// Jira caps the agile endpoints at 50 per page.
-const pageSize = 50
+// Jira sends fewer per page when the issues are large.
+const pageSize = 500
 
 const issueFields = "summary,status,assignee,updated,description,comment,issuetype,parent,epic,statuscategorychangedate,attachment"
 
@@ -38,8 +38,8 @@ type Client struct {
 	maxBody int64
 }
 
-// Caps any single response. A page of 50 issues with descriptions and
-// comments is well under 1 MiB.
+// Caps any single response. A full page of issues with descriptions and
+// comments is a few MiB.
 const maxResponseBytes = 32 << 20
 
 // httpClient may be nil. Redirects are only followed within the same scheme
@@ -104,9 +104,9 @@ func isDigits(s string) bool {
 
 type BoardIssues struct {
 	Issues []domain.Issue
-	// Exceeds len(Issues) when maxIssues was hit or Jira stopped sending
-	// pages early.
-	Total int
+	// Jira has more: maxIssues was hit or it stopped sending pages early. It
+	// does not say how many.
+	More bool
 }
 
 type Scope struct {
@@ -114,26 +114,40 @@ type Scope struct {
 	// 0 means the whole board.
 	SprintID    int
 	IncludeDone bool
+	// Numeric ids of issues changed just now. Jira's search can lag behind a
+	// write; for these it returns the current state. The last maxReconcile count.
+	Changed []string
 }
+
+// Jira rejects a longer list.
+const maxReconcile = 50
 
 // Filters server-side, so large boards stay cheap.
 const openJQL = "statusCategory != Done"
 
-// So a huge board cannot stall the UI; BoardIssues.Total still reports the
-// real total, so the UI can say what is missing.
+// So a huge board cannot stall the UI; BoardIssues.More tells it to say so.
 const maxIssues = 1000
 
 // In board rank order.
 func (c *Client) Issues(ctx context.Context, s Scope) (BoardIssues, error) {
-	base := fmt.Sprintf("/rest/agile/1.0/board/%d/issue", s.BoardID)
+	base := fmt.Sprintf("/rest/software/1.0/board/%d/issue", s.BoardID)
 	if s.SprintID != 0 {
-		base = fmt.Sprintf("/rest/agile/1.0/board/%d/sprint/%d/issue", s.BoardID, s.SprintID)
+		base = fmt.Sprintf("/rest/software/1.0/board/%d/sprint/%d/issue", s.BoardID, s.SprintID)
 	}
 
+	// The same on every page, as Jira asks.
+	reconcile := s.Changed[max(0, len(s.Changed)-maxReconcile):]
+
 	var out BoardIssues
+	token := ""
 	for {
 		q := url.Values{}
-		q.Set("startAt", strconv.Itoa(len(out.Issues)))
+		if token != "" {
+			q.Set("nextPageToken", token)
+		}
+		for _, id := range reconcile {
+			q.Add("reconcileIssues", id)
+		}
 		q.Set("maxResults", strconv.Itoa(pageSize))
 		q.Set("fields", issueFields)
 		if !s.IncludeDone {
@@ -147,12 +161,16 @@ func (c *Client) Issues(ctx context.Context, s Scope) (BoardIssues, error) {
 		for _, dto := range page.Issues {
 			out.Issues = append(out.Issues, dto.toDomain())
 		}
-		out.Total = page.Total
-
-		// An empty page guards against a total that never gets reached.
-		if len(page.Issues) == 0 || len(out.Issues) >= page.Total || len(out.Issues) >= maxIssues {
+		if page.IsLast || page.NextPageToken == "" {
 			return out, nil
 		}
+		// An empty page or a repeated token guards against a last page that
+		// never comes.
+		if len(page.Issues) == 0 || page.NextPageToken == token || len(out.Issues) >= maxIssues {
+			out.More = true
+			return out, nil
+		}
+		token = page.NextPageToken
 	}
 }
 
