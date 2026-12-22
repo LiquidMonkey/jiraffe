@@ -13,7 +13,7 @@ var (
 	reImage     = regexp.MustCompile(`!([^!\s|]+)(?:\|[^!]*)?!`)
 	reLinkText  = regexp.MustCompile(`\[([^\]|]+)\|([^\]]+)\]`)
 	reLinkBare  = regexp.MustCompile(`\[((?:https?|mailto):[^\]]+)\]`)
-	reMention   = regexp.MustCompile(`\[~(?:accountid:)?[^\]]+\]`)
+	reMention   = regexp.MustCompile(`\[~(?:accountid:)?([^\]]+)\]`)
 	reBullet    = regexp.MustCompile(`(?m)^[ \t]*([*#-]+)[ \t]+`)
 	reBold      = regexp.MustCompile(`(^|[\s(])\*(\S(?:[^*\n]*\S)?)\*`)
 	reBlankRuns = regexp.MustCompile(`\n{3,}`)
@@ -21,8 +21,9 @@ var (
 
 // Handles only markup seen on real boards (headings, lists, links, images,
 // mentions, {noformat}/{code}/{quote}, {{monospace}}, *bold*); anything else
-// stays as-is rather than guessing.
-func PlainText(wiki string) string {
+// stays as-is rather than guessing. names maps accountIds to the name a
+// mention shows; an unknown one (or nil names) shows as "@someone".
+func PlainText(wiki string, names map[string]string) string {
 	s := strings.ReplaceAll(wiki, "\r\n", "\n")
 
 	s = reHeading.ReplaceAllString(s, "")
@@ -32,7 +33,12 @@ func PlainText(wiki string) string {
 	s = reImage.ReplaceAllString(s, "[image: $1]")
 	s = reLinkText.ReplaceAllString(s, "$1 ($2)")
 	s = reLinkBare.ReplaceAllString(s, "$1")
-	s = reMention.ReplaceAllString(s, "@someone")
+	s = reMention.ReplaceAllStringFunc(s, func(m string) string {
+		if name := names[reMention.FindStringSubmatch(m)[1]]; name != "" {
+			return "@" + name
+		}
+		return "@someone"
+	})
 	s = reBullet.ReplaceAllStringFunc(s, bullet)
 	s = reBold.ReplaceAllString(s, "$1$2")
 

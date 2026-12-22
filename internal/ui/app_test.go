@@ -226,7 +226,7 @@ func TestDetailShowsLatestCommentsNewestFirst(t *testing.T) {
 		{AuthorName: "Sam Internal", Body: "reviewed", Created: now.Add(-3 * time.Hour), Role: domain.RoleInternal},
 		{AuthorName: "Alex Backend", Body: "deployed", Created: now.Add(-5 * time.Minute), Role: domain.RoleMe},
 	}
-	b.Issues[0].CommentTotal = 4
+	b.Issues[0].CommentTotal = 6
 	m := New(1, nil, Options{})
 	m.now = func() time.Time { return now }
 	m = send(t, m, tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"), press("enter"))
@@ -236,10 +236,10 @@ func TestDetailShowsLatestCommentsNewestFirst(t *testing.T) {
 	if iDeployed < 0 || iReviewed < 0 || iUpdate < 0 || !(iDeployed < iReviewed && iReviewed < iUpdate) {
 		t.Errorf("comments not newest-first or markup kept:\n%s", out)
 	}
-	if strings.Contains(out, "first") || !strings.Contains(out, "1 older comment(s) not shown") {
-		t.Error("expected only 3 latest comments plus an 'older' note")
+	if !strings.Contains(out, "first") || !strings.Contains(out, "2 older comment(s) not loaded") {
+		t.Errorf("want every loaded comment plus a note about the rest:\n%s", out)
 	}
-	for _, want := range []string{"Alex Backend (me) · 5m ago", "Sam Internal (INT) · 3h ago", "Pat Client (PO) · 2d ago", "Latest comments (4)"} {
+	for _, want := range []string{"Alex Backend (me) · 5m ago", "Sam Internal (INT) · 3h ago", "Pat Client (PO) · 2d ago", "Comments (6)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q", want)
 		}
@@ -794,7 +794,7 @@ func TestAttachmentKeysDisabledWithoutOpener(t *testing.T) {
 
 func TestDetailListsAttachments(t *testing.T) {
 	is := attachmentBoard().Issues[0]
-	got := ansi.Strip(renderDetail(is, domain.Attention{}, nil, 80, time.Now()))
+	got := ansi.Strip(renderDetail(is, domain.Attention{}, nil, nil, 80, time.Now()))
 	for _, want := range []string{
 		"See [image 1: menu.png] and [image: other.png]",
 		"Attachments (2)",
@@ -807,7 +807,7 @@ func TestDetailListsAttachments(t *testing.T) {
 	}
 
 	is.Attachments = nil
-	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, nil, 80, time.Now())), "Attachments") {
+	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, nil, nil, 80, time.Now())), "Attachments") {
 		t.Error("attachments section shown for an issue without attachments")
 	}
 }
@@ -889,7 +889,7 @@ func TestDetailShowsChecklist(t *testing.T) {
 	is := domain.Issue{Key: "D-1", Summary: "s", Checklist: domain.Checklist{
 		Total: 3, Unchecked: 2, UncheckedMandatory: 1, Items: "Check spacing Check colour",
 	}}
-	got := ansi.Strip(renderDetail(is, domain.Attention{}, nil, 80, time.Now()))
+	got := ansi.Strip(renderDetail(is, domain.Attention{}, nil, nil, 80, time.Now()))
 	for _, want := range []string{"Checklist (1/3 done)", "1 required item(s) open", "Check spacing Check colour", "press o"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("detail lacks %q:\n%s", want, got)
@@ -897,7 +897,7 @@ func TestDetailShowsChecklist(t *testing.T) {
 	}
 
 	is.Checklist = domain.Checklist{}
-	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, nil, 80, time.Now())), "Checklist") {
+	if strings.Contains(ansi.Strip(renderDetail(is, domain.Attention{}, nil, nil, 80, time.Now())), "Checklist") {
 		t.Error("checklist section shown for an issue without a checklist")
 	}
 }

@@ -448,6 +448,13 @@ title line.
   for example) fail with Jira's error: use `o` and change those in the
   browser.
 
+### Comments and mentions
+
+The detail pane shows the comments jiraffe loaded, newest first. When Jira has
+more, it says how many are missing. A mention shows the name when that person
+is an assignee or commenter on the loaded board, `@you` for yourself, and
+`@someone` otherwise.
+
 ### Attachments
 
 The detail pane lists an issue's attachments with a number, and images in

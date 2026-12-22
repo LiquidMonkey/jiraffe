@@ -161,7 +161,7 @@ func (m Model) refreshPreview(room int) string {
 	default:
 		ch = &detailChange{change: it.change, me: m.board.Me, mark: m.list.mark, moved: m.list.moved, heading: "Since the last refresh"}
 	}
-	return note + renderDetail(it.issue, m.attn[it.issue.Key], ch, room, m.now())
+	return note + renderDetail(it.issue, m.attn[it.issue.Key], ch, m.names, room, m.now())
 }
 
 // Reads and writes no state: the preview marks nothing read.

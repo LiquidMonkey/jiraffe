@@ -10,8 +10,6 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-const latestComments = 3
-
 // Narrower detail panes stack the key, summary and meta.
 const narrowDetailWidth = 60
 
@@ -24,7 +22,7 @@ type detailChange struct {
 }
 
 // A nil ch leaves out the "Since you last looked" section and new-comment marks.
-func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, width int, now time.Time) string {
+func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, names map[string]string, width int, now time.Time) string {
 	wrap := lipgloss.NewStyle().Width(max(10, width))
 	var b strings.Builder
 
@@ -65,7 +63,7 @@ func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, width i
 
 	b.WriteString(st.Section.Render("Description"))
 	b.WriteString("\n")
-	desc := numberImages(domain.PlainText(is.Description), is.Attachments)
+	desc := numberImages(domain.PlainText(is.Description, names), is.Attachments)
 	if desc == "" {
 		desc = st.Faint.Render("No description.")
 	}
@@ -102,14 +100,13 @@ func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, width i
 	// is.Comments ends with the latest ones; CommentTotal counts them all.
 	comments := is.Comments
 	total := max(is.CommentTotal, len(comments))
-	b.WriteString(st.Section.Render(fmt.Sprintf("Latest comments (%d)", total)))
+	b.WriteString(st.Section.Render(fmt.Sprintf("Comments (%d)", total)))
 	b.WriteString("\n")
 	if len(comments) == 0 {
 		b.WriteString(st.Faint.Render("No comments.") + "\n")
 	}
 
-	shown := 0
-	for i := len(comments) - 1; i >= 0 && shown < latestComments; i-- {
+	for i := len(comments) - 1; i >= 0; i-- {
 		c := comments[i]
 		b.WriteString("\n")
 		head := st.CommentHead.Render(c.AuthorName) + " " + st.roleStyle(c.Role).Render("("+c.Role.Label()+")") + st.Faint.Render(" · "+relTime(now, c.Created))
@@ -118,12 +115,11 @@ func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, width i
 		}
 		b.WriteString(wrap.Render(head))
 		b.WriteString("\n")
-		b.WriteString(wrap.Render(domain.PlainText(c.Body)))
+		b.WriteString(wrap.Render(domain.PlainText(c.Body, names)))
 		b.WriteString("\n")
-		shown++
 	}
-	if older := total - shown; older > 0 && shown > 0 {
-		b.WriteString("\n" + st.Faint.Render(fmt.Sprintf("%d older comment(s) not shown", older)) + "\n")
+	if older := total - len(comments); older > 0 && len(comments) > 0 {
+		b.WriteString("\n" + wrap.Render(st.Faint.Render(fmt.Sprintf("%d older comment(s) not loaded; press o to read them in Jira.", older))) + "\n")
 	}
 	return b.String()
 }
@@ -160,6 +156,25 @@ func changeLines(ch *detailChange, is domain.Issue) []string {
 		lines = append(lines, st.Faint.Render("nothing left: marked read"))
 	}
 	return lines
+}
+
+// Everyone the loaded board names, so mentions need no extra requests.
+func mentionNames(b Board) map[string]string {
+	names := map[string]string{}
+	for _, is := range b.Issues {
+		if is.AssigneeID != "" {
+			names[is.AssigneeID] = is.Assignee
+		}
+		for _, c := range is.Comments {
+			if c.AuthorID != "" {
+				names[c.AuthorID] = c.AuthorName
+			}
+		}
+	}
+	if b.Me != "" {
+		names[b.Me] = "you"
+	}
+	return names
 }
 
 func orUnassigned(name string) string {
@@ -262,7 +277,7 @@ func (m *Model) showDetail(toTop bool) {
 		if m.justSeen != nil && m.justSeen.key == r.issue.Key {
 			ch = &detailChange{change: m.justSeen.change, me: m.board.Me, mark: m.list.mark, moved: m.list.moved}
 		}
-		m.detail.SetContent(renderDetail(r.issue, m.attn[r.issue.Key], ch, m.detail.Width(), m.now()))
+		m.detail.SetContent(renderDetail(r.issue, m.attn[r.issue.Key], ch, m.names, m.detail.Width(), m.now()))
 	}
 	if toTop {
 		m.detail.GotoTop()

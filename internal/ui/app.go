@@ -165,6 +165,8 @@ type Model struct {
 	state state
 	err   error
 	board Board
+	// accountId to display name, for mentions.
+	names map[string]string
 
 	// loadedAll: the loaded board includes finished issues.
 	view      viewMode
@@ -273,6 +275,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.refreshing = false
 		m.state = stateReady
 		m.board = msg.board
+		m.names = mentionNames(msg.board)
 		m.loadedAll = msg.includeDone
 		m.trackHistory()
 		m.assess()

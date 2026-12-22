@@ -174,7 +174,7 @@ func refreshedModel(t *testing.T, w, h int) Model {
 func TestWideRefreshSummaryPreviews(t *testing.T) {
 	m := refreshedModel(t, 140, 40)
 	screen := ansi.Strip(m.View().Content)
-	for _, want := range []string{"Since the last refresh: 1", "Since the last refresh\n", "Description", "Latest comments"} {
+	for _, want := range []string{"Since the last refresh: 1", "Since the last refresh\n", "Description", "Comments (1)"} {
 		if !strings.Contains(screen, strings.TrimSuffix(want, "\n")) {
 			t.Errorf("wide summary missing %q:\n%s", want, screen)
 		}

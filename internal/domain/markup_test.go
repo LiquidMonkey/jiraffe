@@ -17,6 +17,7 @@ func TestPlainText(t *testing.T) {
 		{"link with text", "see [docs|https://example.com/a]", "see docs (https://example.com/a)"},
 		{"bare link", "see [https://example.com]", "see https://example.com"},
 		{"mention", "ping [~accountid:5570:abc] please", "ping @someone please"},
+		{"mention of a known user", "ping [~accountid:5570:known] please", "ping @Sam Bakker please"},
 		{"image", "!screenshot.png|thumbnail! below", "[image: screenshot.png] below"},
 		{"monospace", "run {{drush cr}} first", "run drush cr first"},
 		{"noformat block", "{noformat}\nerror 500\n{noformat}", "error 500"},
@@ -27,7 +28,7 @@ func TestPlainText(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := PlainText(tt.in); got != tt.want {
+			if got := PlainText(tt.in, map[string]string{"5570:known": "Sam Bakker"}); got != tt.want {
 				t.Errorf("PlainText(%q)\n got %q\nwant %q", tt.in, got, tt.want)
 			}
 		})
