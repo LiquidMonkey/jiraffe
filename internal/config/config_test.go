@@ -57,6 +57,7 @@ func TestLoadEnvOnlyUsesDefaults(t *testing.T) {
 		RecentBoards:          true,
 		TrackChanges:          true,
 		RefreshSummary:        true,
+		BoardCounts:           true,
 		Theme:                 "ansi",
 		Layout:                "auto",
 		Keys:                  keymap.Defaults(),

@@ -9,6 +9,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
+
+	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
 func screenOf(m Model) string { return ansi.Strip(m.content()) }
@@ -190,5 +192,60 @@ func TestMentionNamesFromTheBoard(t *testing.T) {
 	m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: 160, Height: 40}, loadedMsg{board: b}, press("down"), press("enter"))
 	if s := screenOf(m); !strings.Contains(s, "@Alex Backend and @you and @someone") {
 		t.Errorf("detail:\n%s", s)
+	}
+}
+
+func TestCountBoard(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	b := attentionBoard(now)
+	old := domain.Snap(b.Issues[2])
+	old.Summary = "before"
+	got := CountBoard(b, map[string]domain.Seen{b.Issues[2].Key: {At: now, Snap: &old}}, now)
+	if got != (BoardCounts{NeedMe: 2, Changed: 1}) {
+		t.Errorf("counts = %+v, want 2 need me, 1 changed", got)
+	}
+}
+
+func TestStartScreenCounts(t *testing.T) {
+	f := &fakeLauncher{}
+	for id := 1; id <= 7; id++ {
+		f.recent = append(f.recent, BoardRef{ID: id, Name: "Board"})
+	}
+	l := f.launcher()
+	var counted []int
+	l.Counts = func(id int) (BoardCounts, error) {
+		counted = append(counted, id)
+		if id == 2 {
+			return BoardCounts{}, errors.New("locked")
+		}
+		return BoardCounts{NeedMe: id, Changed: 1}, nil
+	}
+	r := NewRoot(l, Options{}, 0)
+	r = drive(t, r, tea.WindowSizeMsg{Width: 100, Height: 20}, recentMsg{list: f.recent})
+	if len(counted) != maxCounted {
+		t.Fatalf("counted %v, want the first %d", counted, maxCounted)
+	}
+	for _, want := range []string{"1 needs you 1 changed", "could not count", "3 need you 1 changed"} {
+		if s := screen(r); !strings.Contains(s, want) {
+			t.Errorf("missing %q:\n%s", want, s)
+		}
+	}
+	// Only the failed one is tried again soon after; the board just left
+	// brings its own counts.
+	counted = nil
+	r = drive(t, r, press("enter"), press("b"))
+	if !slices.Equal(counted, []int{2}) || !strings.Contains(screen(r), "nothing new") {
+		t.Errorf("counted again: %v\n%s", counted, screen(r))
+	}
+	for _, w := range []int{44, 75, 120} {
+		r = drive(t, r, tea.WindowSizeMsg{Width: w, Height: 20})
+		for _, line := range strings.Split(screen(r), "\n") {
+			if ansi.StringWidth(line) > w {
+				t.Errorf("width %d: line %q too wide", w, line)
+			}
+		}
+		if !strings.Contains(screen(r), "changed") {
+			t.Errorf("width %d lost the counts:\n%s", w, screen(r))
+		}
 	}
 }

@@ -325,3 +325,24 @@ func TestMarkUnreadPutsTheChangeBack(t *testing.T) {
 		t.Error("D-1 must be changed again after MarkUnread")
 	}
 }
+
+// Counting a board must not mark new issues read or move it up the recent list.
+func TestPeekWritesNothing(t *testing.T) {
+	s, now := newStore(t)
+	h := NewHistory(s, 1, true, true)
+	is := issue("D-1", t0.Add(-time.Hour))
+	h.Seen([]domain.Issue{is})
+	before, err := os.ReadFile(s.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	*now = t0.Add(time.Hour)
+	is.Updated, is.Summary = t0, "renamed"
+	seen, err := h.Peek([]domain.Issue{is, issue("D-2", t0)})
+	if err != nil || len(seen) != 1 || !domain.Diff(seen["D-1"], is, "").Summary {
+		t.Errorf("seen = %v, %v; want only D-1, with its change", seen, err)
+	}
+	if after, _ := os.ReadFile(s.path); string(after) != string(before) {
+		t.Error("Peek changed the state file")
+	}
+}

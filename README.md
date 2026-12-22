@@ -137,6 +137,7 @@ allow_edits: []      # any of: assign, status (see "Editing issues")
 recent_boards: true  # see "Local state"
 track_changes: true
 refresh_summary: true  # see "After a refresh"
+board_counts: true   # see "Start screen"
 ```
 
 Unknown keys are rejected, so a token pasted into the file fails loudly. A
@@ -265,6 +266,13 @@ membership (`po_groups`, then `internal_group_prefixes`).
 first (`recent_boards: true`). `enter` opens one. `/` searches Jira for
 boards by name, and by project key when the text looks like one (`GOUD`);
 `esc` goes back to the recent list. Typing a number opens that board id.
+
+Behind each of the first five recent boards stands how many open issues need
+you and how many changed since you last looked (`3 need you 2 changed`), so
+you can see which board to open. jiraffe loads those boards in the background,
+at most once every five minutes; this marks nothing read. A scrum board counts
+its active sprint. `board_counts: false` turns it off.
+
 A scrum board with more than one open sprint (boards that share a filter
 often do) first lists its sprints, active ones first: `enter` opens the
 chosen sprint, `esc` goes back to the boards.

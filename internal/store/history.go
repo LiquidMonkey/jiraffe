@@ -77,10 +77,11 @@ func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 	if !h.track {
 		return nil, nil
 	}
-	out := map[string]domain.Seen{}
+	var out map[string]domain.Seen
 	// update stamps LastOpened, so tracking also keeps the board alive
 	// when it is not in the recent list.
 	err := h.update(func(b *Board) {
+		var known []domain.Issue
 		for _, is := range issues {
 			if is.Updated.IsZero() {
 				continue
@@ -90,14 +91,40 @@ func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 				record(b, is)
 				continue
 			}
-			s := domain.Seen{At: at}
-			if snap, ok := b.Snaps[is.Key]; ok {
-				s.Snap = &snap
-			}
-			out[is.Key] = s
+			known = append(known, is)
 		}
+		out = seenOf(b, known)
 	})
 	return out, err
+}
+
+// As Seen, but writes nothing: looking at a board's counts is not opening it.
+func (h *History) Peek(issues []domain.Issue) (map[string]domain.Seen, error) {
+	if !h.track {
+		return nil, nil
+	}
+	st, err := h.store.Load()
+	b := st.Boards[strconv.Itoa(h.boardID)]
+	if b == nil {
+		return nil, err
+	}
+	return seenOf(b, issues), err
+}
+
+func seenOf(b *Board, issues []domain.Issue) map[string]domain.Seen {
+	out := map[string]domain.Seen{}
+	for _, is := range issues {
+		at, ok := b.Seen[is.Key]
+		if !ok {
+			continue
+		}
+		s := domain.Seen{At: at}
+		if snap, ok := b.Snaps[is.Key]; ok {
+			s.Snap = &snap
+		}
+		out[is.Key] = s
+	}
+	return out
 }
 
 // Puts back what Seen returned before the issue was marked read. The one case

@@ -80,8 +80,10 @@ type Config struct {
 	RecentBoards   bool
 	TrackChanges   bool
 	RefreshSummary bool
-	Theme          string
-	Layout         string
+	// Needs RecentBoards: only recent boards are counted.
+	BoardCounts bool
+	Theme       string
+	Layout      string
 	// Only for a board's first open; after that a board keeps the grouping
 	// last chosen on it.
 	GroupBy domain.GroupBy
@@ -104,6 +106,7 @@ type fileConfig struct {
 	RecentBoards          *bool    `yaml:"recent_boards"`
 	TrackChanges          *bool    `yaml:"track_changes"`
 	RefreshSummary        *bool    `yaml:"refresh_summary"`
+	BoardCounts           *bool    `yaml:"board_counts"`
 	Theme                 string   `yaml:"theme"`
 	Layout                string   `yaml:"layout"`
 	GroupBy               string   `yaml:"group_by"`
@@ -221,6 +224,7 @@ func load(getenv func(string) string, readFile func(string) ([]byte, error)) (Co
 		RecentBoards:          fc.RecentBoards == nil || *fc.RecentBoards,
 		TrackChanges:          fc.TrackChanges == nil || *fc.TrackChanges,
 		RefreshSummary:        fc.RefreshSummary == nil || *fc.RefreshSummary,
+		BoardCounts:           fc.BoardCounts == nil || *fc.BoardCounts,
 		Theme:                 firstNonEmpty(fc.Theme, Themes[0]),
 		Layout:                firstNonEmpty(fc.Layout, Layouts[0]),
 	}

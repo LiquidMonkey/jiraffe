@@ -26,6 +26,9 @@ type picker struct {
 	seq     int
 	loading bool
 
+	// Per board id; shared by copies of the picker.
+	counts map[int]countState
+
 	input  textinput.Model
 	typing bool
 
@@ -68,7 +71,7 @@ func newPicker(l Launcher) picker {
 	in := textinput.New()
 	in.Prompt = "/"
 	in.Placeholder = "board name, project key or board id"
-	return picker{launch: l, now: time.Now, input: in}
+	return picker{launch: l, now: time.Now, input: in, counts: map[int]countState{}}
 }
 
 // For coming back from a board.
@@ -118,7 +121,7 @@ func (p picker) update(msg tea.Msg) (picker, tea.Cmd) {
 			p.typing = true
 			return p, p.input.Focus()
 		}
-		return p, nil
+		return p, p.fetchCounts()
 
 	case searchMsg:
 		if msg.seq != p.seq {
@@ -414,11 +417,18 @@ func (p picker) row(b BoardRef, selected bool) string {
 	if !b.LastOpened.IsZero() {
 		meta = "opened " + relTime(p.now(), b.LastOpened)
 	}
+	if p.launch.Counts != nil && p.query == "" {
+		return p.finishRow(b, p.countedLabel(b, meta), selected)
+	}
 	// Narrow screens drop the meta column, so the name keeps its room.
 	label := fit(boardLabel(b), max(10, p.width-40)) + " " + st.Faint.Render(meta)
 	if p.width < 70 {
 		label = boardLabel(b)
 	}
+	return p.finishRow(b, label, selected)
+}
+
+func (p picker) finishRow(b BoardRef, label string, selected bool) string {
 	line := fit("  "+fit(st.Key.Render(strconv.Itoa(b.ID)), 7)+" "+label, p.width)
 	if selected && !p.typing {
 		return st.Cursor.Render(ansi.Strip(line))

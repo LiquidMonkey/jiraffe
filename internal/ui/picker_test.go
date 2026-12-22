@@ -102,7 +102,7 @@ func unwrap(m tea.Msg) tea.Msg {
 // isTick drops spinner ticks and cursor blinks, which would loop forever.
 func isTick(m tea.Msg) bool {
 	switch unwrap(m).(type) {
-	case loadedMsg, loadFailedMsg, recentMsg, searchMsg, sprintsMsg, openBoardMsg, backMsg, openedMsg:
+	case loadedMsg, loadFailedMsg, recentMsg, countsMsg, searchMsg, sprintsMsg, openBoardMsg, backMsg, openedMsg:
 		return false
 	}
 	return true

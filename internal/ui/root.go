@@ -32,6 +32,8 @@ type Launcher struct {
 	Forget func(boardID int) error
 	// Read-only.
 	Search func(query string) ([]BoardRef, error)
+	// Counts loads a board without opening it; nil shows no counts.
+	Counts func(boardID int) (BoardCounts, error)
 }
 
 type Root struct {
@@ -97,7 +99,15 @@ func (r Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return r.updateBoard(msg.msg)
 
+	case countsMsg:
+		// May arrive after a board was opened.
+		r.picker = r.picker.gotCounts(msg)
+		return r, nil
+
 	case backMsg:
+		if !r.board.loadedAt.IsZero() {
+			r.picker = r.picker.gotCounts(countsMsg{id: r.board.boardID, counts: r.board.counts()})
+		}
 		r.inBoard = false
 		r.board = Model{}
 		r.gen++ // drop whatever the old board still sends

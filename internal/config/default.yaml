@@ -69,6 +69,10 @@ recent_boards: true
 # The digest view (v) lists only these and the issues waiting on you.
 track_changes: true
 
+# On the start screen, count per recent board (the first 5) how many open
+# issues need you and changed. Loads those boards in the background.
+board_counts: true
+
 # After a refresh (R), list in a popup what changed since the previous load:
 # status moves, new comments, new and gone issues.
 refresh_summary: true

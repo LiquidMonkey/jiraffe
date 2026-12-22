@@ -10,6 +10,7 @@ import (
 	"os"
 	"runtime/debug"
 	"strconv"
+	"sync"
 	"text/tabwriter"
 	"time"
 
@@ -277,8 +278,35 @@ func newLauncher(cfg config.Config, client *jira.Client, getenv func(string) str
 			return out, err
 		}
 		launch.Forget = state.Forget
+		if cfg.BoardCounts {
+			launch.Counts = boardCounts(cfg, client, state)
+		}
 	}
 	return launch
+}
+
+func boardCounts(cfg config.Config, client *jira.Client, state *store.Store) func(int) (ui.BoardCounts, error) {
+	// Kept so commenter roles are looked up once per session.
+	var mu sync.Mutex
+	sources := map[int]*source.Source{}
+	return func(id int) (ui.BoardCounts, error) {
+		mu.Lock()
+		src := sources[id]
+		if src == nil {
+			src = source.New(client, id, "", cfg)
+			sources[id] = src
+		}
+		mu.Unlock()
+		src.Refetch()
+		ctx, cancel := jiraCtx()
+		defer cancel()
+		b, err := src.Board(ctx, false)
+		if err != nil {
+			return ui.BoardCounts{}, err
+		}
+		seen, err := store.NewHistory(state, id, cfg.RecentBoards, cfg.TrackChanges).Peek(b.Issues)
+		return ui.CountBoard(b, seen, time.Now()), err
+	}
 }
 
 // The flag package stops at the first positional argument; this lets
