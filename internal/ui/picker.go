@@ -121,7 +121,7 @@ func (p picker) update(msg tea.Msg) (picker, tea.Cmd) {
 			p.typing = true
 			return p, p.input.Focus()
 		}
-		return p, p.fetchCounts()
+		return p, p.fetchCounts(false)
 
 	case searchMsg:
 		if msg.seq != p.seq {
@@ -202,6 +202,8 @@ func (p picker) handleKey(msg tea.KeyPressMsg) (picker, tea.Cmd) {
 		return p, p.input.Focus()
 	case k == "esc" && p.query != "":
 		p.query, p.results, p.cursor = "", nil, 0
+	case k == "R" && p.query == "":
+		return p, p.fetchCounts(true)
 	case k == "d" && p.query == "" && len(list) > 0 && p.launch.Forget != nil:
 		p.forget, p.confirm = list[p.cursor], confirm{}
 	}
@@ -326,7 +328,7 @@ func (p picker) View() tea.View {
 func (p picker) content() string {
 	parts := []string{st.Badge.Render(" jiraffe ") + " " + st.Title.Render("boards")}
 	if p.status != "" {
-		parts = append(parts, st.Status.Render(p.status))
+		parts = append(parts, st.Status.Render(oneLine(p.status)))
 	}
 	lines := []string{fit(strings.Join(parts, st.Faint.Render(" · ")), p.width), ""}
 	if p.pick.ID != 0 {
@@ -446,7 +448,12 @@ func (p picker) footer() string {
 	hints := []hint{{"enter", "open"}, {"/", "search Jira"}, {"0-9", "board id"}}
 	if p.query != "" {
 		hints = append(hints, hint{"esc", "recent boards"})
-	} else if p.launch.Forget != nil && len(p.recent) > 0 {
+	}
+	onRecent := p.query == "" && len(p.recent) > 0
+	if onRecent && p.launch.Counts != nil {
+		hints = append(hints, hint{"R", "recount"})
+	}
+	if onRecent && p.launch.Forget != nil {
 		hints = append(hints, hint{"d", "forget"})
 	}
 	return keyLine(p.width, hints, []hint{{"q", "quit"}})

@@ -135,7 +135,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		},
 	}
 	addEdits(&opts, cfg, client)
-	launch := newLauncher(cfg, client, getenv, boardID, *sprint)
+	launch := newLauncher(cfg, client, token, getenv, boardID, *sprint)
 	// Prefetch the token; the first Jira request waits for this run
 	// instead of starting its own.
 	go func() { _, _ = token(context.Background()) }()
@@ -232,7 +232,7 @@ func addEdits(opts *ui.Options, cfg config.Config, client *jira.Client) {
 	}
 }
 
-func newLauncher(cfg config.Config, client *jira.Client, getenv func(string) string, boardID int, sprint string) ui.Launcher {
+func newLauncher(cfg config.Config, client *jira.Client, token jira.TokenSource, getenv func(string) string, boardID int, sprint string) ui.Launcher {
 	// With both settings off, jiraffe neither reads nor writes the state file.
 	var state *store.Store
 	if cfg.RecentBoards || cfg.TrackChanges {
@@ -288,13 +288,16 @@ func newLauncher(cfg config.Config, client *jira.Client, getenv func(string) str
 		}
 		launch.Forget = state.Forget
 		if cfg.BoardCounts {
-			launch.Counts = boardCounts(cfg, client, state)
+			launch.Counts = boardCounts(cfg, client, token, state)
 		}
 	}
 	return launch
 }
 
-func boardCounts(cfg config.Config, client *jira.Client, state *store.Store) func(int) (ui.BoardCounts, error) {
+// A full board load takes many requests, each with its own limit in the client.
+const countTimeout = 2 * time.Minute
+
+func boardCounts(cfg config.Config, client *jira.Client, token jira.TokenSource, state *store.Store) func(int) (ui.BoardCounts, error) {
 	// Kept so commenter roles are looked up once per session.
 	var mu sync.Mutex
 	sources := map[int]*source.Source{}
@@ -306,15 +309,20 @@ func boardCounts(cfg config.Config, client *jira.Client, state *store.Store) fun
 			sources[id] = src
 		}
 		mu.Unlock()
+		// Before the timer starts: a password manager may wait for the user
+		// to unlock it. tokencmd limits that wait itself.
+		if _, err := token(context.Background()); err != nil {
+			return ui.BoardCounts{}, err
+		}
 		src.Refetch()
-		ctx, cancel := jiraCtx()
+		ctx, cancel := context.WithTimeout(context.Background(), countTimeout)
 		defer cancel()
 		b, err := src.Board(ctx, false)
 		if err != nil {
 			return ui.BoardCounts{}, err
 		}
 		h := store.NewHistory(state, id, cfg.RecentBoards, cfg.TrackChanges)
-		seen, err := h.Peek(b.Issues)
+		seen, err := h.Peek(b.SprintID, b.Issues)
 		if err != nil {
 			return ui.BoardCounts{}, err
 		}

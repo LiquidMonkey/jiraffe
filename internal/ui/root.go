@@ -110,7 +110,7 @@ func (r Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case backMsg:
 		if !r.board.loadedAt.IsZero() {
-			r.picker = r.picker.gotCounts(countsMsg{id: r.board.boardID, counts: r.board.counts()})
+			r.picker = r.picker.gotCounts(countsMsg{id: r.board.boardID, counts: r.board.counts(), at: r.board.loadedAt})
 		}
 		r.inBoard = false
 		r.board = Model{}

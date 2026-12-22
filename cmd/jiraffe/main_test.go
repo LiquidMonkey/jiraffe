@@ -6,11 +6,16 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
+	"github.com/LiquidMonkey/jiraffe/internal/config"
 	"github.com/LiquidMonkey/jiraffe/internal/jira"
+	"github.com/LiquidMonkey/jiraffe/internal/store"
 	"github.com/LiquidMonkey/jiraffe/internal/tokencmd"
 )
 
@@ -51,5 +56,24 @@ func TestLoadHint(t *testing.T) {
 	}
 	if h := loadHint(errors.New("timeout"), "/c.yaml"); h != "" {
 		t.Errorf("other errors get no hint, got %q", h)
+	}
+}
+
+// The time a password manager takes to unlock must not count as load time.
+func TestCountsWaitForTheTokenWithoutALimit(t *testing.T) {
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { requests++ }))
+	defer srv.Close()
+	locked := errors.New("locked")
+	token := func(ctx context.Context) (string, error) {
+		if _, limited := ctx.Deadline(); limited {
+			t.Error("waiting for the token has the board load's limit")
+		}
+		return "", locked
+	}
+	client := jira.NewWithTokenSource(srv.URL, "me@example.com", token, nil)
+	count := boardCounts(config.Config{}, client, token, store.New(filepath.Join(t.TempDir(), "state.json")))
+	if _, err := count(1); !errors.Is(err, locked) || requests != 0 {
+		t.Errorf("err = %v after %d requests, want the token error and none", err, requests)
 	}
 }

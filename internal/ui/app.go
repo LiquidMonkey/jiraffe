@@ -20,6 +20,8 @@ type Board struct {
 	Name string
 	// Empty on kanban boards.
 	Sprint string
+	// 0 when the whole board is shown.
+	SprintID int
 	// False for a future sprint, which Jira lists under the backlog.
 	SprintStarted bool
 	// Planned end; zero when Jira gave none.
@@ -74,8 +76,8 @@ type History interface {
 	Tracking() bool
 	// Returns when I last saw each issue and its snapshot then (see domain.Diff).
 	// Records new issues as seen; returns only those new since an earlier look,
-	// with Snapshot.New.
-	Seen(issues []domain.Issue) (map[string]domain.Seen, error)
+	// with Snapshot.New. sprintID is Board.SprintID.
+	Seen(sprintID int, issues []domain.Issue) (map[string]domain.Seen, error)
 	MarkSeen(issues ...domain.Issue) error
 	// was is what Seen returned before the issue was marked read.
 	MarkUnread(issueKey string, was domain.Seen) error

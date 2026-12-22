@@ -36,7 +36,7 @@ func (m *Model) trackHistory() {
 	}
 	m.wrote = nil
 	m.historyErr(h.MarkSeen(mine...))
-	seen, err := h.Seen(m.board.Issues)
+	seen, err := h.Seen(m.board.SprintID, m.board.Issues)
 	m.historyErr(err)
 	m.changed = map[string]domain.Change{}
 	for _, is := range m.board.Issues {

@@ -56,7 +56,7 @@ func (f *fakeHistory) Tracking() bool           { return f.tracking }
 
 // Seen reports f.changed as updated without a snapshot (an unknown
 // change) and f.moved as a status change only.
-func (f *fakeHistory) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
+func (f *fakeHistory) Seen(_ int, issues []domain.Issue) (map[string]domain.Seen, error) {
 	if !f.tracking {
 		return nil, nil
 	}
@@ -346,6 +346,15 @@ func TestNewForMeShowsUntilRead(t *testing.T) {
 	// D-3 is someone else's.
 	if l := rowLine(m, "D-2"); !strings.Contains(l, "new ⧖6d") || strings.Contains(rowLine(m, "D-3"), "new") {
 		t.Fatalf("rows:\n%s\n%s", l, rowLine(m, "D-3"))
+	}
+	narrow := send(t, m, tea.WindowSizeMsg{Width: 45, Height: 30})
+	if l := rowLine(narrow, "D-2"); narrow.list.tier() != tierStacked || !strings.Contains(l, "new ⧖6d") {
+		t.Errorf("stacked row = %q, want new", l)
+	}
+	// Without room for both, the assignee goes before the signal.
+	narrow = send(t, m, tea.WindowSizeMsg{Width: 21, Height: 30})
+	if l := rowLine(narrow, "D-2"); !strings.Contains(l, "new ⧖6d") {
+		t.Errorf("very narrow row = %q, want new", l)
 	}
 	m = send(t, m, press("enter"))
 	if out := ansi.Strip(m.content()); !strings.Contains(out, "new on this board, assigned to you") {

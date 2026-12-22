@@ -287,8 +287,9 @@ boards by name, and by project key when the text looks like one (`GOUD`);
 Behind each of the first five recent boards stands how many open issues need
 you and how many changed since you last looked (`3 need you 2 changed`), so
 you can see which board to open. jiraffe loads those boards in the background,
-at most once every five minutes; this marks nothing read. A scrum board counts
-its active sprint. `board_counts: false` turns it off.
+at most once every five minutes; `R` counts them again at once. This marks
+nothing read. A scrum board counts its active sprint. `board_counts: false`
+turns it off.
 
 A scrum board with more than one open sprint (boards that share a filter
 often do) first lists its sprints, active ones first: `enter` opens the
@@ -400,7 +401,7 @@ plus a small snapshot to tell what changed (`track_changes`): status (with its c
 assignee (id and name), attachment ids, checklist counts, and hashes of
 summary and description, not their text. It also holds which issues you
 marked handled with `!`, for a year. Nothing in it is sent to Jira. Boards not opened and
-issues not updated for 90 days are dropped automatically, so the file stays
+issues neither updated nor loaded for 90 days are dropped automatically, so the file stays
 small. Deleting it is safe: jiraffe starts fresh with nothing marked. With
 both settings off jiraffe neither reads nor writes it.
 

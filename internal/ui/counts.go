@@ -34,6 +34,7 @@ type countState struct {
 type countsMsg struct {
 	id     int
 	counts BoardCounts
+	at     time.Time // when the board was loaded
 	err    error
 }
 
@@ -65,7 +66,8 @@ func (m Model) counts() BoardCounts {
 	return out
 }
 
-func (p picker) fetchCounts() tea.Cmd {
+// force also renews counts that are still fresh.
+func (p picker) fetchCounts(force bool) tea.Cmd {
 	count := p.launch.Counts
 	if count == nil {
 		return nil
@@ -73,14 +75,14 @@ func (p picker) fetchCounts() tea.Cmd {
 	var cmds []tea.Cmd
 	for _, b := range p.recent[:min(len(p.recent), maxCounted)] {
 		c := p.counts[b.ID]
-		if c.loading || p.now().Sub(c.at) < countsKeepFor {
+		if c.loading || (!force && p.now().Sub(c.at) < countsKeepFor) {
 			continue
 		}
 		c.loading = true
 		p.counts[b.ID] = c
 		cmds = append(cmds, func() tea.Msg {
 			got, err := count(b.ID)
-			return countsMsg{id: b.ID, counts: got, err: err}
+			return countsMsg{id: b.ID, counts: got, at: p.now(), err: err}
 		})
 	}
 	return tea.Batch(cmds...)
@@ -91,7 +93,7 @@ func (p picker) gotCounts(msg countsMsg) picker {
 		p.counts[msg.id] = countState{failed: true}
 		return p
 	}
-	p.counts[msg.id] = countState{counts: msg.counts, at: p.now()}
+	p.counts[msg.id] = countState{counts: msg.counts, at: msg.at}
 	return p
 }
 

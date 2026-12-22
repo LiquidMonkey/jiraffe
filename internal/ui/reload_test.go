@@ -44,6 +44,25 @@ func TestFailedReloadKeepsTheBoard(t *testing.T) {
 	}
 }
 
+// Jira or a proxy may answer with an HTML page.
+func TestErrorWithLineBreaksStaysOnOneLine(t *testing.T) {
+	err := errors.New("HTTP 503: <html>\n<body>\n\tDown\n</body>")
+	m := send(t, loadedOpen(t), press("R"), loadFailedMsg{err: err})
+	if s := ansi.Strip(m.title()); strings.Contains(s, "\n") || !strings.Contains(s, "HTTP 503: <html> <body> Down") {
+		t.Errorf("title = %q", s)
+	}
+	if got := strings.Count(screenOf(m), "\n") + 1; got != m.height {
+		t.Errorf("screen has %d lines, want %d", got, m.height)
+	}
+
+	p := newPicker(Launcher{}).resize(100, 20)
+	p.query = "x"
+	p, _ = p.update(searchMsg{err: err})
+	if got := strings.Count(p.content(), "\n") + 1; got != 20 {
+		t.Errorf("start screen has %d lines, want 20", got)
+	}
+}
+
 func TestFailedReloadAfterAnEditSaysBoth(t *testing.T) {
 	m, _ := update(loadedOpen(t), assignedMsg{key: "D-1"})
 	m = send(t, m, loadFailedMsg{err: errors.New("HTTP 503")})
@@ -280,5 +299,50 @@ func TestStartScreenCounts(t *testing.T) {
 		if !strings.Contains(screen(r), "changed") {
 			t.Errorf("width %d lost the counts:\n%s", w, screen(r))
 		}
+	}
+}
+
+func TestLeavingAnOldBoardCountsItAgain(t *testing.T) {
+	f := &fakeLauncher{recent: []BoardRef{{ID: 1, Name: "Board"}}}
+	l := f.launcher()
+	counted := 0
+	l.Counts = func(int) (BoardCounts, error) {
+		counted++
+		return BoardCounts{NeedMe: 3}, nil
+	}
+	r := drive(t, NewRoot(l, Options{}, 0), tea.WindowSizeMsg{Width: 100, Height: 20}, recentMsg{list: f.recent}, press("enter"))
+	counted = 0
+	r.board.loadedAt = time.Now().Add(-5 * time.Hour)
+	r = drive(t, r, press("b"))
+	if counted != 1 || !strings.Contains(screen(r), "3 need you") {
+		t.Errorf("counted %d times, want 1:\n%s", counted, screen(r))
+	}
+}
+
+func TestStartScreenRecount(t *testing.T) {
+	f := &fakeLauncher{recent: []BoardRef{{ID: 1, Name: "One"}, {ID: 2, Name: "Two"}}}
+	l := f.launcher()
+	err := errors.New("locked")
+	counted := 0
+	l.Counts = func(int) (BoardCounts, error) {
+		counted++
+		return BoardCounts{NeedMe: 3}, err
+	}
+	r := drive(t, NewRoot(l, Options{}, 0), tea.WindowSizeMsg{Width: 100, Height: 20}, recentMsg{list: f.recent})
+	if s := screen(r); !strings.Contains(s, "could not count") || !strings.Contains(s, "R recount") {
+		t.Fatalf("want failed counts and the key to retry:\n%s", s)
+	}
+	err, counted = nil, 0
+	r = drive(t, r, press("R"))
+	if s := screen(r); counted != 2 || strings.Contains(s, "could not count") || !strings.Contains(s, "3 need you") {
+		t.Errorf("counted %d times, want both again:\n%s", counted, s)
+	}
+	// Fresh counts are renewed too; a count still running is not started twice.
+	next, cmd := r.Update(press("R"))
+	if cmd == nil {
+		t.Fatal("R did not recount fresh boards")
+	}
+	if _, cmd = next.(Root).Update(press("R")); cmd != nil {
+		t.Error("R started a second count while one runs")
 	}
 }

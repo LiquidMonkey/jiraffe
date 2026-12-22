@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -17,8 +18,8 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// Boards not opened and issues not updated for KeepFor are dropped on every
-// save, so the file stays small without a cleanup command.
+// Boards not opened, and issues neither updated nor loaded, for KeepFor are
+// dropped on every save, so the file stays small without a cleanup command.
 const KeepFor = 90 * 24 * time.Hour
 
 type Board struct {
@@ -32,8 +33,11 @@ type Board struct {
 	// new: recorded as seen, so only changes after a first look count, but
 	// see Snapshot.New.
 	Seen map[string]time.Time `json:"seen,omitempty"`
-	// When the issues were last loaded here; zero before the first time.
-	Looked time.Time `json:"looked,omitzero"`
+	// When each issue was last on the loaded board, read or not: keeps the
+	// entry of a quiet issue that is still there (ADR 0024).
+	Loaded map[string]time.Time `json:"loaded,omitempty"`
+	// Sprint id (0: the whole board) to when its issues were last loaded.
+	Looks map[int]time.Time `json:"looks,omitempty"`
 	// Pruned with Seen (ADR 0011).
 	Snaps map[string]domain.Snapshot `json:"snapshots,omitempty"`
 }
@@ -202,16 +206,12 @@ func (s *Store) prune(st *State) {
 		}
 		// A dropped issue that shows up again is new to jiraffe, so it is
 		// recorded again without a marker.
-		for key, t := range b.Seen {
-			if t.Before(cutoff) {
-				delete(b.Seen, key)
-			}
-		}
-		for key := range b.Snaps {
-			if _, ok := b.Seen[key]; !ok {
-				delete(b.Snaps, key)
-			}
-		}
+		maps.DeleteFunc(b.Seen, func(key string, t time.Time) bool {
+			return t.Before(cutoff) && b.Loaded[key].Before(cutoff)
+		})
+		maps.DeleteFunc(b.Loaded, func(key string, _ time.Time) bool { return !hasSeen(b, key) })
+		maps.DeleteFunc(b.Snaps, func(key string, _ domain.Snapshot) bool { return !hasSeen(b, key) })
+		maps.DeleteFunc(b.Looks, func(_ int, t time.Time) bool { return t.Before(cutoff) })
 	}
 }
 

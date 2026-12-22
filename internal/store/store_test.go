@@ -27,7 +27,7 @@ func issue(key string, updated time.Time) domain.Issue {
 
 // changed is the keys of the issues with any change, as the UI works it out.
 func changed(h *History, issues []domain.Issue) (map[string]bool, error) {
-	seen, err := h.Seen(issues)
+	seen, err := h.Seen(0, issues)
 	if seen == nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func TestUpdateWithoutVisibleChangeIsNoChange(t *testing.T) {
 	s, _ := newStore(t)
 	h := NewHistory(s, 1, true, true)
 	is := issue("D-1", t0.Add(-time.Hour))
-	h.Seen([]domain.Issue{is})
+	h.Seen(0, []domain.Issue{is})
 	is.Updated = t0
 	if got, _ := changed(h, []domain.Issue{is}); len(got) != 0 {
 		t.Errorf("changed = %v, want nothing", got)
@@ -93,13 +93,13 @@ func TestMarkStatusSeenKeepsOtherChanges(t *testing.T) {
 	h := NewHistory(s, 1, true, true)
 	a := domain.Issue{Key: "D-1", Updated: t0.Add(-time.Hour), StatusID: "1", Status: "To do"}
 	b := domain.Issue{Key: "D-2", Updated: t0.Add(-time.Hour), StatusID: "1", Status: "To do"}
-	h.Seen([]domain.Issue{a, b})
+	h.Seen(0, []domain.Issue{a, b})
 	a.Updated, a.StatusID, a.Status = t0, "3", "Doing"
 	b.Updated, b.StatusID, b.Status, b.Summary = t0, "3", "Doing", "renamed"
 	if err := h.MarkStatusSeen(a, b); err != nil {
 		t.Fatal(err)
 	}
-	seen, _ := h.Seen([]domain.Issue{a, b})
+	seen, _ := h.Seen(0, []domain.Issue{a, b})
 	if c := domain.Diff(seen["D-1"], a, ""); c.Any() {
 		t.Errorf("D-1 still changed: %+v", c)
 	}
@@ -117,7 +117,7 @@ func TestEntryWithoutSnapshot(t *testing.T) {
 	})
 	h := NewHistory(s, 1, true, true)
 	issues := []domain.Issue{issue("D-1", t0), issue("D-2", t0)}
-	seen, err := h.Seen(issues)
+	seen, err := h.Seen(0, issues)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestSettingsOff(t *testing.T) {
 func TestRecentOnlyAndTrackOnly(t *testing.T) {
 	s, _ := newStore(t)
 	NewHistory(s, 1, true, false).Opened("Website")
-	NewHistory(s, 2, false, true).Seen([]domain.Issue{issue("D-1", t0)})
+	NewHistory(s, 2, false, true).Seen(0, []domain.Issue{issue("D-1", t0)})
 	st, err := s.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -191,14 +191,14 @@ func TestUpdateKeepsOtherBoards(t *testing.T) {
 
 func TestPrune(t *testing.T) {
 	s, now := newStore(t)
-	NewHistory(s, 1, true, true).Seen([]domain.Issue{issue("OLD", t0.Add(-100*24*time.Hour)), issue("NEW", t0)})
+	NewHistory(s, 1, true, true).Seen(0, []domain.Issue{issue("OLD", t0.Add(-100*24*time.Hour)), issue("NEW", t0)})
 	NewHistory(s, 2, true, false).Opened("Stale board")
 
 	*now = t0.Add(60 * 24 * time.Hour)
 	NewHistory(s, 1, true, true).Opened("Board") // any save prunes
 	st, _ := s.Load()
-	if _, ok := st.Boards["1"].Seen["OLD"]; ok {
-		t.Error("issue not updated for 100 days was kept")
+	if _, ok := st.Boards["1"].Seen["OLD"]; !ok {
+		t.Error("quiet issue that was on the board 60 days ago was dropped")
 	}
 	if _, ok := st.Boards["1"].Seen["NEW"]; !ok {
 		t.Error("recent issue was dropped")
@@ -211,6 +211,9 @@ func TestPrune(t *testing.T) {
 	NewHistory(s, 1, true, true).Opened("Board")
 	if st, _ = s.Load(); st.Boards["2"] != nil {
 		t.Error("board not opened for 91 days was kept")
+	}
+	if b := st.Boards["1"]; len(b.Seen)+len(b.Snaps)+len(b.Loaded)+len(b.Looks) != 0 {
+		t.Errorf("issues neither updated nor loaded for 91 days were kept: %+v", b)
 	}
 }
 
@@ -264,7 +267,7 @@ func TestRecent(t *testing.T) {
 	NewHistory(s, 1, true, true).Opened("One")
 	*now = t0.Add(time.Hour)
 	NewHistory(s, 2, true, true).Opened("Two")
-	NewHistory(s, 3, false, true).Seen([]domain.Issue{issue("D-1", t0)}) // tracked, not recent
+	NewHistory(s, 3, false, true).Seen(0, []domain.Issue{issue("D-1", t0)}) // tracked, not recent
 	got, err := s.Recent()
 	if err != nil || len(got) != 2 || got[0].ID != 2 || got[1].ID != 1 || got[0].Name != "Two" {
 		t.Errorf("Recent = %+v, %v; want 2 then 1", got, err)
@@ -312,9 +315,9 @@ func TestMarkUnreadPutsTheChangeBack(t *testing.T) {
 	s, _ := newStore(t)
 	h := NewHistory(s, 1, true, true)
 	is := issue("D-1", t0.Add(-time.Hour))
-	h.Seen([]domain.Issue{is})
+	h.Seen(0, []domain.Issue{is})
 	is.Updated, is.Summary = t0, "renamed"
-	before, _ := h.Seen([]domain.Issue{is})
+	before, _ := h.Seen(0, []domain.Issue{is})
 	if err := h.MarkSeen(is); err != nil {
 		t.Fatal(err)
 	}
@@ -331,14 +334,14 @@ func TestPeekWritesNothing(t *testing.T) {
 	s, now := newStore(t)
 	h := NewHistory(s, 1, true, true)
 	is := issue("D-1", t0.Add(-time.Hour))
-	h.Seen([]domain.Issue{is})
+	h.Seen(0, []domain.Issue{is})
 	before, err := os.ReadFile(s.path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	*now = t0.Add(time.Hour)
 	is.Updated, is.Summary = t0, "renamed"
-	seen, err := h.Peek([]domain.Issue{is, issue("D-2", t0)})
+	seen, err := h.Peek(0, []domain.Issue{is, issue("D-2", t0)})
 	if err != nil || len(seen) != 2 || !domain.Diff(seen["D-1"], is, "").Summary || !seen["D-2"].Snap.New {
 		t.Errorf("seen = %v, %v; want D-1 with its change and D-2 as new", seen, err)
 	}
@@ -378,7 +381,7 @@ func TestNewOnTheBoardStaysUntilRead(t *testing.T) {
 	s, now := newStore(t)
 	h := NewHistory(s, 1, true, true)
 	first := issue("D-1", t0.Add(-time.Hour))
-	if got, _ := h.Seen([]domain.Issue{first}); len(got) != 0 {
+	if got, _ := h.Seen(0, []domain.Issue{first}); len(got) != 0 {
 		t.Fatalf("first look = %v, want nothing new", got)
 	}
 	*now = t0.Add(48 * time.Hour)
@@ -397,18 +400,58 @@ func TestNewOnTheBoardStaysUntilRead(t *testing.T) {
 		}
 		return strings.Join(keys, ",")
 	}
-	if got, _ := h.Peek(all); isNew(got) != "D-2" {
+	if got, _ := h.Peek(0, all); isNew(got) != "D-2" {
 		t.Errorf("Peek: new = %q, want D-2", isNew(got))
 	}
 	// Loading again is not reading.
 	for range 2 {
-		if got, _ := h.Seen(all); isNew(got) != "D-2" {
+		if got, _ := h.Seen(0, all); isNew(got) != "D-2" {
 			t.Errorf("Seen: new = %q, want D-2", isNew(got))
 		}
 		*now = now.Add(24 * time.Hour)
 	}
 	h.MarkSeen(fresh)
-	if got, _ := h.Seen(all); isNew(got) != "" {
+	if got, _ := h.Seen(0, all); isNew(got) != "" {
 		t.Errorf("after reading: new = %q", isNew(got))
+	}
+}
+
+// A first look at a sprint cannot tell what is new in it.
+func TestFirstLookAtAnotherSprintMarksNothingNew(t *testing.T) {
+	s, now := newStore(t)
+	h := NewHistory(s, 1, true, true)
+	h.Seen(1, []domain.Issue{issue("A-1", t0.Add(-time.Hour))})
+
+	*now = t0.Add(5 * time.Minute)
+	b1 := issue("B-1", t0.Add(-30*time.Minute))
+	if got, _ := h.Peek(2, []domain.Issue{b1}); len(got) != 0 {
+		t.Errorf("Peek = %v, want nothing new", got)
+	}
+	if got, _ := h.Seen(2, []domain.Issue{b1}); len(got) != 0 {
+		t.Errorf("first look at sprint 2 = %v, want nothing new", got)
+	}
+
+	*now = t0.Add(3 * time.Hour)
+	b2 := issue("B-2", t0.Add(2*time.Hour))
+	got, _ := h.Seen(2, []domain.Issue{b1, b2})
+	if sn := got["B-2"].Snap; sn == nil || !sn.New {
+		t.Errorf("second look at sprint 2 = %v, want B-2 new", got)
+	}
+}
+
+func TestQuietIssueOnTheBoardIsNotNewAfterAComment(t *testing.T) {
+	s, now := newStore(t)
+	h := NewHistory(s, 1, true, true)
+	is := issue("D-1", t0)
+	is.AssigneeID = "me"
+	for range 20 {
+		h.Seen(0, []domain.Issue{is})
+		*now = now.Add(5 * 24 * time.Hour)
+	}
+	is.Updated = *now
+	is.Comments = []domain.Comment{{AuthorID: "po", Created: *now}}
+	got, err := h.Seen(0, []domain.Issue{is})
+	if c := domain.Diff(got["D-1"], is, "me"); err != nil || c.New || c.NewComments != 1 {
+		t.Errorf("change = %+v, %v; want one new comment and not new", c, err)
 	}
 }

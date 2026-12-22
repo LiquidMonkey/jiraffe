@@ -72,9 +72,10 @@ func (h *History) SaveView(groupBy, mode string) error {
 
 // Issues new to jiraffe are recorded as seen and left out, so only changes
 // after a first look count. Those new on the board since that look come back
-// with Snapshot.New, until they are marked seen. An entry from before snapshots gets one when the
-// issue did not change since. Nil when tracking is off.
-func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
+// with Snapshot.New, until they are marked seen. sprintID is 0 for the whole
+// board. An entry from before snapshots gets one when the issue did not change
+// since. Nil when tracking is off.
+func (h *History) Seen(sprintID int, issues []domain.Issue) (map[string]domain.Seen, error) {
 	if !h.track {
 		return nil, nil
 	}
@@ -83,14 +84,23 @@ func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 	// when it is not in the recent list.
 	err := h.update(func(b *Board) {
 		var known []domain.Issue
+		now, looked := h.store.now(), b.Looks[sprintID]
+		if b.Loaded == nil {
+			b.Loaded = map[string]time.Time{}
+		}
+		if b.Looks == nil {
+			b.Looks = map[int]time.Time{}
+		}
+		b.Looks[sprintID] = now
 		for _, is := range issues {
 			if is.Updated.IsZero() {
 				continue
 			}
+			b.Loaded[is.Key] = now
 			at, ok := b.Seen[is.Key]
 			if !ok || (!is.Updated.After(at) && !hasSnap(b, is.Key)) {
 				record(b, is)
-				if !ok && isNew(b, is) {
+				if !ok && isNew(is, looked) {
 					b.Snaps[is.Key] = newSnap(is)
 					known = append(known, is)
 				}
@@ -98,14 +108,13 @@ func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 			}
 			known = append(known, is)
 		}
-		b.Looked = h.store.now()
 		out = seenOf(b, known)
 	})
 	return out, err
 }
 
 // As Seen, but writes nothing: looking at a board's counts is not opening it.
-func (h *History) Peek(issues []domain.Issue) (map[string]domain.Seen, error) {
+func (h *History) Peek(sprintID int, issues []domain.Issue) (map[string]domain.Seen, error) {
 	if !h.track {
 		return nil, nil
 	}
@@ -116,7 +125,7 @@ func (h *History) Peek(issues []domain.Issue) (map[string]domain.Seen, error) {
 	}
 	out := seenOf(b, issues)
 	for _, is := range issues {
-		if _, ok := b.Seen[is.Key]; !ok && isNew(b, is) {
+		if !hasSeen(b, is.Key) && isNew(is, b.Looks[sprintID]) {
 			snap := newSnap(is)
 			out[is.Key] = domain.Seen{At: is.Updated, Snap: &snap}
 		}
@@ -127,10 +136,11 @@ func (h *History) Peek(issues []domain.Issue) (map[string]domain.Seen, error) {
 // Jira's search lags and its clock is not ours.
 const lookSlack = time.Hour
 
-// For an issue without an entry. Not updated since the last look means it was
-// there already: in another sprint or view, or its entry was pruned.
-func isNew(b *Board, is domain.Issue) bool {
-	return !b.Looked.IsZero() && is.StatusCategory != domain.CategoryDone && is.Updated.After(b.Looked.Add(-lookSlack))
+// For an issue without an entry. looked is the last look at the same sprint:
+// zero marks nothing, since on a first look everything would be new (ADR 0024).
+// Not updated since then means it was there already, e.g. in another view.
+func isNew(is domain.Issue, looked time.Time) bool {
+	return !looked.IsZero() && is.StatusCategory != domain.CategoryDone && is.Updated.After(looked.Add(-lookSlack))
 }
 
 func newSnap(is domain.Issue) domain.Snapshot {
@@ -211,6 +221,11 @@ func (h *History) MarkStatusSeen(issues ...domain.Issue) error {
 			b.Snaps[is.Key] = snap
 		}
 	})
+}
+
+func hasSeen(b *Board, key string) bool {
+	_, ok := b.Seen[key]
+	return ok
 }
 
 func hasSnap(b *Board, key string) bool {

@@ -77,6 +77,10 @@ func (m Model) footer() string {
 	return keyLine(m.width, hintsOf(m.keys.footerKeys(m.detailOpen)), hintsOf(m.keys.pinnedKeys()))
 }
 
+// Error texts from Jira or a proxy can hold line breaks, which would push the
+// screen past the terminal's height.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 func (m Model) titleHead() string {
 	return st.Badge.Render(" jiraffe ") + " " + st.Title.Render(m.boardName())
 }
@@ -129,7 +133,7 @@ func (m Model) title() string {
 		filter = st.TitleAccent.Render(fmt.Sprintf("filter %q", m.query))
 	}
 	if m.status != "" {
-		status = st.Status.Render(m.status)
+		status = st.Status.Render(oneLine(m.status))
 	}
 	if m.state == stateLoading {
 		status = strings.TrimSpace(strings.TrimSpace(m.spinner.View()) + " " + cmp.Or(status, st.Status.Render("loading…")))

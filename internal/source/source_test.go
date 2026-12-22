@@ -148,7 +148,7 @@ func TestScrumBoardScopedToActiveSprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Name != "Demo" || b.Sprint != "Sprint 9" || !b.SprintStarted || b.Me != "me" || b.StaleDays != 5 || len(b.Columns) != 1 {
+	if b.Name != "Demo" || b.Sprint != "Sprint 9" || b.SprintID != 9 || !b.SprintStarted || b.Me != "me" || b.StaleDays != 5 || len(b.Columns) != 1 {
 		t.Errorf("board = %+v", b)
 	}
 	if f.count("/rest/software/1.0/board/7/sprint/9/issue") != 1 || f.count("/rest/software/1.0/board/7/issue") != 0 {
@@ -162,7 +162,7 @@ func TestKanbanBoardHasNoSprint(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if b.Sprint != "" || f.count("/rest/agile/1.0/board/7/sprint") != 0 || f.count("/rest/software/1.0/board/7/issue") != 1 {
+	if b.Sprint != "" || b.SprintID != 0 || f.count("/rest/agile/1.0/board/7/sprint") != 0 || f.count("/rest/software/1.0/board/7/issue") != 1 {
 		t.Errorf("kanban: sprint=%q sprint calls=%d", b.Sprint, f.count("/rest/agile/1.0/board/7/sprint"))
 	}
 }

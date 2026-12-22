@@ -27,9 +27,9 @@ func KeyBranch(is Issue, now time.Time) string {
 	return now.Format("200601") + "_" + keepSafe(is.Key)
 }
 
-// Who a subtask is for: "BE - ", "GO test - ". The dash is required, so "Go
-// live" keeps its first word.
-var reRolePrefix = regexp.MustCompile(`(?i)^\s*(?:BE|FE|GO|PO)(?:\s+test)?\s*[-–—:]\s*`)
+// Who a subtask is for: "BE - ", "GO test - ", "fe:". A dash needs a space on
+// either side, so "Go live", "Go-live" and "PO-nummer" keep their first word.
+var reRolePrefix = regexp.MustCompile(`(?i)^\s*(?:BE|FE|GO|PO)(?:\s+test)?(?:\s*:|\s+[-–—]|\s*[-–—]\s)\s*`)
 
 // "202612_validate-postcodes", without a role prefix; "" when the summary has no usable letters.
 func NameBranch(is Issue, now time.Time) string {

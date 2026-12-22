@@ -407,17 +407,17 @@ func (l listModel) renderRow(r row, selected bool, cols []column, minSummary int
 func (l listModel) stackedRow(r row) []string {
 	is := r.issue
 	left := l.markers(r) + st.Key.Render(is.Key) + " " + l.statusGlyph(is) + " " + l.rowStatus(r)
-	right := r.styled
+	gap := func(right string) int { return l.width - ansi.StringWidth(left) - ansi.StringWidth(right) }
+	right := l.signalCell(r)
 	if !l.noAssignee {
-		if right != "" {
-			right += " "
+		// The signal matters more than who has the issue.
+		if both := strings.TrimSpace(right + " " + l.assignee(is, initials)); gap(both) >= 1 {
+			right = both
 		}
-		right += l.assignee(is, initials)
 	}
-	gap := l.width - ansi.StringWidth(left) - ansi.StringWidth(right)
-	first := left + strings.Repeat(" ", max(1, gap)) + right
-	if gap < 1 {
-		first = left
+	first := left
+	if n := gap(right); n >= 1 {
+		first += strings.Repeat(" ", n) + right
 	}
 	return []string{fit(first, l.width), fit("    "+is.Summary, l.width)}
 }
