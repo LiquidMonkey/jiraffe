@@ -231,10 +231,10 @@ with `"r" is bound to both refresh and read`. Change that line to
 `refresh: [R]`, or delete it to keep the default.
 
 Not rebindable: `ctrl+c` (always quits), `1`–`9` (attachments), `esc` to
-close a popup, the `y`/`n` confirmations before a write to Jira, the edit
+close a popup, the confirmations before a write to Jira, the edit
 menu's `a` and `s`, and the start screen. `quit` works inside popups too, so
-it cannot take a key a popup uses (`y`, `n`, `esc`, `a`, `s`, `j`, `k`,
-arrows, `enter`, or a `group_menu` key).
+it cannot take a key a popup uses (`y`, `n`, `esc`, `a`, `s`, `h`, `j`, `k`,
+`l`, arrows, `enter`, `space`, `tab`, `shift+tab`, or a `group_menu` key).
 
 ### Signals
 
@@ -429,8 +429,10 @@ the URL), then:
 The plain keys only change what you see. Changes to an issue in Jira sit
 behind `e`, which opens the edit menu for the selected issue. The menu shows
 only the actions enabled in the config, and `e` is hidden when none is.
-Every change asks `y`/`n` before anything is sent; `n` or `esc` cancels,
-other keys do nothing.
+Every change asks you to confirm before anything is sent. The accept button
+has focus: `enter` or `space` presses it, `tab` (or `h`/`l`, arrows) moves to
+Cancel. `y` always accepts, `n` or `esc` always cancels, other keys do
+nothing.
 After a change the board reloads. When Jira refuses, its error shows in the
 title line.
 
@@ -439,8 +441,9 @@ title line.
   token needs permission to assign issues in the project.
 - **`e s`: change status** (`allow_edits: [status]`). jiraffe asks Jira
   which transitions the workflow allows from the current status, and lists
-  them by target status. Pick one with `j`/`k` and `enter`, or its number,
-  then confirm with `y`. Transitions that need extra fields (a resolution,
+  them by target status. Select one with `j`/`k` or its number, then
+  accept. Nothing is selected at first, so accepting right away only
+  reminds you to choose. Transitions that need extra fields (a resolution,
   for example) fail with Jira's error: use `o` and change those in the
   browser.
 

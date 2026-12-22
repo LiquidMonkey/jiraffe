@@ -30,3 +30,4 @@ Not for code style, bug fixes, or single-file refactors.
 | [0014](0014-wide-popups-with-a-preview.md) | Wide popups with a preview; status moves in glyph tiers | Accepted |
 | [0015](0015-token-command.md) | Token from a password manager command (token_command) | Accepted |
 | [0016](0016-token-command-no-terminal-and-rejected-token.md) | token_command: no controlling terminal; a rejected token is fetched again | Accepted |
+| [0017](0017-confirmation-buttons.md) | Confirmations have buttons; enter and space accept | Accepted |

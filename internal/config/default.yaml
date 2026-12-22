@@ -52,8 +52,8 @@ layout: auto
 # chose on it.
 group_by: column
 
-# Changes jiraffe may write to Jira, from the e (edit) menu. Each asks y/n
-# before anything is sent. Empty: jiraffe only reads.
+# Changes jiraffe may write to Jira, from the e (edit) menu. Each asks you
+# to confirm before anything is sent. Empty: jiraffe only reads.
 #   assign   assign the selected issue to you
 #   status   change the selected issue's status (a workflow transition)
 allow_edits: []
@@ -78,10 +78,11 @@ refresh_summary: true
 # Tea: letters (A is shift+a), symbols ("<", quoted), and up, down, enter,
 # esc, tab, space, home, end, pgup, pgdown, ctrl+<letter>. A key may serve
 # one action per context (esc both closes details and clears the filter).
-# Not rebindable: ctrl+c (quit), 1-9 (attachments), esc in popups, the y/n
-# confirmations, the edit menu (a, s) and the start screen. quit also works
-# inside popups, so it cannot take a key a popup uses (y, n, esc, a, s, j, k,
-# arrows, enter, or a group_menu key).
+# Not rebindable: ctrl+c (quit), 1-9 (attachments), esc in popups, the
+# confirmations (y, n, enter, space, tab), the edit menu (a, s) and the start
+# screen. quit also works inside popups, so it cannot take a key a popup uses
+# (y, n, esc, a, s, h, j, k, l, arrows, enter, space, tab, shift+tab, or a
+# group_menu key).
 keybinding:
   board:
     up: [up, k]
@@ -102,7 +103,7 @@ keybinding:
     scroll_down: [J]          # move the other pane: details from the list, list from the details
     scroll_up: [K]
     browser: [o]              # open the issue in the browser
-    edit: [e]                 # edit menu (writes to Jira, each asks y/n)
+    edit: [e]                 # edit menu (writes to Jira, each asks to confirm)
     fold: [space]
     fold_all: ["-"]
     unfold_all: ["="]

@@ -9,19 +9,32 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// Every Jira write sits behind the e menu and a y/n confirmation (ADR 0003).
-// Popups close the lazygit way: esc cancels (n too in a y/n), quit still
-// quits, other keys do nothing (ADR 0010).
+// Every Jira write sits behind the e menu and a confirmation (ADR 0003, 0017).
+// Popups close the lazygit way: esc cancels (n too in a confirmation), quit
+// still quits, other keys do nothing (ADR 0010).
 
 func isCancel(k string) bool { return k == "esc" }
 
-// answer: yes for y; decided for y, n or esc; other keys leave the question open.
-func answer(k string) (yes, decided bool) {
-	switch {
-	case k == "y":
+// The two buttons of a confirmation; the zero value has the accept button focused.
+type confirm struct {
+	onCancel bool
+}
+
+// decided is false while the question stays open.
+func (c *confirm) answer(k string) (yes, decided bool) {
+	switch k {
+	case "y":
 		return true, true
-	case k == "n" || isCancel(k):
+	case "n", "esc":
 		return false, true
+	case "enter", "space":
+		return !c.onCancel, true
+	case "tab", "shift+tab":
+		c.onCancel = !c.onCancel
+	case "left", "h":
+		c.onCancel = false
+	case "right", "l":
+		c.onCancel = true
 	}
 	return false, false
 }
@@ -33,7 +46,6 @@ const (
 	dialogEdit
 	dialogAssign
 	dialogStatus
-	dialogTransition
 	// Writes nothing to Jira.
 	dialogGroup
 	// Writes nothing to Jira.
@@ -60,14 +72,28 @@ func (m Model) groupMenu() []groupItem {
 type dialog struct {
 	kind dialogKind
 	key  string
-	// Status picker: transitions and cursor; picked waits for its y/n.
+	// Status picker: cursor is noChoice until the user selects one.
 	transitions []domain.Transition
 	cursor      int
-	picked      domain.Transition
+	loading     bool // the transitions are still on their way
+	confirm     confirm
+	// Accept was pressed with nothing selected: the picker points at the list.
+	// Only shown while nothing is selected.
+	needChoice bool
 	// The refresh summary's list; cursor selects in it too.
 	refresh []refreshItem
 	// Wide popup preview offset; moving the cursor resets it.
 	scroll int
+}
+
+// No status is selected when the picker opens, so a stray accept key writes nothing.
+const noChoice = -1
+
+func (d dialog) chosen() (domain.Transition, bool) {
+	if d.cursor < 0 || d.cursor >= len(d.transitions) {
+		return domain.Transition{}, false
+	}
+	return d.transitions[d.cursor], true
 }
 
 func (o Options) canAssign() bool { return o.Assign != nil }
@@ -91,8 +117,6 @@ func (m Model) handleDialogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleConfirmAssign(msg)
 	case dialogStatus:
 		return m.handlePickStatus(msg)
-	case dialogTransition:
-		return m.handleConfirmTransition(msg)
 	case dialogGroup:
 		return m.handleGroupMenu(msg)
 	case dialogRead:
@@ -138,7 +162,7 @@ func (m Model) handleGroupMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// Nothing is sent to Jira until the user presses y.
+// Nothing is sent to Jira until the user accepts.
 func (m Model) askAssign(issueKey string) (tea.Model, tea.Cmd) {
 	is, ok := m.issueByKey(issueKey)
 	if !ok {
@@ -157,7 +181,7 @@ func (m Model) askAssign(issueKey string) (tea.Model, tea.Cmd) {
 }
 
 func (m Model) handleConfirmAssign(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	yes, decided := answer(msg.String())
+	yes, decided := m.dialog.confirm.answer(msg.String())
 	if !decided {
 		return m, nil
 	}
@@ -172,26 +196,34 @@ func (m Model) handleConfirmAssign(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, func() tea.Msg { return assignedMsg{key: issueKey, err: assign(issueKey, me)} }
 }
 
-// The picker opens when they arrive (gotTransitions).
+// The picker opens at once and waits for the list: with no popup open, keys
+// typed ahead would act on the board.
 func (m Model) askTransitions(issueKey string) (tea.Model, tea.Cmd) {
 	list := m.opts.Transitions
-	m.status = "loading statuses for " + issueKey + "…"
+	m.transitionSeq++
+	seq := m.transitionSeq
+	m.dialog = dialog{kind: dialogStatus, key: issueKey, cursor: noChoice, loading: true}
 	return m, func() tea.Msg {
 		ts, err := list(issueKey)
-		return transitionsMsg{key: issueKey, list: ts, err: err}
+		return transitionsMsg{seq: seq, key: issueKey, list: ts, err: err}
 	}
 }
 
 // Transitions to the issue's current status are left out.
 func (m Model) gotTransitions(msg transitionsMsg) (tea.Model, tea.Cmd) {
+	// Cancelled meanwhile, or an answer to an earlier picker: drop it.
+	if msg.seq != m.transitionSeq || m.dialog.kind != dialogStatus || !m.dialog.loading {
+		return m, nil
+	}
 	if msg.err != nil {
+		m.dialog = dialog{}
 		m.status = "could not load statuses for " + msg.key + ": " + msg.err.Error()
 		return m, nil
 	}
 	is, ok := m.issueByKey(msg.key)
-	// The board was reloaded or another popup opened meanwhile: drop it.
-	if !ok || m.state != stateReady || m.dialog.kind != dialogNone {
-		m.status = ""
+	// The board is reloading, so the issue's current status is unknown.
+	if !ok || m.state != stateReady {
+		m.dialog = dialog{}
 		return m, nil
 	}
 	var ts []domain.Transition
@@ -202,48 +234,55 @@ func (m Model) gotTransitions(msg transitionsMsg) (tea.Model, tea.Cmd) {
 		ts = append(ts, t)
 	}
 	if len(ts) == 0 {
+		m.dialog = dialog{}
 		m.status = msg.key + " has no other status to move to"
 		return m, nil
 	}
-	m.status = ""
-	m.dialog = dialog{kind: dialogStatus, key: msg.key, transitions: ts}
+	m.dialog.loading, m.dialog.transitions = false, ts
 	return m, nil
 }
 
+// Choosing only selects; accepting is a separate key, so no single key both
+// picks a status and writes it (ADR 0017).
 func (m Model) handlePickStatus(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	d := &m.dialog
 	k := msg.String()
+	if d.loading {
+		if k == "n" || isCancel(k) {
+			m.dialog = dialog{}
+			m.status = "status not changed"
+		}
+		return m, nil
+	}
 	switch {
-	case isCancel(k):
-		m.dialog = dialog{}
-		m.status = "status not changed"
 	case k == "up" || k == "k":
 		d.cursor = max(0, d.cursor-1)
+		return m, nil
 	case k == "down" || k == "j":
 		d.cursor = min(len(d.transitions)-1, d.cursor+1)
-	case k == "enter":
-		d.picked = d.transitions[d.cursor]
-		d.kind = dialogTransition
-	case len(k) == 1 && k >= "1" && k <= "9" && int(k[0]-'1') < len(d.transitions):
-		d.cursor = int(k[0] - '1')
-		d.picked = d.transitions[d.cursor]
-		d.kind = dialogTransition
+		return m, nil
+	case len(k) == 1 && k >= "1" && k <= "9":
+		if i := int(k[0] - '1'); i < len(d.transitions) {
+			d.cursor = i
+		}
+		return m, nil
 	}
-	return m, nil
-}
-
-func (m Model) handleConfirmTransition(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	yes, decided := answer(msg.String())
+	yes, decided := d.confirm.answer(k)
 	if !decided {
 		return m, nil
 	}
-	issueKey, t := m.dialog.key, m.dialog.picked
-	m.dialog = dialog{}
 	if !yes {
+		m.dialog = dialog{}
 		m.status = "status not changed"
 		return m, nil
 	}
-	run := m.opts.Transition
+	t, ok := d.chosen()
+	if !ok {
+		d.needChoice = true
+		return m, nil
+	}
+	issueKey, run := d.key, m.opts.Transition
+	m.dialog = dialog{}
 	m.status = "moving " + issueKey + " to " + t.To + "…"
 	return m, func() tea.Msg {
 		return transitionedMsg{key: issueKey, to: t.To, err: run(issueKey, t.ID)}

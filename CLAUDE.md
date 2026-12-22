@@ -27,7 +27,7 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 - **Read-only against Jira, except two writes.** Only GET requests, plus the PUT in
   `jira.AssignIssue` (ADR 0002) and the POST in `jira.TransitionIssue` (ADR 0003), each
   enabled by its own value in `allow_edits` (`assign`, `status`). Both sit behind the `e`
-  edit menu and a y/n confirmation. Never add other writes (create/edit fields/comment) or
+  edit menu and a confirmation (ADR 0017). Never add other writes (create/edit fields/comment) or
   a generic write helper; a new write needs its own method, `allow_edits` value and ADR. Never test writes against a
   real board: `httptest` only.
 - **Token from `JIRA_API_TOKEN` or `token_command` only** (ADR 0015). Never read it from a

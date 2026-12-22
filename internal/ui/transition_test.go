@@ -94,9 +94,9 @@ func TestChangeStatusPickConfirmRun(t *testing.T) {
 	if !strings.Contains(screen, " Change status ") || !strings.Contains(screen, "Afronden to Gereed") || strings.Contains(screen, "1 Actief") {
 		t.Errorf("screen:\n%s", screen)
 	}
-	m = send(t, m, press("j"), press("enter"))
-	if m.dialog.kind != dialogTransition || m.dialog.picked.ID != "31" {
-		t.Fatalf("dialog=%v picked=%+v, want the y/n for 31", m.dialog.kind, m.dialog.picked)
+	m = send(t, m, press("j"), press("j"))
+	if got, _ := m.dialog.chosen(); m.dialog.kind != dialogStatus || got.ID != "31" {
+		t.Fatalf("dialog=%v chosen=%+v, want 31 selected", m.dialog.kind, got)
 	}
 	if !strings.Contains(ansi.Strip(m.content()), "new: Gereed") || strings.Join(*calls, ",") != "list D-3" {
 		t.Errorf("calls=%v, want only the list call before y", *calls)
@@ -114,12 +114,12 @@ func TestChangeStatusPickConfirmRun(t *testing.T) {
 func TestChangeStatusNumberPicks(t *testing.T) {
 	m, _ := transitionModel(t, nil, nil)
 	m = send(t, openPicker(t, m), press("1"))
-	if m.dialog.kind != dialogTransition || m.dialog.picked.ID != "21" {
-		t.Errorf("dialog=%v picked=%+v, want 1 to pick the first listed", m.dialog.kind, m.dialog.picked)
+	if got, _ := m.dialog.chosen(); m.dialog.kind != dialogStatus || got.ID != "21" {
+		t.Errorf("dialog=%v chosen=%+v, want 1 to select the first listed", m.dialog.kind, got)
 	}
-	m = send(t, m, press("9"))
-	if m.dialog.kind != dialogTransition {
-		t.Errorf("a key other than y, n, esc or q must leave the y/n open: dialog=%v", m.dialog.kind)
+	m = send(t, m, press("9"), press("x"))
+	if got, _ := m.dialog.chosen(); m.dialog.kind != dialogStatus || got.ID != "21" {
+		t.Errorf("dialog=%v chosen=%+v, want keys without a meaning to change nothing", m.dialog.kind, got)
 	}
 	for _, k := range []string{"n", "esc"} {
 		if m := send(t, m, press(k)); m.dialog.kind != dialogNone || m.status != "status not changed" {
@@ -133,7 +133,7 @@ func TestQuitFromConfirmationSendsNothing(t *testing.T) {
 	m = send(t, openPicker(t, m), press("1"))
 	_, cmd := m.Update(press("q"))
 	if cmd == nil {
-		t.Fatal("q in the y/n: no command, want quit")
+		t.Fatal("q in the confirmation: no command, want quit")
 	}
 	if _, ok := cmd().(tea.QuitMsg); !ok || strings.Join(*calls, ",") != "list D-3" {
 		t.Errorf("quit=%v calls=%v, want quit and no transition run", ok, *calls)
@@ -146,7 +146,7 @@ func TestChangeStatusCancelled(t *testing.T) {
 	if m.dialog.kind != dialogNone || m.detailOpen || len(*calls) != 1 {
 		t.Errorf("dialog=%v calls=%v, want the picker closed and no run", m.dialog.kind, *calls)
 	}
-	m = send(t, openPicker(t, m), press("enter"), press("n"))
+	m = send(t, openPicker(t, m), press("1"), press("n"))
 	if m.dialog.kind != dialogNone || m.neededOnly || strings.Contains(strings.Join(*calls, ","), "run") {
 		t.Errorf("dialog=%v neededOnly=%v calls=%v, want n to cancel only", m.dialog.kind, m.neededOnly, *calls)
 	}
@@ -160,7 +160,7 @@ func TestChangeStatusErrors(t *testing.T) {
 	}
 
 	m, _ = transitionModel(t, nil, errors.New("HTTP 400: Field Resolution is required."))
-	m, cmd := update(send(t, openPicker(t, m), press("enter")), press("y"))
+	m, cmd := update(send(t, openPicker(t, m), press("1")), press("y"))
 	m = run(t, m, cmd)
 	if m.state != stateReady || !strings.Contains(m.status, "could not change the status of D-3: HTTP 400") {
 		t.Errorf("state=%v status=%q", m.state, m.status)
@@ -176,13 +176,45 @@ func TestChangeStatusNothingToPick(t *testing.T) {
 	}
 }
 
-func TestTransitionsArrivingAfterReloadAreDropped(t *testing.T) {
-	m, _ := transitionModel(t, nil, nil)
-	m = send(t, m, press("e"))
-	m, cmd := update(m, press("s"))
-	m = send(t, m, press("R")) // reload before the list arrives
+func TestPickerOpensWhileLoadingAndHoldsKeys(t *testing.T) {
+	m, calls := transitionModel(t, nil, nil)
+	m, cmd := update(send(t, m, press("e")), press("s"))
+	if s := ansi.Strip(m.content()); m.dialog.kind != dialogStatus || !strings.Contains(s, "loading statuses…") {
+		t.Fatalf("dialog=%v screen:\n%s\nwant the picker at once", m.dialog.kind, s)
+	}
+	for _, k := range []string{"1", "j", "k", "space", "enter", "y", "tab", "R"} {
+		var c tea.Cmd
+		if m, c = update(m, press(k)); c != nil || m.dialog.kind != dialogStatus || m.state != stateReady {
+			t.Fatalf("%s while loading did something: cmd=%v dialog=%v", k, c != nil, m.dialog.kind)
+		}
+	}
 	m = run(t, m, cmd)
-	if m.dialog.kind != dialogNone {
+	if _, chosen := m.dialog.chosen(); chosen || m.dialog.loading || m.dialog.needChoice || m.dialog.confirm.onCancel || len(m.dialog.transitions) != 2 {
+		t.Errorf("dialog = %+v, want the list with nothing selected", m.dialog)
+	}
+	if got := strings.Join(*calls, ","); got != "list D-3" {
+		t.Errorf("calls = %v", got)
+	}
+}
+
+func TestTransitionsForACancelledPickerAreDropped(t *testing.T) {
+	m, _ := transitionModel(t, errors.New("HTTP 404"), nil)
+	m, first := update(send(t, m, press("e")), press("s"))
+	m = send(t, m, press("esc"))
+	if got := run(t, m, first); got.dialog.kind != dialogNone || got.status != "status not changed" {
+		t.Errorf("dialog=%v status=%q, want the late answer dropped", got.dialog.kind, got.status)
+	}
+	m = send(t, m, press("e"), press("s"))
+	if m = run(t, m, first); m.dialog.kind != dialogStatus || !m.dialog.loading {
+		t.Errorf("dialog = %+v, want the second picker still waiting for its own answer", m.dialog)
+	}
+}
+
+func TestTransitionsArrivingDuringAReloadCloseThePicker(t *testing.T) {
+	m, _ := transitionModel(t, nil, nil)
+	m, cmd := update(send(t, m, press("e")), press("s"))
+	m.state = stateLoading // an earlier edit finished and reloads the board
+	if m = run(t, m, cmd); m.dialog.kind != dialogNone {
 		t.Errorf("dialog = %v, want no picker over a loading board", m.dialog.kind)
 	}
 }

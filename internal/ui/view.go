@@ -261,10 +261,30 @@ func (m Model) dialogView() string {
 	case dialogAssign:
 		return m.popup(" Assign to you ",
 			card([]span{{"now: " + assignee, muted}}),
-			nil,
-			confirmKeys("assign"))
+			confirmButtons("Assign", d.confirm),
+			confirmKeys())
 
 	case dialogStatus:
+		if d.loading {
+			return m.popup(" Change status ",
+				card([]span{{"now: ", muted}, status}),
+				[][]span{{{"loading statuses…", muted}}},
+				[]span{{"esc", keyStyle}, {" cancel", muted}})
+		}
+		next := []span{{"new: ", muted}, {"choose a status", muted}}
+		numStyle := keyStyle
+		t, chosen := d.chosen()
+		if chosen {
+			name, to := transitionLabel(t)
+			next = []span{{"new: ", muted}, {to, st.statusStyle(t.ToCategory)}}
+			if name != "" {
+				next = append(next, span{"  (" + name + ")", muted})
+			}
+		}
+		if !chosen && d.needChoice {
+			next = []span{{"! choose a status first: j/k or 1-9", st.Needed}}
+			numStyle = st.Needed
+		}
 		items := make([][]span, 0, len(d.transitions))
 		for i, t := range d.transitions {
 			cursor := "  "
@@ -273,7 +293,7 @@ func (m Model) dialogView() string {
 			}
 			line := []span{{cursor, keyStyle}}
 			if i < 9 {
-				line = append(line, span{string(rune('1'+i)) + " ", keyStyle})
+				line = append(line, span{string(rune('1'+i)) + " ", numStyle})
 			}
 			name, to := transitionLabel(t)
 			if name != "" {
@@ -282,21 +302,12 @@ func (m Model) dialogView() string {
 			line = append(line, span{to, st.statusStyle(t.ToCategory)})
 			items = append(items, line)
 		}
-		return m.popup(" Change status ",
-			card([]span{{"now: ", muted}, status}),
-			items,
-			[]span{{"j/k", keyStyle}, {" choose  ", muted}, {"enter", keyStyle}, {"/", muted}, {"1-9", keyStyle}, {" pick  ", muted}, {"esc", keyStyle}, {" cancel", muted}})
-
-	case dialogTransition:
-		name, to := transitionLabel(d.picked)
-		next := []span{{"new: ", muted}, {to, st.statusStyle(d.picked.ToCategory)}}
-		if name != "" {
-			next = append(next, span{"  (" + name + ")", muted})
-		}
+		items = append(items, nil)
+		items = append(items, confirmButtons("Move", d.confirm)...)
 		return m.popup(" Change status ",
 			card([]span{{"now: ", muted}, status}, next),
-			nil,
-			confirmKeys("move"))
+			items,
+			append([]span{{"j/k", keyStyle}, {"/", muted}, {"1-9", keyStyle}, {" choose  ", muted}}, confirmKeys()...))
 	}
 	return ""
 }
@@ -305,10 +316,23 @@ func closeKeys() []span {
 	return []span{{"esc", st.TitleAccent}, {" close", st.PopupMuted}}
 }
 
-// yes names what y does.
-func confirmKeys(yes string) []span {
+// Reversed, not a background: panelLine sets the background. It also shows
+// the focus on a terminal without colours.
+func confirmButtons(yes string, c confirm) [][]span {
+	button := func(label string, focused bool) span {
+		style := st.PopupMuted
+		if focused {
+			style = st.TitleAccent.Reverse(true)
+		}
+		return span{"[ " + label + " ]", style}
+	}
+	return [][]span{{button(yes, !c.onCancel), plain("  "), button("Cancel", c.onCancel)}}
+}
+
+func confirmKeys() []span {
 	keyStyle, muted := st.TitleAccent, st.PopupMuted
-	return []span{{"y", keyStyle}, {" " + yes + "    ", muted}, {"n", keyStyle}, {"/", muted}, {"esc", keyStyle}, {" cancel", muted}}
+	return []span{{"y", keyStyle}, {"/", muted}, {"n", keyStyle}, {"  ", muted}, {"tab", keyStyle}, {" switch  ", muted},
+		{"enter", keyStyle}, {"/", muted}, {"space", keyStyle}, {" press  ", muted}, {"esc", keyStyle}, {" cancel", muted}}
 }
 
 func (m Model) popup(title string, card, items [][]span, keys []span) string {

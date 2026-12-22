@@ -40,8 +40,9 @@ type picker struct {
 	loadingSprint bool
 
 	// Zero when none.
-	forget BoardRef
-	status string
+	forget  BoardRef
+	confirm confirm
+	status  string
 
 	width, height int
 }
@@ -199,7 +200,7 @@ func (p picker) handleKey(msg tea.KeyPressMsg) (picker, tea.Cmd) {
 	case k == "esc" && p.query != "":
 		p.query, p.results, p.cursor = "", nil, 0
 	case k == "d" && p.query == "" && len(list) > 0 && p.launch.Forget != nil:
-		p.forget = list[p.cursor]
+		p.forget, p.confirm = list[p.cursor], confirm{}
 	}
 	return p, nil
 }
@@ -287,7 +288,7 @@ func (p picker) handleSprintKey(k string) (picker, tea.Cmd) {
 }
 
 func (p picker) answerForget(k string) (picker, tea.Cmd) {
-	yes, decided := answer(k)
+	yes, decided := p.confirm.answer(k)
 	if !decided {
 		return p, nil
 	}
@@ -451,6 +452,6 @@ func (p picker) forgetDialog() string {
 			{{"removes it from the recent list, with its read markers", muted}},
 			{{"only in jiraffe: Jira is not changed", muted}},
 		},
-		nil,
-		confirmKeys("forget"))
+		confirmButtons("Forget", p.confirm),
+		confirmKeys())
 }

@@ -116,6 +116,7 @@ type (
 		err error
 	}
 	transitionsMsg struct {
+		seq  int
 		key  string
 		list []domain.Transition
 		err  error
@@ -155,6 +156,8 @@ type Model struct {
 
 	// Zero value means no popup.
 	dialog dialog
+	// Tells the current status picker's answer from an earlier one.
+	transitionSeq int
 
 	state state
 	err   error
