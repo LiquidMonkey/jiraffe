@@ -77,6 +77,7 @@ func (f fakeSource) Board(_ context.Context, includeDone bool) (Board, error) {
 	return b, nil
 }
 
+func (fakeSource) Refetch()     {}
 func (fakeSource) Wrote(string) {}
 
 func TestFetchBoardProducesMessages(t *testing.T) {

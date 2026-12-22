@@ -17,7 +17,7 @@ import (
 )
 
 // Board metadata (type, sprint, columns, my account) and commenter roles are
-// fetched once and reused on reloads.
+// reused on reloads; Refetch renews the sprint and columns.
 type Source struct {
 	client    *jira.Client
 	boardID   int
@@ -28,12 +28,14 @@ type Source struct {
 
 	mu    sync.Mutex // guards the fields below; held during lookups
 	meta  *boardMeta
+	stale bool     // meta is renewed on the next load
 	wrote []string // ids of issues changed through jiraffe this session
 	roles map[string]domain.Role
 }
 
 type boardMeta struct {
 	name    string
+	scrum   bool
 	sprint  jira.Sprint // zero when kanban or no open sprint
 	columns []domain.Column
 }
@@ -148,6 +150,9 @@ func (s *Source) lookupRole(ctx context.Context, accountID, accountType string) 
 
 // Caller holds s.mu.
 func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
+	if s.meta != nil && s.stale {
+		return s.renew(ctx)
+	}
 	if s.meta != nil {
 		return s.meta, nil
 	}
@@ -165,7 +170,7 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 	if !info.Scrum && (s.sprint != "" || s.sprintID > 0) {
 		return nil, fmt.Errorf("board %d is a kanban board: it has no sprints", s.boardID)
 	}
-	meta := &boardMeta{name: info.Name}
+	meta := &boardMeta{name: info.Name, scrum: info.Scrum}
 	if info.Scrum {
 		sprints, err := s.client.OpenSprints(ctx, s.boardID)
 		if err != nil {
@@ -183,8 +188,16 @@ func (s *Source) metadata(ctx context.Context) (*boardMeta, error) {
 	if meta.columns, err = s.client.Columns(ctx, s.boardID); err != nil {
 		return nil, err
 	}
-	s.meta = meta
+	s.meta, s.stale = meta, false
 	return meta, nil
+}
+
+// The next Board call picks up a sprint that started or ended, and changed
+// columns.
+func (s *Source) Refetch() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.stale = true
 }
 
 // Loads after this show the issue as it is now, not as Jira's search last
@@ -196,6 +209,38 @@ func (s *Source) Wrote(issueID string) {
 		return
 	}
 	s.wrote = append(s.wrote, issueID)
+}
+
+// Caller holds s.mu. A failure keeps meta stale, so the next load tries again.
+func (s *Source) renew(ctx context.Context) (*boardMeta, error) {
+	meta := *s.meta
+	if meta.scrum {
+		sprints, err := s.client.OpenSprints(ctx, s.boardID)
+		if err != nil {
+			return nil, err
+		}
+		if meta.sprint, err = s.renewSprint(sprints); err != nil {
+			return nil, fmt.Errorf("board %d: %w", s.boardID, err)
+		}
+	}
+	var err error
+	if meta.columns, err = s.client.Columns(ctx, s.boardID); err != nil {
+		return nil, err
+	}
+	s.meta, s.stale = &meta, false
+	return s.meta, nil
+}
+
+// A sprint the user chose stays, also after it ended; an automatic pick
+// moves on to the sprint that is active now.
+func (s *Source) renewSprint(sprints []jira.Sprint) (jira.Sprint, error) {
+	if s.sprintID == 0 && s.sprint == "" {
+		return pickSprint(sprints, "")
+	}
+	if sp, err := sprintByID(sprints, s.meta.sprint.ID); err == nil {
+		return sp, nil
+	}
+	return s.meta.sprint, nil
 }
 
 // Matches by id only, never by name.

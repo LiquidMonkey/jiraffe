@@ -307,3 +307,21 @@ func TestViewFromBeforeModes(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkUnreadPutsTheChangeBack(t *testing.T) {
+	s, _ := newStore(t)
+	h := NewHistory(s, 1, true, true)
+	is := issue("D-1", t0.Add(-time.Hour))
+	h.Seen([]domain.Issue{is})
+	is.Updated, is.Summary = t0, "renamed"
+	before, _ := h.Seen([]domain.Issue{is})
+	if err := h.MarkSeen(is); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.MarkUnread("D-1", before["D-1"]); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := changed(h, []domain.Issue{is}); !got["D-1"] {
+		t.Error("D-1 must be changed again after MarkUnread")
+	}
+}

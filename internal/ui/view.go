@@ -129,6 +129,7 @@ func (m Model) View() tea.View {
 	v := tea.NewView(m.content())
 	v.AltScreen = true
 	v.WindowTitle = "jiraffe · " + m.boardName()
+	v.ReportFocus = true // see tea.FocusMsg in handle
 	return v
 }
 
@@ -143,10 +144,10 @@ func (m Model) content() string {
 	if m.width > 0 && (m.width < minWidth || m.height < minHeight) {
 		return tooSmall(m.width, m.height)
 	}
-	switch m.state {
-	case stateLoading:
+	switch {
+	case m.state == stateLoading && m.loadedAt.IsZero():
 		return fmt.Sprintf("%s\n\n%s loading issues…\n", m.titleHead(), m.spinner.View())
-	case stateFailed:
+	case m.state == stateFailed:
 		retry := m.keys.Refresh.Help().Key
 		hint := "Press " + retry + " to try again, or q to quit."
 		if m.opts.Back {

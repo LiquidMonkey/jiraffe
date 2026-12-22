@@ -280,6 +280,28 @@ func TestMetadataAndRolesCachedAcrossLoads(t *testing.T) {
 	}
 }
 
+func TestRefetchMovesToTheNewSprint(t *testing.T) {
+	const next = `{"isLast":true,"values":[{"id":10,"name":"Sprint 10","state":"active"}]}`
+	for _, tt := range []struct{ choice, want string }{{"", "Sprint 10"}, {"Sprint 9", "Sprint 9"}} {
+		s, f := newSprintSource(t, "scrum", tt.choice, "")
+		if _, err := s.Board(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		f.sprints = next // Sprint 9 ended
+		if b, _ := s.Board(context.Background(), false); b.Sprint != "Sprint 9" {
+			t.Errorf("choice %q: sprint = %q before Refetch, want the cached one", tt.choice, b.Sprint)
+		}
+		s.Refetch()
+		b, err := s.Board(context.Background(), false)
+		if err != nil || b.Sprint != tt.want {
+			t.Errorf("choice %q: sprint = %q, %v; want %q", tt.choice, b.Sprint, err, tt.want)
+		}
+		if n := f.count("/rest/agile/1.0/board/7/configuration"); n != 2 {
+			t.Errorf("columns fetched %d times, want 2", n)
+		}
+	}
+}
+
 func TestWrittenIssuesAreReconciled(t *testing.T) {
 	s, f := newTestSource(t, "kanban")
 	if _, err := s.Board(context.Background(), false); err != nil || f.reconciled != nil {

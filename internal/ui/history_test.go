@@ -69,6 +69,10 @@ func (f *fakeHistory) MarkSeen(issues ...domain.Issue) error {
 	}
 	return f.err
 }
+func (f *fakeHistory) MarkUnread(issueKey string, _ domain.Seen) error {
+	f.seen = slices.DeleteFunc(f.seen, func(k string) bool { return k == issueKey })
+	return f.err
+}
 func (f *fakeHistory) MarkStatusSeen(issues ...domain.Issue) error {
 	for _, is := range issues {
 		f.statusSeen = append(f.statusSeen, is.Key)

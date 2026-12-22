@@ -56,12 +56,12 @@ func (v viewMode) includeDone() bool { return v != viewOpen }
 func (m Model) switchView() (tea.Model, tea.Cmd) {
 	m.view = m.view.next()
 	m.saveView()
-	if m.view.includeDone() && !m.loadedAll {
-		return m.reload()
-	}
 	m.captureDigest()
 	m.rebuild()
 	m.syncDetail()
+	if m.view.includeDone() && !m.loadedAll {
+		return m.reload()
+	}
 	return m, nil
 }
 
@@ -147,6 +147,12 @@ func (m *Model) showRefreshSummary(before []domain.Issue) {
 	items := refreshChanges(before, m.board.Issues, m.board.Me)
 	if len(items) == 0 {
 		m.status = "refreshed: nothing changed"
+		return
+	}
+	// The board stays usable during a refresh: never take over what the user is
+	// in the middle of.
+	if m.dialog.kind != dialogNone || m.showKeys || m.searching {
+		m.status = fmt.Sprintf("refreshed: %d issue(s) changed", len(items))
 		return
 	}
 	m.dialog = dialog{kind: dialogRefresh, refresh: items}

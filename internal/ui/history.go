@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -44,7 +45,7 @@ func (m *Model) trackHistory() {
 			m.changed[is.Key] = c
 		}
 	}
-	m.justSeen = nil
+	m.read, m.seen = map[string]domain.Change{}, seen
 }
 
 // Before the first fetch so the right issues load. Filters are never
@@ -77,15 +78,52 @@ func (m *Model) noteWrite(issueKey string) {
 	m.wrote[issueKey] = true
 }
 
-// seenChange is the change the detail pane cleared on opening an issue.
-type seenChange struct {
-	key    string
-	change domain.Change
+// How long the details must show an unread issue before it counts as read, so
+// moving past issues does not mark them.
+const readDelay = time.Second
+
+type dwellMsg struct{ seq int }
+
+// Runs after every message: starts the wait when the details come to show an
+// unread issue, and drops it when they no longer do. nil when nothing starts.
+func (m *Model) dwell() tea.Cmd {
+	waiting := ""
+	if _, unread := m.changed[m.shownKey]; unread && m.detailOpen && m.dialog.kind == dialogNone && !m.showKeys && m.shownKey != m.keepUnread {
+		waiting = m.shownKey
+	}
+	if waiting == m.dwellKey {
+		return nil
+	}
+	m.dwellKey = waiting
+	m.dwellSeq++
+	if waiting == "" {
+		return nil
+	}
+	seq := m.dwellSeq
+	return tea.Tick(readDelay, func(time.Time) tea.Msg { return dwellMsg{seq: seq} })
+}
+
+// The details keep saying what changed.
+func (m *Model) markShownRead() {
+	m.keepUnread = ""
+	is, ok := m.issueByKey(m.shownKey)
+	if _, unread := m.changed[m.shownKey]; !ok || !unread {
+		return
+	}
+	m.markSeen(is)
 }
 
 func (m *Model) markSeen(is domain.Issue) {
+	m.noteRead(is.Key)
 	delete(m.changed, is.Key)
 	m.historyErr(m.opts.History.MarkSeen(is))
+}
+
+// The first change noted wins: after "status changes only" it is the full one.
+func (m *Model) noteRead(issueKey string) {
+	if _, ok := m.read[issueKey]; !ok {
+		m.read[issueKey] = m.changed[issueKey]
+	}
 }
 
 // The filter and needs-me view apply.
@@ -129,18 +167,32 @@ func (m Model) handleReadMenu(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-// In the digest the issue stays listed until the next load.
-func (m *Model) markSelectedRead() {
+// Only what was marked read since the last load can go back to unread. In the
+// digest a read issue stays listed until the next load.
+func (m *Model) toggleRead() {
 	is, ok := m.selected()
 	if !ok {
 		return
 	}
-	if _, changed := m.changed[is.Key]; !changed {
-		m.status = is.Key + " has nothing unread"
+	if _, unread := m.changed[is.Key]; !unread {
+		m.markUnread(is.Key)
 		return
 	}
 	m.markSeen(is)
 	m.status = "marked " + is.Key + " read"
+}
+
+func (m *Model) markUnread(issueKey string) {
+	change, wasRead := m.read[issueKey]
+	if !wasRead {
+		m.status = issueKey + " has nothing unread"
+		return
+	}
+	m.changed[issueKey] = change
+	delete(m.read, issueKey)
+	m.keepUnread = issueKey
+	m.status = "marked " + issueKey + " unread"
+	m.historyErr(m.opts.History.MarkUnread(issueKey, m.seen[issueKey]))
 }
 
 func (m *Model) markAllRead() {
@@ -148,6 +200,7 @@ func (m *Model) markAllRead() {
 	for _, is := range m.visibleIssues() {
 		if _, ok := m.changed[is.Key]; ok {
 			seen = append(seen, is)
+			m.noteRead(is.Key)
 			delete(m.changed, is.Key)
 		}
 	}
@@ -164,6 +217,7 @@ func (m *Model) markStatusRead() {
 			continue
 		}
 		seen = append(seen, is)
+		m.noteRead(is.Key)
 		c.StatusMoved, c.FromStatus = false, ""
 		m.changed[is.Key] = c
 		if !c.Any() {

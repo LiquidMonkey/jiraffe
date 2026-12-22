@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
 	"strings"
+	"time"
 
 	"charm.land/bubbles/v2/key"
 	"charm.land/lipgloss/v2"
@@ -19,6 +21,9 @@ const (
 	// Shorter terminals drop the blank line under the title.
 	compactChromeHeight = 20
 )
+
+// A fresher board needs no note.
+const showAgeAfter = 10 * time.Minute
 
 type hint struct{ key, desc string }
 
@@ -101,6 +106,13 @@ func (m Model) title() string {
 	if m.status != "" {
 		status = st.Status.Render(m.status)
 	}
+	if m.state == stateLoading {
+		status = strings.TrimSpace(strings.TrimSpace(m.spinner.View()) + " " + cmp.Or(status, st.Status.Render("loading…")))
+	}
+	age := ""
+	if m.now().Sub(m.loadedAt) >= showAgeAfter {
+		age = st.Faint.Render("loaded " + relTime(m.now(), m.loadedAt))
+	}
 
 	n := len(m.visibleIssues())
 	count, short := fmt.Sprintf("%d issues", n), fmt.Sprint(n)
@@ -132,9 +144,9 @@ func (m Model) title() string {
 	by := st.Faint.Render("by " + m.groupBy.String())
 	views := st.Faint.Render(view)
 	candidates := []string{
-		join(head, sprint, issue, views, by, filter, st.Faint.Render(count), changed, status),
-		join(head, sprint, issue, views, filter, st.Faint.Render(count), changed, status),
-		join(head, sprint, issue, filter, st.Faint.Render(count), changed, status),
+		join(head, sprint, issue, views, by, filter, st.Faint.Render(count), changed, age, status),
+		join(head, sprint, issue, views, filter, st.Faint.Render(count), changed, age, status),
+		join(head, sprint, issue, filter, st.Faint.Render(count), changed, age, status),
 		join(head, sprint, issue, filter, st.Faint.Render(short), changedShort, status),
 		join(head, issue, filter, st.Faint.Render(short), changedShort, status),
 	}

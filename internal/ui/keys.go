@@ -23,7 +23,7 @@ type keyMap struct {
 	// change the view.
 	Edit key.Binding
 	Back key.Binding
-	// ReadAll opens a menu: status changes only, or everything.
+	// Read toggles. ReadAll opens a menu: status changes only, or everything.
 	Read    key.Binding
 	ReadAll key.Binding
 	// Open shows details; OpenBrowser opens the browser.
@@ -80,7 +80,7 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 		Needed:      bind(keymap.NeedsMe, "needs me"),
 		Edit:        bind(keymap.Edit, "edit"),
 		Back:        bind(keymap.Boards, "boards"),
-		Read:        bind(keymap.Read, "mark read"),
+		Read:        bind(keymap.Read, "read/unread"),
 		ReadAll:     bind(keymap.ReadAll, "mark all read"),
 		OpenBrowser: bind(keymap.Browser, "browser"),
 		Attachment: key.NewBinding(

@@ -264,18 +264,20 @@ func (m *Model) showDetail(toTop bool) {
 		return
 	}
 	m.shownKey = m.detailKey()
+	if m.shownKey != m.keepUnread {
+		m.keepUnread = ""
+	}
 	if r.header {
 		m.detail.SetContent(renderGroupDetail(r, m.detail.Width()))
 	} else {
-		// Showing an issue marks it seen; the detail keeps saying what
-		// changed while it stays on screen.
-		if c, ok := m.changed[r.issue.Key]; ok {
-			m.justSeen = &seenChange{key: r.issue.Key, change: c}
-			m.markSeen(r.issue)
+		// What was marked read since the last load still shows here.
+		c, ok := m.read[r.issue.Key]
+		if !ok {
+			c, ok = m.changed[r.issue.Key]
 		}
 		var ch *detailChange
-		if m.justSeen != nil && m.justSeen.key == r.issue.Key {
-			ch = &detailChange{change: m.justSeen.change, me: m.board.Me, mark: m.list.mark, moved: m.list.moved}
+		if ok {
+			ch = &detailChange{change: c, me: m.board.Me, mark: m.list.mark, moved: m.list.moved}
 		}
 		m.detail.SetContent(renderDetail(r.issue, m.attn[r.issue.Key], ch, m.names, m.detail.Width(), m.now()))
 	}

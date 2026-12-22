@@ -156,8 +156,12 @@ func TestMarkSelectedRead(t *testing.T) {
 	if got := rowsText(m); !slices.Contains(got, "D-4") {
 		t.Errorf("rows = %q, want D-4 kept in the digest", got)
 	}
-	if m = send(t, m, press("r")); m.status != "D-4 has nothing unread" {
-		t.Errorf("second r: status %q", m.status)
+	m = send(t, m, press("r"))
+	if m.status != "marked D-4 unread" || slices.Contains(h.seen, "D-4") || !strings.Contains(rowLine(m, "D-4"), "⇄") {
+		t.Errorf("second r: status %q seen %v row %q", m.status, h.seen, rowLine(m, "D-4"))
+	}
+	if m = send(t, m, press("j"), press("r")); m.status != "D-1 has nothing unread" {
+		t.Errorf("r on an unchanged issue: status %q", m.status)
 	}
 }
 

@@ -185,7 +185,7 @@ whole board.
 | `g` | group-by menu: `c` column, `p` parent (story), `e` epic, `a` assignee |
 | `v` | next view: all cards, open issues, digest (see "Views") |
 | `n` | show only issues that need me |
-| `r` | mark the selected issue read, without opening it |
+| `r` | mark the selected issue read without opening it, or unread again |
 | `A` | mark shown issues read: `s` status changes only, `a` everything |
 | `b` | back to the start screen (board list) |
 | `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
@@ -288,7 +288,7 @@ board, `b` comes back here.
   status left done), then waiting on you, then other changes, then a
   status that moved back (in progress to to do), then any other status
   move. Finished issues count too, so a new comment on a closed issue
-  shows. Opening an issue marks it read but keeps it in the list until
+  shows. Reading an issue keeps it in the list until
   the next refresh or view switch, so the cursor does not jump. A board
   you open for the first time has an empty digest: everything on it is
   recorded as read.
@@ -314,14 +314,17 @@ how it looked when you last saw it:
 - No marker: Jira updated only fields jiraffe does not show (rank, sprint,
   labels, automation), or nothing changed at all.
 
-The title line counts both (`3 changed 2 moved`). Opening an issue in the
-detail pane marks it read and shows a **Since you last looked** section:
+The title line counts both (`3 changed 2 moved`). Opening an issue with
+`enter` marks it read. Moving to another issue while the details are open
+marks that one read after a second, so issues you only pass stay unread. The
+details show a **Since you last looked** section, until the next refresh:
 the old and new status and assignee, which texts changed, how many new
 comments (tagged `● new` in the comment list), added attachments and the
 checklist counts. Old texts are not stored, so it says *that* the
 description changed, not how.
 
-`r` marks the selected issue read without opening it. `A` opens a small
+`r` marks the selected issue read without opening it. On an issue you read
+since the last refresh, `r` marks it unread again. `A` opens a small
 menu for every shown issue: `s` marks only the status changes read (other
 changes keep their `●`), `a` marks everything read. Both act on the shown
 issues (the filter and `n` apply). Changes you make yourself with `e` are
@@ -338,13 +341,20 @@ recorded as read.
 
 ![The refresh summary after R: five cards that changed since the previous load on the left, the chosen card with its status move and new comment on the right](docs/images/refresh.png)
 
+The board stays on screen and usable while `R` loads. When a reload fails, the
+title line says so and the loaded board stays. A board loaded 10 or more
+minutes ago shows its age (`loaded 2h ago`). `R` also picks up changed columns
+and, when the active sprint ended, moves on to the new one; a sprint you chose
+yourself stays.
+
 With `refresh_summary: true` (the default), `R` opens a popup when the
 fetch brings changes: every issue that changed since the previous load,
 with the status move (`⇄ In progress → Done`) and what else changed
 (`2 new comment(s) · description`), plus issues new on the board and
 issues no longer on it. It is ranked like the digest. `j`/`k` choose,
 `enter` jumps to the issue (unfolding its group), `esc` closes. With no
-changes the title line says so. The summary compares the two loads only;
+changes the title line says so, and it only gives the count while another
+popup is open. The summary compares the two loads only;
 it does not mark anything read, and it does not need `track_changes`.
 
 On a terminal of at least 110 × 24 the summary splits in two: the issues
@@ -434,7 +444,7 @@ Every change asks you to confirm before anything is sent. The accept button
 has focus: `enter` or `space` presses it, `tab` (or `h`/`l`, arrows) moves to
 Cancel. `y` always accepts, `n` or `esc` always cancels, other keys do
 nothing.
-After a change the board reloads. When Jira refuses, its error shows in the
+After a change the board reloads; `e` waits until that is done. When Jira refuses, its error shows in the
 title line.
 
 - **`e a`: assign to me** (`allow_edits: [assign]`). Asks whether to assign

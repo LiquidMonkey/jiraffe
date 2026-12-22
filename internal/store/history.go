@@ -100,6 +100,28 @@ func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 	return out, err
 }
 
+// Puts back what Seen returned before the issue was marked read. The one case
+// where the seen time goes back.
+func (h *History) MarkUnread(issueKey string, was domain.Seen) error {
+	if !h.track {
+		return nil
+	}
+	return h.update(func(b *Board) {
+		if b.Seen == nil {
+			b.Seen = map[string]time.Time{}
+		}
+		b.Seen[issueKey] = was.At
+		delete(b.Snaps, issueKey)
+		if was.Snap == nil {
+			return
+		}
+		if b.Snaps == nil {
+			b.Snaps = map[string]domain.Snapshot{}
+		}
+		b.Snaps[issueKey] = *was.Snap
+	})
+}
+
 func (h *History) MarkSeen(issues ...domain.Issue) error {
 	if !h.track || len(issues) == 0 {
 		return nil
@@ -133,7 +155,7 @@ func hasSnap(b *Board, key string) bool {
 	return ok
 }
 
-// The stored updated time never goes back.
+// The stored updated time never goes back (only MarkUnread does that).
 func record(b *Board, is domain.Issue) {
 	if b.Seen == nil {
 		b.Seen = map[string]time.Time{}

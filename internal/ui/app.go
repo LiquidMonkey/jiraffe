@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"time"
@@ -71,6 +72,8 @@ type History interface {
 	// Records new issues as seen without returning them.
 	Seen(issues []domain.Issue) (map[string]domain.Seen, error)
 	MarkSeen(issues ...domain.Issue) error
+	// was is what Seen returned before the issue was marked read.
+	MarkUnread(issueKey string, was domain.Seen) error
 	// Records only the current status as seen.
 	MarkStatusSeen(issues ...domain.Issue) error
 	// groupBy is a domain.GroupBy name, view is all, open or digest; ok is false
@@ -84,6 +87,9 @@ type History interface {
 type Source interface {
 	// Open issues only unless includeDone.
 	Board(ctx context.Context, includeDone bool) (Board, error)
+	// The next Board call renews what a source keeps between loads (sprint,
+	// columns).
+	Refetch()
 	// The issue was changed just now, so later loads must not show it from a
 	// search index that lags behind.
 	Wrote(issueID string)
@@ -146,11 +152,19 @@ type Model struct {
 
 	// One-off message for the title line, e.g. "opened X".
 	status string
-	// changed holds only issues with a change since I last saw them. justSeen is
-	// the change the detail pane cleared, still shown while the issue stays on
-	// screen.
-	changed  map[string]domain.Change
-	justSeen *seenChange
+	// changed holds only issues with a change since I last saw them. read has
+	// the changes marked read since the last load: the details still show them,
+	// and with seen they can be marked unread again.
+	changed map[string]domain.Change
+	read    map[string]domain.Change
+	seen    map[string]domain.Seen
+	// The unread issue the details show, marked read when dwellMsg arrives with
+	// the current dwellSeq. "" when nothing is waiting.
+	dwellKey string
+	dwellSeq int
+	// Marked unread while its details are open: not marked read again until the
+	// details show another issue.
+	keepUnread string
 	// Issues I just changed through e; marked seen after the reload so my own
 	// change is not flagged.
 	wrote map[string]bool
@@ -165,6 +179,8 @@ type Model struct {
 	state state
 	err   error
 	board Board
+	// Zero until the first load succeeds: no board to show yet.
+	loadedAt time.Time
 	// accountId to display name, for mentions.
 	names map[string]string
 
@@ -242,7 +258,7 @@ func (m Model) Init() tea.Cmd {
 }
 
 func (m Model) fetchBoard() tea.Cmd {
-	includeDone := m.view.includeDone()
+	includeDone, refetch := m.view.includeDone(), m.refreshing
 	// Collected here, told in the command: the source blocks during a load.
 	var wrote []string
 	for k := range m.wrote {
@@ -254,6 +270,9 @@ func (m Model) fetchBoard() tea.Cmd {
 		for _, id := range wrote {
 			m.source.Wrote(id)
 		}
+		if refetch {
+			m.source.Refetch()
+		}
 		b, err := m.source.Board(context.Background(), includeDone)
 		if err != nil {
 			return loadFailedMsg{err: err}
@@ -263,6 +282,12 @@ func (m Model) fetchBoard() tea.Cmd {
 }
 
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	next, cmd := m.handle(msg)
+	nm := next.(Model)
+	return nm, tea.Batch(cmd, nm.dwell())
+}
+
+func (m Model) handle(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
@@ -270,11 +295,16 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case loadedMsg:
-		before, sameScope := m.board.Issues, m.state == stateLoading && m.loadedAll == msg.includeDone
+		before, oldSprint := m.board.Issues, m.board.Sprint
+		sameScope := m.state == stateLoading && m.loadedAll == msg.includeDone && oldSprint == msg.board.Sprint
 		summarize := m.refreshing && sameScope && m.opts.RefreshSummary
+		if m.refreshing && oldSprint != msg.board.Sprint && !m.loadedAt.IsZero() {
+			m.status = "the board moved on to " + cmp.Or(msg.board.Sprint, "all issues")
+		}
 		m.refreshing = false
 		m.state = stateReady
 		m.board = msg.board
+		m.loadedAt = m.now()
 		m.names = mentionNames(msg.board)
 		m.loadedAll = msg.includeDone
 		m.trackHistory()
@@ -290,9 +320,28 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case loadFailedMsg:
+		m.refreshing = false
+		if !m.loadedAt.IsZero() {
+			return m.keepBoard(msg.err), nil
+		}
 		m.state = stateFailed
 		m.err = msg.err
-		m.refreshing = false
+		return m, nil
+
+	case dwellMsg:
+		if msg.seq == m.dwellSeq && m.dwellKey != "" {
+			m.markShownRead()
+		}
+		return m, nil
+
+	case tea.FocusMsg:
+		// Back in this terminal, maybe hours later: renew the ages.
+		if m.loadedAt.IsZero() {
+			return m, nil
+		}
+		m.assess()
+		m.rebuild()
+		m.layout()
 		return m, nil
 
 	case openedMsg:
@@ -356,7 +405,13 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		// Try again: a locked password manager may be open by now.
 		return m.reload()
 	}
-	if m.state != stateReady {
+	if m.loadedAt.IsZero() {
+		return m, nil
+	}
+	// The board stays usable during a reload, except for what would start a
+	// second one or act on a status that may be out of date.
+	if m.state == stateLoading && (key.Matches(msg, m.keys.View) || key.Matches(msg, m.keys.Refresh) || key.Matches(msg, m.keys.Edit)) {
+		m.status = "wait for the reload"
 		return m, nil
 	}
 
@@ -388,7 +443,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case key.Matches(msg, m.keys.Edit):
 		return m.openEdit()
 	case key.Matches(msg, m.keys.Read):
-		m.markSelectedRead()
+		m.toggleRead()
 		return m, nil
 	case key.Matches(msg, m.keys.ReadAll):
 		return m.openReadMenu()
@@ -476,6 +531,7 @@ func (m Model) handleListKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.focus = paneDetail
 		m.layout() // sizes the pane and renders the selected issue
 		m.detail.GotoTop()
+		m.markShownRead() // opened on purpose: no need to wait
 		return m, nil
 	}
 
@@ -496,6 +552,26 @@ func (m Model) afterWrite(issueKey string, err error, fail, ok string) (tea.Mode
 	nm := next.(Model)
 	nm.status = ok
 	return nm, cmd
+}
+
+// A failed reload leaves the loaded board on screen; the title says why and,
+// from its age, how old it is.
+func (m Model) keepBoard(err error) Model {
+	m.state = stateReady
+	msg := "could not reload: " + err.Error()
+	if m.status != "" {
+		msg = m.status + ", but " + msg // e.g. an edit that did succeed
+	}
+	m.status = msg
+	// The view that needed finished issues never got them.
+	if m.view.includeDone() && !m.loadedAll {
+		m.view = viewOpen
+		m.saveView()
+		m.captureDigest()
+		m.rebuild()
+		m.syncDetail()
+	}
+	return m
 }
 
 func (m Model) reload() (tea.Model, tea.Cmd) {
