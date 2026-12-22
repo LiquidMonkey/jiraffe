@@ -15,11 +15,14 @@ type signalPart struct {
 	style lipgloss.Style
 }
 
-// Days in status show only when stale, checklist items only when some are
+// An unanswered mention of me shows instead of the last comment. Days in status show only when stale, checklist items only when some are
 // open. nerd picks the Nerd Font glyphs.
 func signalParts(a domain.Attention, cl domain.Checklist, now time.Time, nerd bool) []signalPart {
 	var parts []signalPart
-	if a.HasComment {
+	switch {
+	case !a.MentionAt.IsZero():
+		parts = append(parts, signalPart{"@" + a.MentionBy.Label() + " " + shortAge(now.Sub(a.MentionAt)), st.roleStyle(a.MentionBy)})
+	case a.HasComment:
 		parts = append(parts, signalPart{a.LastBy.Label() + " " + shortAge(now.Sub(a.LastAt)), st.roleStyle(a.LastBy)})
 	}
 	if a.Stale {

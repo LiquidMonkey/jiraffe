@@ -37,6 +37,9 @@ func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, names m
 	if a.Needed {
 		b.WriteString(wrap.Render(st.Needed.Render("! waiting on you: "+neededReason(a))) + "\n")
 	}
+	if a.Handled {
+		b.WriteString(wrap.Render(st.Faint.Render("marked handled")) + "\n")
+	}
 	assignee := orUnassigned(is.Assignee)
 	when := "updated " + relTime(now, is.Updated)
 	if !is.StatusChanged.IsZero() {
@@ -228,14 +231,10 @@ func relTime(now, t time.Time) string {
 }
 
 func neededReason(a domain.Attention) string {
-	var why []string
-	if a.HasComment && a.LastBy != domain.RoleMe {
-		why = append(why, a.LastBy.Label()+" commented last")
+	if !a.MentionAt.IsZero() {
+		return a.MentionBy.Label() + " mentioned you"
 	}
-	if a.Stale {
-		why = append(why, "no status change for "+shortAge(a.InStatus))
-	}
-	return strings.Join(why, ", ")
+	return a.LastBy.Label() + " commented last"
 }
 
 // detailKey is the issue key, or "group:<name>" on a group header.

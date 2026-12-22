@@ -21,7 +21,7 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 - `internal/keymap` — rebindable actions, default keys, `keybinding` validation (ADR 0009);
   a new board action goes here and in `internal/config/default.yaml`
 - `internal/tokencmd` — runs `token_command` for the API token, cached in memory (ADR 0015)
-- `internal/store` — local state file (recent boards, seen times and snapshots; ADR 0004, 0011), never sent to Jira
+- `internal/store` — local state file (recent boards, seen times and snapshots, handled marks; ADR 0004, 0011, 0022), never sent to Jira
 
 ## Hard rules
 

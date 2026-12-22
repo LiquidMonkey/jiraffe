@@ -68,17 +68,26 @@ type Attention struct {
 	LastAt     time.Time
 	// InStatus: time in the current status category; zero when unknown.
 	InStatus time.Duration
-	// Stale: in progress and unmoved for staleDays.
+	// Stale: in progress and unmoved for staleDays. Not a reason for Needed.
 	Stale bool
 	// ChecklistOpen: unfinished issue with unticked checklist items.
 	ChecklistOpen bool
-	// Needed (waiting on me): someone else commented last on an issue that is
-	// mine or unassigned, or my own in-progress issue went stale.
+	// Needed: someone waits for my answer (ADR 0022).
 	Needed bool
+	// Handled: someone would wait for my answer, had I not marked it handled.
+	Handled bool
+	// AskAt: when the newest comment that waits for me was written; the time
+	// to store when marking it handled. Zero unless Needed.
+	AskAt time.Time
+	// MentionBy/MentionAt: newest unanswered mention of me. MentionAt is zero
+	// when there is none or it was handled.
+	MentionBy Role
+	MentionAt time.Time
 }
 
-// Comment roles must be filled in already.
-func Assess(is Issue, me string, staleDays int, now time.Time) Attention {
+// Comment roles must be filled in already. handled is the AskAt I marked
+// handled, zero when never.
+func Assess(is Issue, me string, staleDays int, handled, now time.Time) Attention {
 	var a Attention
 	for i := len(is.Comments) - 1; i >= 0; i-- {
 		c := is.Comments[i]
@@ -98,10 +107,40 @@ func Assess(is Issue, me string, staleDays int, now time.Time) Attention {
 
 	a.ChecklistOpen = is.StatusCategory != CategoryDone && is.Checklist.Unchecked > 0
 
-	mine := me != "" && is.AssigneeID == me
-	unassigned := is.AssigneeID == ""
-	waiting := a.HasComment && a.LastBy != RoleMe
-	a.Needed = is.StatusCategory != CategoryDone &&
-		(waiting && (mine || unassigned) || mine && a.Stale)
+	if is.StatusCategory != CategoryDone {
+		a.findAsk(is, me, handled)
+	}
 	return a
+}
+
+// Walks back to my own last comment: that answered everything before it.
+func (a *Attention) findAsk(is Issue, me string, handled time.Time) {
+	if me == "" {
+		return
+	}
+	mine := is.AssigneeID == me
+	for i := len(is.Comments) - 1; i >= 0; i-- {
+		c := is.Comments[i]
+		if c.Role == RoleBot {
+			continue
+		}
+		// The id too: a failed role lookup leaves my own comment unknown.
+		if c.Role == RoleMe || c.AuthorID == me {
+			return
+		}
+		mentioned := Mentions(c.Body, me)
+		if !mine && !mentioned {
+			continue
+		}
+		if !c.Created.After(handled) {
+			a.Handled = !a.Needed
+			return
+		}
+		if !a.Needed {
+			a.Needed, a.AskAt = true, c.Created
+		}
+		if mentioned && a.MentionAt.IsZero() {
+			a.MentionBy, a.MentionAt = c.Role, c.Created
+		}
+	}
 }

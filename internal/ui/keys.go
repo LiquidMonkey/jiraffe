@@ -19,6 +19,7 @@ type keyMap struct {
 	Group     key.Binding
 	View      key.Binding
 	Needed    key.Binding
+	Handled   key.Binding
 	// Every Jira write (assign, status) sits behind Edit, so plain keys only
 	// change the view.
 	Edit key.Binding
@@ -79,6 +80,7 @@ func newKeyMap(nav table.KeyMap, km keymap.Map) keyMap {
 		Group:       bind(keymap.Group, "group by…"),
 		View:        bind(keymap.View, "all/open/digest"),
 		Needed:      bind(keymap.NeedsMe, "needs me"),
+		Handled:     bind(keymap.Handled, "handled/undo"),
 		Edit:        bind(keymap.Edit, "edit"),
 		Copy:        bind(keymap.Copy, "copy…"),
 		Back:        bind(keymap.Boards, "boards"),
@@ -142,9 +144,9 @@ func keyLabel(keys []string) string {
 // separately (pinnedKeys).
 func (k keyMap) footerKeys(detail bool) []key.Binding {
 	if detail {
-		return []key.Binding{k.Close, k.Next, k.Switch, k.Zoom, k.OpenBrowser, k.Edit, k.Copy, k.Search, k.Needed, k.Group, k.View, k.Back}
+		return []key.Binding{k.Close, k.Next, k.Switch, k.Zoom, k.OpenBrowser, k.Edit, k.Copy, k.Search, k.Needed, k.Handled, k.Group, k.View, k.Back}
 	}
-	return []key.Binding{k.Open, k.OpenBrowser, k.Read, k.Search, k.Needed, k.Edit, k.Group, k.View, k.Back, k.Refresh, k.Copy}
+	return []key.Binding{k.Open, k.OpenBrowser, k.Read, k.Search, k.Needed, k.Edit, k.Group, k.View, k.Back, k.Refresh, k.Copy, k.Handled}
 }
 
 // Always shown, at the right end of the footer.
@@ -162,6 +164,6 @@ func (k keyMap) groups() []keyGroup {
 		{"Move", []key.Binding{k.nav.LineUp, k.nav.LineDown, k.nav.PageUp, k.nav.PageDown, k.nav.HalfPageUp, k.nav.HalfPageDown, k.nav.GotoTop, k.nav.GotoBottom}},
 		{"View", []key.Binding{k.Group, k.View, k.Needed, k.Search, k.ClearSearch, k.Fold, k.FoldAll, k.UnfoldAll}},
 		{"Issue", []key.Binding{k.Open, k.Close, k.Switch, k.Zoom, k.Unzoom, k.Next, k.Prev, k.ScrollDown, k.ScrollUp, k.OpenBrowser, k.Attachment, k.Edit, k.Copy}},
-		{"App", []key.Binding{k.Refresh, k.Read, k.ReadAll, k.Back, k.Help, k.Quit}},
+		{"App", []key.Binding{k.Refresh, k.Handled, k.Read, k.ReadAll, k.Back, k.Help, k.Quit}},
 	}
 }

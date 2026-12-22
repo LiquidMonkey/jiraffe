@@ -13,7 +13,7 @@ import (
 	"github.com/LiquidMonkey/jiraffe/internal/domain"
 )
 
-// D-1 and D-2 wait on me (attentionBoard); D-3 changed, D-4 was reopened.
+// D-1 waits on me, D-2 is only stale (attentionBoard); D-3 changed, D-4 was reopened.
 func digestModel(t *testing.T) (Model, *fakeHistory) {
 	t.Helper()
 	h := &fakeHistory{tracking: true, changed: []string{"D-3"}, reopened: []string{"D-4"}, view: &[2]string{"column", "digest"}}
@@ -26,7 +26,7 @@ func TestDigestShowsWhatNeedsMeOrChanged(t *testing.T) {
 		t.Fatalf("view = %v, want the remembered digest", m.view)
 	}
 	// Reopened first, then waiting on me, then the content change.
-	want := []string{"# Actief (4)", "D-4", "D-1", "D-2", "D-3"}
+	want := []string{"# Actief (3)", "D-4", "D-1", "D-3"}
 	if got := rowsText(m); !reflect.DeepEqual(got, want) {
 		t.Errorf("digest rows = %q, want %q", got, want)
 	}

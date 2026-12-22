@@ -37,11 +37,11 @@ type countsMsg struct {
 	err    error
 }
 
-// seen as History.Seen returns it.
-func CountBoard(b Board, seen map[string]domain.Seen, now time.Time) BoardCounts {
+// seen and handled as History returns them.
+func CountBoard(b Board, seen map[string]domain.Seen, handled map[string]time.Time, now time.Time) BoardCounts {
 	var out BoardCounts
 	for _, is := range domain.Open(b.Issues) {
-		if domain.Assess(is, b.Me, b.StaleDays, now).Needed {
+		if domain.Assess(is, b.Me, b.StaleDays, handled[is.Key], now).Needed {
 			out.NeedMe++
 		}
 		if s, ok := seen[is.Key]; ok && domain.Diff(s, is, b.Me).Any() {

@@ -17,7 +17,7 @@ jiraffe · Website Backlog · Sprint 12 · open · by column · 26 issues
   Key        Status         Signal       Assignee           Summary
 ▾ To do (12)
   WEB-1339   To do                       –                  Context control center
-! WEB-930    In progress    INT 9d ⧖8d   –                  Events on website
+! WEB-930    In progress    @INT 9d ⧖8d  –                  Events on website
 ▾ In progress (14)
 ! WEB-1311   In progress    PO 2d        Alex               BE - Documentation
 ```
@@ -186,6 +186,7 @@ whole board.
 | `g` | group-by menu: `c` column, `p` parent (story), `e` epic, `a` assignee |
 | `v` | next view: all cards, open issues, digest (see "Views") |
 | `n` | show only issues that need me |
+| `!` | mark the selected issue handled, which clears its `!` marker, or undo that |
 | `r` | mark the selected issue read without opening it, or unread again |
 | `A` | mark shown issues read: `s` status changes only, `a` everything |
 | `b` | back to the start screen (board list) |
@@ -245,6 +246,8 @@ it cannot take a key a popup uses (`y`, `n`, `esc`, `a`, `s`, `u`, `b`, `B`, `h`
 - **Signal column:** who commented last and how long ago: `me`, `INT`
   (internal colleague), `PO` (product owner or anyone outside), `?` (user
   could not be looked up). Bot and automation comments are ignored.
+  `@PO 2d` means the product owner mentioned you 2 days ago and you have not
+  answered; it shows instead of the last comment.
   `⧖6d` means an in-progress issue has not changed status for 6 days.
   `☐1/3` means 1 of 3 checklist items is ticked on an unfinished issue. It
   only shows while items are open, and it does not set the `!` marker.
@@ -254,9 +257,16 @@ it cannot take a key a popup uses (`y`, `n`, `esc`, `a`, `s`, `u`, `b`, `B`, `h`
   item(s) open"; a workflow rule can block Done until they are ticked).
   Jira does not say which items are ticked; open the issue for that.
   Boards without the app show no checklist.
-- **`!` marker:** the issue waits on you. Either someone else commented last
-  on an issue that is yours or unassigned, or your own in-progress issue
-  went stale. The detail pane says which.
+- **`!` marker:** someone waits for your answer. Since your own last comment,
+  either someone mentioned you (on any open issue, whoever it is assigned to)
+  or someone commented on an open issue assigned to you. The detail pane says
+  which. A mention in a description does not count, because Jira does not say
+  when it was added.
+- **Clearing `!`:** comment in Jira, or press `!` when you answered some other
+  way or no answer is needed. The marker comes back with the next comment that
+  asks you something. Pressing `!` again undoes it. Reading an issue does not
+  clear it. The mark is kept on this computer only, and it counts on every
+  board that shows the issue. It needs `recent_boards` or `track_changes`.
 
 Jira Cloud hides other users' email addresses, so roles come from Jira group
 membership (`po_groups`, then `internal_group_prefixes`).
@@ -281,7 +291,7 @@ A board opens with the grouping (`g`) and view (`v`) you
 last used on it; a board you never changed starts grouped by `group_by`. The text filter (`/`) and "needs me" (`n`) always start
 off, since a filter you forgot about would hide issues.
 `d` forgets a board: it leaves the recent list, and its read markers and
-remembered view are deleted. That only changes jiraffe's own history; Jira is not touched. In a
+remembered view are deleted (handled marks stay). That only changes jiraffe's own history; Jira is not touched. In a
 board, `b` comes back here.
 
 ### Views
@@ -379,7 +389,8 @@ jiraffe remembers boards in one file, `~/.local/state/jiraffe/state.json`
 and how you left each one (`recent_boards`) and, per issue, the update time you last saw
 plus a small snapshot to tell what changed (`track_changes`): status (with its category) and
 assignee (id and name), attachment ids, checklist counts, and hashes of
-summary and description, not their text. Nothing in it is sent to Jira. Boards not opened and
+summary and description, not their text. It also holds which issues you
+marked handled with `!`, for a year. Nothing in it is sent to Jira. Boards not opened and
 issues not updated for 90 days are dropped automatically, so the file stays
 small. Deleting it is safe: jiraffe starts fresh with nothing marked. With
 both settings off jiraffe neither reads nor writes it.

@@ -22,6 +22,9 @@ func (m *Model) trackHistory() {
 		m.opened = true
 		m.historyErr(h.Opened(m.boardName()))
 	}
+	handled, err := h.Handled()
+	m.historyErr(err)
+	m.handled = handled
 	if !h.Tracking() {
 		return
 	}
@@ -193,6 +196,42 @@ func (m *Model) markUnread(issueKey string) {
 	m.keepUnread = issueKey
 	m.status = "marked " + issueKey + " unread"
 	m.historyErr(m.opts.History.MarkUnread(issueKey, m.seen[issueKey]))
+}
+
+// Local only: Jira never hears of it. A newer comment that asks me something
+// brings the ! back (ADR 0022).
+func (m *Model) toggleHandled() {
+	is, ok := m.selected()
+	if !ok {
+		return
+	}
+	a := m.attn[is.Key]
+	if !a.Needed && !a.Handled {
+		m.status = is.Key + " does not wait on you"
+		return
+	}
+	m.status = "marked " + is.Key + " handled"
+	if a.Handled {
+		m.status = is.Key + " waits on you again"
+	}
+	if m.handled == nil {
+		m.handled = map[string]time.Time{}
+	}
+	// AskAt is zero on a handled issue, which removes the mark.
+	m.handled[is.Key] = a.AskAt
+	m.historyErr(m.opts.History.SetHandled(is.Key, a.AskAt))
+	m.assess()
+
+	at := m.list.cursor
+	m.rebuild()
+	if now, ok := m.selected(); !ok || now.Key != is.Key {
+		// "Needs me" just dropped the row: stay in place, on the next one.
+		m.list.cursor = at
+		m.list.clamp()
+	}
+	if m.detailOpen {
+		m.showDetail(m.detailKey() != m.shownKey)
+	}
 }
 
 func (m *Model) markAllRead() {

@@ -346,3 +346,30 @@ func TestPeekWritesNothing(t *testing.T) {
 		t.Error("Peek changed the state file")
 	}
 }
+
+func TestHandled(t *testing.T) {
+	s, now := newStore(t)
+	h := NewHistory(s, 1, true, false)
+	if err := h.SetHandled("D-1", t0); err != nil {
+		t.Fatal(err)
+	}
+	// One mark counts on every board, and outlives a forgotten one.
+	if err := s.Forget(1); err != nil {
+		t.Fatal(err)
+	}
+	*now = t0.Add(200 * 24 * time.Hour)
+	NewHistory(s, 2, true, false).Opened("Two")
+	if got, err := NewHistory(s, 2, true, false).Handled(); err != nil || !got["D-1"].Equal(t0) {
+		t.Errorf("handled = %v, %v", got, err)
+	}
+	h.SetHandled("D-2", t0)
+	h.SetHandled("D-2", time.Time{})
+	if got, _ := h.Handled(); len(got) != 1 {
+		t.Errorf("after undo: handled = %v", got)
+	}
+	*now = t0.Add(366 * 24 * time.Hour)
+	NewHistory(s, 2, true, false).Opened("Two")
+	if got, _ := h.Handled(); len(got) != 0 {
+		t.Errorf("after a year: handled = %v", got)
+	}
+}

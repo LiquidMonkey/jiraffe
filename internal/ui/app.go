@@ -76,6 +76,11 @@ type History interface {
 	MarkSeen(issues ...domain.Issue) error
 	// was is what Seen returned before the issue was marked read.
 	MarkUnread(issueKey string, was domain.Seen) error
+	// Issue key to the comment time I marked handled, for domain.Assess. Works
+	// without Tracking.
+	Handled() (map[string]time.Time, error)
+	// comment is Attention.AskAt; zero removes the mark.
+	SetHandled(issueKey string, comment time.Time) error
 	// Records only the current status as seen.
 	MarkStatusSeen(issues ...domain.Issue) error
 	// groupBy is a domain.GroupBy name, view is all, open or digest; ok is false
@@ -196,6 +201,7 @@ type Model struct {
 	neededOnly bool
 	groupBy    domain.GroupBy
 	attn       map[string]domain.Attention
+	handled    map[string]time.Time // as History.Handled returns it
 	// Explicit fold toggles per "<grouping>:<group>"; groups without one fold
 	// when all their issues are done.
 	folded map[string]bool
@@ -232,6 +238,7 @@ func New(boardID int, source Source, opts Options) Model {
 	tracking := opts.History != nil && opts.History.Tracking()
 	keys.Read.SetEnabled(tracking)
 	keys.ReadAll.SetEnabled(tracking)
+	keys.Handled.SetEnabled(opts.History != nil)
 	keys.Back.SetEnabled(opts.Back)
 	list.mark = ChangedGlyph.For(opts.NerdFont)
 	list.moved = StatusMovedGlyph.For(opts.NerdFont)
@@ -456,6 +463,9 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.rebuild()
 		m.syncDetail()
 		return m, nil
+	case key.Matches(msg, m.keys.Handled):
+		m.toggleHandled()
+		return m, nil
 	case key.Matches(msg, m.keys.Group):
 		m.dialog = dialog{kind: dialogGroup}
 		return m, nil
@@ -613,7 +623,7 @@ func (m *Model) assess() {
 	now := m.now()
 	m.attn = make(map[string]domain.Attention, len(m.board.Issues))
 	for _, is := range m.board.Issues {
-		m.attn[is.Key] = domain.Assess(is, m.board.Me, m.board.StaleDays, now)
+		m.attn[is.Key] = domain.Assess(is, m.board.Me, m.board.StaleDays, m.handled[is.Key], now)
 	}
 }
 

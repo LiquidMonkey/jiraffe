@@ -609,7 +609,7 @@ func TestSignalsAndMarkers(t *testing.T) {
 		needed bool
 	}{
 		"D-1": {"PO 2d", true},
-		"D-2": {"⧖6d", true},
+		"D-2": {"⧖6d", false},
 		"D-3": {"INT 3h", false},
 		"D-4": {"me 1d", false},
 	}
@@ -630,7 +630,7 @@ func TestSignalsAndMarkers(t *testing.T) {
 
 func TestNeededFilter(t *testing.T) {
 	m := send(t, loadedAttention(t), press("n"))
-	if got, want := rowsText(m), []string{"# Actief (2)", "D-1", "D-2"}; !reflect.DeepEqual(got, want) {
+	if got, want := rowsText(m), []string{"# Actief (1)", "D-1"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("rows = %q, want %q", got, want)
 	}
 	if !strings.Contains(ansi.Strip(m.title()), "open (needs me)") {
@@ -649,8 +649,8 @@ func TestDetailExplainsAttention(t *testing.T) {
 		t.Errorf("detail missing reason:\n%s", out)
 	}
 	m = send(t, m, press("tab"), press("down"))
-	if out := ansi.Strip(m.content()); !strings.Contains(out, "no status change for 6d") || !strings.Contains(out, "in this status 6d") {
-		t.Errorf("stale reason missing:\n%s", out)
+	if out := ansi.Strip(m.content()); strings.Contains(out, "waiting on you") || !strings.Contains(out, "in this status 6d") {
+		t.Errorf("a stale issue does not wait on me:\n%s", out)
 	}
 }
 
@@ -932,5 +932,17 @@ func TestFutureSprintMarkedInTitle(t *testing.T) {
 	m = send(t, m, loadedMsg{board: b})
 	if got := ansi.Strip(m.title()); strings.Contains(got, "not started") {
 		t.Errorf("title = %q, an active sprint is started", got)
+	}
+}
+
+func TestSignalTextMention(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	a := domain.Attention{HasComment: true, LastBy: domain.RoleInternal, LastAt: now.Add(-time.Hour),
+		Needed: true, MentionBy: domain.RolePO, MentionAt: now.Add(-48 * time.Hour)}
+	if got := SignalText(a, domain.Checklist{}, now, false); got != "@PO 2d" {
+		t.Errorf("SignalText = %q, want the mention instead of the last comment", got)
+	}
+	if got := neededReason(a); got != "PO mentioned you" {
+		t.Errorf("reason = %q", got)
 	}
 }

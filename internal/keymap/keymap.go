@@ -42,6 +42,7 @@ const (
 	Group        = "group_menu"
 	View         = "view"
 	NeedsMe      = "needs_me"
+	Handled      = "handled"
 	Filter       = "filter"
 	ClearFilter  = "clear_filter"
 	Refresh      = "refresh"
@@ -96,6 +97,7 @@ var defaults = []struct {
 		{Group, []string{"g"}},
 		{View, []string{"v"}},
 		{NeedsMe, []string{"n"}},
+		{Handled, []string{"!"}},
 		{Filter, []string{"/"}},
 		{ClearFilter, []string{"esc"}},
 		{Refresh, []string{"R"}},

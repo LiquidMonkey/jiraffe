@@ -43,16 +43,16 @@ func TestAssess(t *testing.T) {
 	}{
 		{"PO replied on my issue", Issue{AssigneeID: "me", StatusCategory: CategoryInProgress,
 			Comments: []Comment{c(RoleMe, 3*day), c(RolePO, day)}}, RolePO, false, true},
-		{"internal replied on unassigned issue", Issue{StatusCategory: CategoryToDo,
-			Comments: []Comment{c(RoleInternal, day)}}, RoleInternal, false, true},
+		{"unassigned: nobody in particular is asked", Issue{StatusCategory: CategoryToDo,
+			Comments: []Comment{c(RoleInternal, day)}}, RoleInternal, false, false},
 		{"I replied last", Issue{AssigneeID: "me", StatusCategory: CategoryInProgress,
 			Comments: []Comment{c(RolePO, 3*day), c(RoleMe, day)}}, RoleMe, false, false},
 		{"bot comment skipped", Issue{AssigneeID: "me", StatusCategory: CategoryInProgress,
 			Comments: []Comment{c(RolePO, 3*day), c(RoleBot, day)}}, RolePO, false, true},
 		{"someone else's issue is not mine to answer", Issue{AssigneeID: "other", StatusCategory: CategoryInProgress,
 			Comments: []Comment{c(RolePO, day)}}, RolePO, false, false},
-		{"my active issue stale", Issue{AssigneeID: "me", StatusCategory: CategoryInProgress,
-			StatusChanged: ago(6 * day)}, RoleUnknown, true, true},
+		{"my stale issue: nobody waits", Issue{AssigneeID: "me", StatusCategory: CategoryInProgress,
+			StatusChanged: ago(6 * day)}, RoleUnknown, true, false},
 		{"someone else's stale issue is not mine", Issue{AssigneeID: "other", StatusCategory: CategoryInProgress,
 			StatusChanged: ago(9 * day)}, RoleUnknown, true, false},
 		{"unassigned stale issue is not mine", Issue{StatusCategory: CategoryInProgress,
@@ -67,7 +67,7 @@ func TestAssess(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			a := Assess(tt.is, "me", 5, now)
+			a := Assess(tt.is, "me", 5, time.Time{}, now)
 			if a.LastBy != tt.wantLast || a.Stale != tt.wantStale || a.Needed != tt.wantNeeded {
 				t.Errorf("got last=%s stale=%v needed=%v, want last=%s stale=%v needed=%v",
 					a.LastBy.Label(), a.Stale, a.Needed, tt.wantLast.Label(), tt.wantStale, tt.wantNeeded)
@@ -78,7 +78,7 @@ func TestAssess(t *testing.T) {
 
 func TestAssessInStatus(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
-	a := Assess(Issue{StatusChanged: now.Add(-50 * time.Hour)}, "me", 5, now)
+	a := Assess(Issue{StatusChanged: now.Add(-50 * time.Hour)}, "me", 5, time.Time{}, now)
 	if a.InStatus != 50*time.Hour {
 		t.Errorf("InStatus = %v", a.InStatus)
 	}
@@ -87,7 +87,7 @@ func TestAssessInStatus(t *testing.T) {
 func TestAssessFutureStatusDateClampsToZero(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	// Clock skew between Jira and this machine must not give negative ages.
-	a := Assess(Issue{StatusChanged: now.Add(time.Hour)}, "me", 5, now)
+	a := Assess(Issue{StatusChanged: now.Add(time.Hour)}, "me", 5, time.Time{}, now)
 	if a.InStatus != 0 {
 		t.Errorf("InStatus = %v, want 0", a.InStatus)
 	}
@@ -108,12 +108,61 @@ func TestAssessChecklistOpen(t *testing.T) {
 		{"no checklist", Issue{StatusCategory: CategoryInProgress}, false},
 	}
 	for _, tt := range tests {
-		a := Assess(tt.is, "me", 5, now)
+		a := Assess(tt.is, "me", 5, time.Time{}, now)
 		if a.ChecklistOpen != tt.want {
 			t.Errorf("%s: ChecklistOpen = %v, want %v", tt.name, a.ChecklistOpen, tt.want)
 		}
 		if a.Needed {
 			t.Errorf("%s: a checklist alone must not mark the issue as waiting on me", tt.name)
 		}
+	}
+}
+
+func TestAssessAsk(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	at := func(h int) time.Time { return now.Add(-time.Duration(h) * time.Hour) }
+	// h is hours ago.
+	c := func(role Role, h int, body string) Comment { return Comment{Role: role, Created: at(h), Body: body} }
+	const ask = "[~accountid:me] can you check?"
+	tests := []struct {
+		name        string
+		assignee    string
+		comments    []Comment
+		handled     time.Time
+		needed      bool
+		wantHandled bool
+		askAt       time.Time
+		mentionAt   time.Time
+	}{
+		{"mention on someone else's issue", "other", []Comment{c(RolePO, 5, ask)}, time.Time{}, true, false, at(5), at(5)},
+		{"mention on an unassigned issue", "", []Comment{c(RolePO, 5, ask)}, time.Time{}, true, false, at(5), at(5)},
+		{"a mention stays open when others comment after it", "other", []Comment{c(RolePO, 5, ask), c(RoleInternal, 2, "me too")}, time.Time{}, true, false, at(5), at(5)},
+		{"my comment answers the mention", "other", []Comment{c(RolePO, 5, ask), c(RoleMe, 2, "yes"), c(RoleInternal, 1, "ok")}, time.Time{}, false, false, time.Time{}, time.Time{}},
+		{"my comment answers when my role lookup failed", "other", []Comment{c(RolePO, 5, ask), {AuthorID: "me", Created: at(2)}}, time.Time{}, false, false, time.Time{}, time.Time{}},
+		{"mention of someone else", "other", []Comment{c(RolePO, 5, "[~accountid:me-2] hi")}, time.Time{}, false, false, time.Time{}, time.Time{}},
+		{"bot mention ignored", "other", []Comment{c(RoleBot, 5, ask)}, time.Time{}, false, false, time.Time{}, time.Time{}},
+		{"my issue: newest comment asks, older mention shows", "me", []Comment{c(RolePO, 5, ask), c(RoleInternal, 2, "x")}, time.Time{}, true, false, at(2), at(5)},
+		{"handled", "me", []Comment{c(RolePO, 5, "x")}, at(5), false, true, time.Time{}, time.Time{}},
+		{"newer comment on my issue after handling", "me", []Comment{c(RolePO, 5, ask), c(RoleInternal, 2, "x")}, at(5), true, false, at(2), time.Time{}},
+		{"chatter after handling a mention does not bring it back", "other", []Comment{c(RolePO, 5, ask), c(RoleInternal, 2, "x")}, at(5), false, true, time.Time{}, time.Time{}},
+		{"new mention after handling", "other", []Comment{c(RolePO, 5, ask), c(RoleInternal, 2, ask)}, at(5), true, false, at(2), at(2)},
+		{"answered after handling is not handled", "me", []Comment{c(RolePO, 5, "x"), c(RoleMe, 1, "done")}, at(5), false, false, time.Time{}, time.Time{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			is := Issue{AssigneeID: tt.assignee, StatusCategory: CategoryInProgress, Comments: tt.comments}
+			a := Assess(is, "me", 5, tt.handled, now)
+			if a.Needed != tt.needed || a.Handled != tt.wantHandled || !a.AskAt.Equal(tt.askAt) || !a.MentionAt.Equal(tt.mentionAt) {
+				t.Errorf("got %+v", a)
+			}
+			is.StatusCategory = CategoryDone
+			if a := Assess(is, "me", 5, tt.handled, now); a.Needed || a.Handled {
+				t.Errorf("done issue: got %+v", a)
+			}
+		})
+	}
+	// Not logged in as anyone: an empty id must not match unassigned issues.
+	if a := Assess(Issue{Comments: []Comment{c(RolePO, 1, ask)}}, "", 5, time.Time{}, now); a.Needed {
+		t.Errorf("without an account id: got %+v", a)
 	}
 }

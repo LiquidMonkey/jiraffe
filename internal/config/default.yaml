@@ -60,7 +60,7 @@ allow_edits: []
 
 # Local memory, in one file: ~/.local/state/jiraffe/state.json (or under
 # $XDG_STATE_HOME). Boards not opened and issues not updated for 90 days are
-# dropped automatically. Nothing here is sent to Jira. Both off: no file.
+# dropped automatically, handled marks (!) after a year. Nothing here is sent to Jira. Both off: no file.
 # Remember opened boards for the start screen (jiraffe without a board id),
 # and per board the grouping (g) and view (v: all, open, digest) you left
 # it in.
@@ -115,6 +115,7 @@ keybinding:
     group_menu: [g]           # opens the group_menu keys below
     view: [v]                 # all / open / digest
     needs_me: [n]
+    handled: ["!"]            # mark the selected issue handled (clears its !), or undo that
     filter: ["/"]
     clear_filter: [esc]
     refresh: [R]

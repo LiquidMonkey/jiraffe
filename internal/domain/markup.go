@@ -19,6 +19,16 @@ var (
 	reBlankRuns = regexp.MustCompile(`\n{3,}`)
 )
 
+// wiki is raw Jira markup.
+func Mentions(wiki, accountID string) bool {
+	for _, m := range reMention.FindAllStringSubmatch(wiki, -1) {
+		if m[1] == accountID {
+			return true
+		}
+	}
+	return false
+}
+
 // Handles only markup seen on real boards (headings, lists, links, images,
 // mentions, {noformat}/{code}/{quote}, {{monospace}}, *bold*); anything else
 // stays as-is rather than guessing. names maps accountIds to the name a

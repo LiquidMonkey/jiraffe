@@ -149,6 +149,14 @@ func (h *History) MarkUnread(issueKey string, was domain.Seen) error {
 	})
 }
 
+// The marks work with either setting on: they are neither recent boards nor
+// change markers.
+func (h *History) Handled() (map[string]time.Time, error) { return h.store.Handled() }
+
+func (h *History) SetHandled(issueKey string, comment time.Time) error {
+	return h.store.SetHandled(issueKey, comment)
+}
+
 func (h *History) MarkSeen(issues ...domain.Issue) error {
 	if !h.track || len(issues) == 0 {
 		return nil

@@ -102,7 +102,14 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 	client, token := newClient(cfg)
 
 	if *plain {
-		return printPlain(context.Background(), source.New(client, boardID, *sprint, cfg), *all, cfg.NerdFont, stdout)
+		var handled map[string]time.Time
+		if cfg.RecentBoards || cfg.TrackChanges {
+			// A broken state file must not stop the output.
+			if handled, err = store.New(store.Path(getenv)).Handled(); err != nil {
+				fmt.Fprintln(os.Stderr, "jiraffe: handled marks:", err)
+			}
+		}
+		return printPlain(context.Background(), source.New(client, boardID, *sprint, cfg), *all, cfg.NerdFont, handled, stdout)
 	}
 	if err := ui.SetTheme(cfg.Theme); err != nil {
 		return err
@@ -306,8 +313,13 @@ func boardCounts(cfg config.Config, client *jira.Client, state *store.Store) fun
 		if err != nil {
 			return ui.BoardCounts{}, err
 		}
-		seen, err := store.NewHistory(state, id, cfg.RecentBoards, cfg.TrackChanges).Peek(b.Issues)
-		return ui.CountBoard(b, seen, time.Now()), err
+		h := store.NewHistory(state, id, cfg.RecentBoards, cfg.TrackChanges)
+		seen, err := h.Peek(b.Issues)
+		if err != nil {
+			return ui.BoardCounts{}, err
+		}
+		handled, err := h.Handled()
+		return ui.CountBoard(b, seen, handled, time.Now()), err
 	}
 }
 
@@ -342,7 +354,7 @@ func printGlyphs(out io.Writer) error {
 	return err
 }
 
-func printPlain(ctx context.Context, src *source.Source, includeDone, nerd bool, out io.Writer) error {
+func printPlain(ctx context.Context, src *source.Source, includeDone, nerd bool, handled map[string]time.Time, out io.Writer) error {
 	b, err := src.Board(ctx, includeDone)
 	if err != nil {
 		return err
@@ -352,7 +364,7 @@ func printPlain(ctx context.Context, src *source.Source, includeDone, nerd bool,
 	tw := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "!\tKEY\tSTATUS\tSIGNAL\tASSIGNEE\tSUMMARY")
 	for _, is := range b.Issues {
-		a := domain.Assess(is, b.Me, b.StaleDays, now)
+		a := domain.Assess(is, b.Me, b.StaleDays, handled[is.Key], now)
 		needed := ""
 		if a.Needed {
 			needed = "!"

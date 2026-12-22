@@ -2,6 +2,7 @@ package ui
 
 import (
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"testing"
@@ -23,6 +24,19 @@ type fakeHistory struct {
 	seen       []string
 	statusSeen []string
 	view       *[2]string // group by, view
+	handled    map[string]time.Time
+}
+
+func (f *fakeHistory) Handled() (map[string]time.Time, error) { return maps.Clone(f.handled), nil }
+func (f *fakeHistory) SetHandled(issueKey string, comment time.Time) error {
+	if f.handled == nil {
+		f.handled = map[string]time.Time{}
+	}
+	f.handled[issueKey] = comment
+	if comment.IsZero() {
+		delete(f.handled, issueKey)
+	}
+	return f.err
 }
 
 func (f *fakeHistory) LastView() (string, string, bool) {
@@ -268,5 +282,55 @@ func TestGroupBySettingIsTheStart(t *testing.T) {
 	h := &fakeHistory{view: &[2]string{"assignee", ""}}
 	if m := New(1, fakeSource{}, Options{GroupBy: domain.ByParent, History: h}); m.groupBy != domain.ByAssignee {
 		t.Errorf("groupBy = %v, want the board's remembered grouping", m.groupBy)
+	}
+}
+
+func TestHandledToggles(t *testing.T) {
+	h := &fakeHistory{} // works without change tracking
+	m := send(t, historyModel(t, h), press("down"), press("enter"), press("!"))
+	at := m.now().Add(-48 * time.Hour)
+	if !h.handled["D-1"].Equal(at) || m.attn["D-1"].Needed {
+		t.Fatalf("handled = %v, attention = %+v", h.handled, m.attn["D-1"])
+	}
+	if out := ansi.Strip(m.content()); !strings.Contains(out, "marked handled") || strings.Contains(out, "waiting on you") {
+		t.Errorf("details do not say it is handled:\n%s", out)
+	}
+	if m.counts().NeedMe != 0 {
+		t.Errorf("counts = %+v", m.counts())
+	}
+
+	b := m.board
+	if m = send(t, m, loadedMsg{board: b}); m.attn["D-1"].Needed {
+		t.Error("a reload brought the ! back without a new comment")
+	}
+	m = send(t, m, press("!"))
+	if len(h.handled) != 0 || !m.attn["D-1"].Needed {
+		t.Errorf("undo: handled = %v, attention = %+v", h.handled, m.attn["D-1"])
+	}
+}
+
+func TestHandledOnIssueThatDoesNotWait(t *testing.T) {
+	h := &fakeHistory{}
+	m := send(t, historyModel(t, h), press("down"), press("down"), press("!"))
+	if len(h.handled) != 0 || !strings.Contains(m.status, "does not wait on you") {
+		t.Errorf("handled = %v, status = %q", h.handled, m.status)
+	}
+}
+
+func TestHandledInNeedsMeMovesToTheNextIssue(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	b := attentionBoard(now)
+	for i := range b.Issues {
+		b.Issues[i].AssigneeID = "me"
+		b.Issues[i].Comments = []domain.Comment{{Role: domain.RolePO, Created: now.Add(-time.Hour)}}
+	}
+	m := send(t, historyModel(t, &fakeHistory{}), loadedMsg{board: b}, press("n"), press("down"), press("down"), press("!"))
+	if is, _ := m.selected(); is.Key != "D-3" {
+		t.Errorf("selected %q after handling D-2, want D-3", is.Key)
+	}
+	// The last issue goes: the cursor stays on the list.
+	m = send(t, m, press("down"), press("!"))
+	if is, _ := m.selected(); is.Key != "D-3" {
+		t.Errorf("selected %q after handling the last issue, want D-3", is.Key)
 	}
 }

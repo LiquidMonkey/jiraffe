@@ -233,9 +233,9 @@ func TestCountBoard(t *testing.T) {
 	b := attentionBoard(now)
 	old := domain.Snap(b.Issues[2])
 	old.Summary = "before"
-	got := CountBoard(b, map[string]domain.Seen{b.Issues[2].Key: {At: now, Snap: &old}}, now)
-	if got != (BoardCounts{NeedMe: 2, Changed: 1}) {
-		t.Errorf("counts = %+v, want 2 need me, 1 changed", got)
+	got := CountBoard(b, map[string]domain.Seen{b.Issues[2].Key: {At: now, Snap: &old}}, nil, now)
+	if got != (BoardCounts{NeedMe: 1, Changed: 1}) {
+		t.Errorf("counts = %+v, want 1 needs me, 1 changed", got)
 	}
 }
 

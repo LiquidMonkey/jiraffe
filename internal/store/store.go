@@ -46,7 +46,19 @@ type View struct {
 
 type State struct {
 	Boards map[string]*Board `json:"boards"`
+	// By issue key, not per board: an answer counts on every board that shows
+	// the issue (ADR 0022).
+	Handled map[string]Handled `json:"handled,omitempty"`
 }
+
+type Handled struct {
+	// When the comment I handled was written.
+	Comment time.Time `json:"comment"`
+	Marked  time.Time `json:"marked"`
+}
+
+// Longer than KeepFor: a dropped mark brings the ! back on an issue nobody touched.
+const keepHandledFor = 365 * 24 * time.Hour
 
 type Store struct {
 	path string
@@ -94,14 +106,44 @@ func (s *Store) Load() (State, error) {
 // Re-reads the file first, so another jiraffe window's boards are kept. fn
 // gets a new, empty entry when the board is unknown.
 func (s *Store) Update(boardID int, fn func(*Board)) error {
-	st, loadErr := s.Load()
-	id := strconv.Itoa(boardID)
-	b := st.Boards[id]
-	if b == nil {
-		b = &Board{}
-		st.Boards[id] = b
+	return s.updateState(func(st *State) {
+		id := strconv.Itoa(boardID)
+		b := st.Boards[id]
+		if b == nil {
+			b = &Board{}
+			st.Boards[id] = b
+		}
+		fn(b)
+	})
+}
+
+// Issue key to the time of the comment I marked handled.
+func (s *Store) Handled() (map[string]time.Time, error) {
+	st, err := s.Load()
+	out := make(map[string]time.Time, len(st.Handled))
+	for key, h := range st.Handled {
+		out[key] = h.Comment
 	}
-	fn(b)
+	return out, err
+}
+
+// A zero comment time removes the mark.
+func (s *Store) SetHandled(issueKey string, comment time.Time) error {
+	return s.updateState(func(st *State) {
+		if comment.IsZero() {
+			delete(st.Handled, issueKey)
+			return
+		}
+		if st.Handled == nil {
+			st.Handled = map[string]Handled{}
+		}
+		st.Handled[issueKey] = Handled{Comment: comment, Marked: s.now()}
+	})
+}
+
+func (s *Store) updateState(fn func(*State)) error {
+	st, loadErr := s.Load()
+	fn(&st)
 	s.prune(&st)
 	if err := s.write(st); err != nil {
 		return err
@@ -144,6 +186,11 @@ func (s *Store) Forget(boardID int) error {
 }
 
 func (s *Store) prune(st *State) {
+	for key, h := range st.Handled {
+		if h.Marked.Before(s.now().Add(-keepHandledFor)) {
+			delete(st.Handled, key)
+		}
+	}
 	cutoff := s.now().Add(-KeepFor)
 	for id, b := range st.Boards {
 		if b.LastOpened.Before(cutoff) {

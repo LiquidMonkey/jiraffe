@@ -35,3 +35,4 @@ Not for code style, bug fixes, or single-file refactors.
 | [0019](0019-board-counts-on-the-start-screen.md) | Board counts on the start screen | Accepted |
 | [0020](0020-copy-menu.md) | Copy menu through the terminal's clipboard | Accepted |
 | [0021](0021-enhanced-board-endpoints.md) | Board issues from the enhanced endpoints | Accepted |
+| [0022](0022-needs-me-means-an-unanswered-comment.md) | The ! marker means an unanswered comment; ! marks it handled | Accepted |
