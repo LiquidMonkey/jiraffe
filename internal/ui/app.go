@@ -540,6 +540,7 @@ func (m *Model) rebuild() {
 	m.list.me = m.board.Me
 	m.list.changed = m.changed
 	m.list.noAssignee = m.groupBy == domain.ByAssignee
+	m.list.statusInHeader = m.groupBy == domain.ByColumn
 	m.list.empty = "nothing to show"
 	if m.view == viewDigest && m.query == "" && !m.neededOnly {
 		m.list.empty = "nothing waits on you or changed since you last looked"

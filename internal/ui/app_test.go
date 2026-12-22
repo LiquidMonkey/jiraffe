@@ -318,6 +318,24 @@ func TestOpenGroupedByColumn(t *testing.T) {
 	}
 }
 
+// Only a status that says more than the header shows.
+func TestStatusLeftOutUnderItsOwnColumn(t *testing.T) {
+	b := groupedBoard()
+	b.Columns[1].StatusIDs = []string{"2", "4"}
+	b.Issues[1].Status = "actief"
+	b.Issues[2].StatusID, b.Issues[2].Status, b.Issues[2].StatusCategory = "4", "Geblokkeerd", domain.CategoryInProgress
+	for _, w := range []int{120, 80, 45} {
+		m := send(t, New(1, nil, Options{}), tea.WindowSizeMsg{Width: w, Height: 30}, loadedMsg{board: b})
+		if s := ansi.Strip(m.list.view()); strings.Contains(s, "actief") || !strings.Contains(s, "Geblokke") {
+			t.Errorf("width %d by column:\n%s", w, s)
+		}
+		m = send(t, m, press("g"), press("a"))
+		if s := ansi.Strip(m.list.view()); !strings.Contains(s, "actief") {
+			t.Errorf("width %d by assignee lost the status:\n%s", w, s)
+		}
+	}
+}
+
 func TestGroupMenu(t *testing.T) {
 	m := send(t, loadedOpen(t), press("g"))
 	if m.dialog.kind != dialogGroup || !strings.Contains(ansi.Strip(m.View().Content), "Group by") {

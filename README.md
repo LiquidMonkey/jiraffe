@@ -393,7 +393,8 @@ The list fits its columns to the width it has, so the summary stays:
   the assignee's initials.
 - **Under 52:** two lines per issue, the summary on the second.
 
-Grouped by assignee, the assignee column is left out. The title line drops
+Grouped by assignee, the assignee column is left out. Grouped by column, a
+status equal to the column's name is left out, so the others stand out. The title line drops
 the grouping and view first and keeps the counts; the footer keeps `?` and
 `q`. Below 40×8 jiraffe only says how much room it needs.
 

@@ -78,6 +78,9 @@ type listModel struct {
 	// assignee column (grouped by assignee).
 	mini       bool
 	noAssignee bool
+	// Grouped by column: a status equal to the group's name is left out, so the
+	// others stand out.
+	statusInHeader bool
 	// keyWidth fits the longest issue key in rows.
 	keyWidth int
 	empty    string
@@ -289,7 +292,7 @@ type column struct {
 func (l listModel) columns() ([]column, int) {
 	keyCol := column{head: "Key", width: l.keyWidth, cell: func(r row) string { return st.Key.Render(r.issue.Key) }}
 	status := func(w int) column {
-		return column{head: "Status", width: l.statusWidth(w), cell: func(r row) string { return l.statusCell(r.issue) }}
+		return column{head: "Status", width: l.statusWidth(w), cell: func(r row) string { return l.rowStatus(r) }}
 	}
 	glyph := column{width: l.glyphWidth(), cell: func(r row) string { return l.glyphCell(r.issue) }}
 	signal := func(w int) column {
@@ -395,7 +398,7 @@ func (l listModel) renderRow(r row, selected bool, cols []column, minSummary int
 
 func (l listModel) stackedRow(r row) []string {
 	is := r.issue
-	left := l.markers(r) + st.Key.Render(is.Key) + " " + l.statusGlyph(is) + " " + l.statusCell(is)
+	left := l.markers(r) + st.Key.Render(is.Key) + " " + l.statusGlyph(is) + " " + l.rowStatus(r)
 	right := r.styled
 	if !l.noAssignee {
 		if right != "" {
@@ -432,6 +435,14 @@ func movedStyle(c domain.Change) lipgloss.Style {
 		return st.MovedOn
 	}
 	return st.Moved
+}
+
+// A status move always shows.
+func (l listModel) rowStatus(r row) string {
+	if l.statusInHeader && !l.changed[r.issue.Key].StatusMoved && strings.EqualFold(r.group, r.issue.Status) {
+		return ""
+	}
+	return l.statusCell(r.issue)
 }
 
 // After a status change since I last saw the issue: "⇄ Done→To do".
