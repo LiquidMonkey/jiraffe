@@ -83,10 +83,10 @@ refresh_summary: true
 # esc, tab, space, home, end, pgup, pgdown, ctrl+<letter>. A key may serve
 # one action per context (esc both closes details and clears the filter).
 # Not rebindable: ctrl+c (quit), 1-9 (attachments), esc in popups, the
-# confirmations (y, n, enter, space, tab), the edit menu (a, s) and the start
-# screen. quit also works inside popups, so it cannot take a key a popup uses
-# (y, n, esc, a, s, h, j, k, l, arrows, enter, space, tab, shift+tab, or a
-# group_menu key).
+# confirmations (y, n, enter, space, tab), the edit menu (a, s), the copy menu
+# (y, u, b, B) and the start screen. quit also works inside popups, so it
+# cannot take a key a popup uses (y, n, esc, a, s, u, b, B, h, j, k, l, arrows,
+# enter, space, tab, shift+tab, or a group_menu key).
 keybinding:
   board:
     up: [up, k]
@@ -108,6 +108,7 @@ keybinding:
     scroll_up: [K]
     browser: [o]              # open the issue in the browser
     edit: [e]                 # edit menu (writes to Jira, each asks to confirm)
+    copy: ["y"]               # copy menu: key, URL, branch name
     fold: [space]
     fold_all: ["-"]
     unfold_all: ["="]

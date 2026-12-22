@@ -246,6 +246,13 @@ func (m Model) dialogView() string {
 		}
 		return m.refreshSummaryView()
 
+	case dialogCopy:
+		var items [][]span
+		for _, c := range m.copyItems(is) {
+			items = append(items, []span{{c.key, keyStyle}, plain("  " + fit(c.name, 8)), {c.text, muted}})
+		}
+		return m.popup(" Copy ", nil, items, closeKeys())
+
 	case dialogEdit:
 		var items [][]span
 		if m.opts.canAssign() {

@@ -51,6 +51,8 @@ const (
 	// Writes nothing to Jira.
 	dialogRead
 	dialogRefresh
+	// Writes nothing to Jira.
+	dialogCopy
 )
 
 type groupItem struct {
@@ -123,6 +125,8 @@ func (m Model) handleDialogKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.handleReadMenu(msg)
 	case dialogRefresh:
 		return m.handleRefreshSummary(msg)
+	case dialogCopy:
+		return m.handleCopyMenu(msg)
 	}
 	m.dialog = dialog{}
 	return m, nil

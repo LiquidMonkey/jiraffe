@@ -108,6 +108,7 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		return err
 	}
 	opener := browser.Opener{Configured: cfg.Browser, Env: browser.SystemEnv()}
+	issueURL := func(issueKey string) string { return cfg.BaseURL + "/browse/" + url.PathEscape(issueKey) }
 	opts := ui.Options{
 		Layout:  cfg.Layout,
 		GroupBy: cfg.GroupBy,
@@ -116,8 +117,9 @@ func run(args []string, getenv func(string) string, stdout io.Writer) error {
 		RefreshSummary: cfg.RefreshSummary,
 		LoadHint:       func(err error) string { return loadHint(err, config.Path(getenv)) },
 		Open: func(issueKey string) error {
-			return opener.Open(cfg.BaseURL + "/browse/" + url.PathEscape(issueKey))
+			return opener.Open(issueURL(issueKey))
 		},
+		IssueURL: issueURL,
 		NerdFont: cfg.NerdFont,
 		// The browser's own Jira login authorizes the download, so the
 		// API token never leaves jiraffe.

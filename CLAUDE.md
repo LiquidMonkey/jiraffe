@@ -13,7 +13,7 @@ Why Go + direct REST: `docs/adr/0001-go-bubbletea-direct-rest.md`.
 - `internal/ui` — `Setup` (`setup.go`) is shown when the config cannot start jiraffe
   (`config.SetupError`); `Root` (`root.go`) switches the start screen (`picker.go`) and a board
   (`Model`, `app.go`); list/detail/search views, keys;
-  start screen counts in `counts.go` (ADR 0019);
+  start screen counts in `counts.go` (ADR 0019), copy menu in `copy.go` (ADR 0020);
   views all/open/digest and the refresh summary in `views.go` (ADR 0012). Layout by size (ADR 0006): list
   tiers in `list.go`, arrangements and zoom in `view.go`, title/footer/keys overlay in
   `chrome.go`; themes in `theme.go` and `catppuccin.go` (ADR 0007)

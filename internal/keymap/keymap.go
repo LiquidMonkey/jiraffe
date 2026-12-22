@@ -35,6 +35,7 @@ const (
 	ScrollUp     = "scroll_up"
 	Browser      = "browser"
 	Edit         = "edit"
+	Copy         = "copy"
 	Fold         = "fold"
 	FoldAll      = "fold_all"
 	UnfoldAll    = "unfold_all"
@@ -88,6 +89,7 @@ var defaults = []struct {
 		{ScrollUp, []string{"K"}},
 		{Browser, []string{"o"}},
 		{Edit, []string{"e"}},
+		{Copy, []string{"y"}},
 		{Fold, []string{"space"}},
 		{FoldAll, []string{"-"}},
 		{UnfoldAll, []string{"="}},
@@ -116,9 +118,9 @@ var defaults = []struct {
 // rebindable either; they live in their own popups.
 var Fixed = []string{"ctrl+c", "1", "2", "3", "4", "5", "6", "7", "8", "9"}
 
-// Fixed keys of the popups (confirmations, edit menu, status picker). quit
+// Fixed keys of the popups (confirmations, edit and copy menu, status picker). quit
 // works in every popup, so it may not take one.
-var popupKeys = []string{"y", "n", "esc", "a", "s", "j", "k", "up", "down", "enter",
+var popupKeys = []string{"y", "n", "esc", "a", "s", "u", "b", "B", "j", "k", "up", "down", "enter",
 	"space", "tab", "shift+tab", "left", "right", "h", "l"}
 
 // Board actions that may share a key because they never apply at the same
@@ -224,7 +226,7 @@ func Resolve(overrides Map) (Map, error) {
 func checkQuit(m Map) error {
 	for _, k := range m[Board][Quit] {
 		if slices.Contains(popupKeys, k) {
-			return fmt.Errorf("keybinding.board.quit: %q is used inside popups (confirmations, esc, edit menu, status picker); pick another key", k)
+			return fmt.Errorf("keybinding.board.quit: %q is used inside popups (confirmations, esc, edit and copy menu, status picker); pick another key", k)
 		}
 		for _, action := range Actions(GroupMenu) {
 			if slices.Contains(m[GroupMenu][action], k) {

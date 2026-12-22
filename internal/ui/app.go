@@ -43,6 +43,8 @@ type Options struct {
 	// menu.
 	Transitions func(issueKey string) ([]domain.Transition, error)
 	Transition  func(issueKey, transitionID string) error
+	// Browser URL of an issue; nil hides it from the copy menu.
+	IssueURL func(issueKey string) string
 	// nil keeps no local state.
 	History History
 	// Enables the b key (back to the board list). Set by Root.
@@ -442,6 +444,8 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.openAttachment(int(msg.String()[0] - '1'))
 	case key.Matches(msg, m.keys.Edit):
 		return m.openEdit()
+	case key.Matches(msg, m.keys.Copy):
+		return m.openCopy()
 	case key.Matches(msg, m.keys.Read):
 		m.toggleRead()
 		return m, nil

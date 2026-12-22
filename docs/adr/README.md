@@ -33,4 +33,5 @@ Not for code style, bug fixes, or single-file refactors.
 | [0017](0017-confirmation-buttons.md) | Confirmations have buttons; enter and space accept | Accepted |
 | [0018](0018-reload-in-place-and-read-after-a-pause.md) | Reload in place; an issue counts as read after a pause | Accepted |
 | [0019](0019-board-counts-on-the-start-screen.md) | Board counts on the start screen | Accepted |
+| [0020](0020-copy-menu.md) | Copy menu through the terminal's clipboard | Accepted |
 | [0021](0021-enhanced-board-endpoints.md) | Board issues from the enhanced endpoints | Accepted |

@@ -52,7 +52,7 @@ func TestResolveErrors(t *testing.T) {
 		{"clash with a default", Map{Board: {FoldAll: {"g"}}}, `"g" is bound to both fold_all and group_menu`},
 		{"clash in the menu", Map{GroupMenu: {ByColumn: {"p"}}}, `keybinding.group_menu: "p" is bound to both column and parent`},
 		{"esc on a third action", Map{Board: {Refresh: {"esc"}}}, `"esc" is bound to both close and refresh`},
-		{"quit on y", Map{Board: {Quit: {"y"}}}, `keybinding.board.quit: "y" is used inside popups`},
+		{"quit on y", Map{Board: {Quit: {"y"}, Copy: {"Y"}}}, `keybinding.board.quit: "y" is used inside popups`},
 		{"quit on space", Map{Board: {Quit: {"space"}, Fold: {"z"}}}, `keybinding.board.quit: "space" is used inside popups`},
 		{"quit on a menu key", Map{Board: {Quit: {"Q"}}, GroupMenu: {ByColumn: {"Q"}}}, `"Q" is bound to group_menu.column too`},
 	}

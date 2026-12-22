@@ -104,6 +104,10 @@ func (r Root) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		r.picker = r.picker.gotCounts(msg)
 		return r, nil
 
+	case copyMsg:
+		// Not from the board: tag would wrap Bubble Tea's own message.
+		return r, tea.SetClipboard(msg.text)
+
 	case backMsg:
 		if !r.board.loadedAt.IsZero() {
 			r.picker = r.picker.gotCounts(countsMsg{id: r.board.boardID, counts: r.board.counts()})
@@ -159,7 +163,7 @@ func tagCmd(gen int, cmd tea.Cmd) tea.Cmd {
 	return func() tea.Msg {
 		msg := cmd()
 		switch m := msg.(type) {
-		case nil, tea.QuitMsg, backMsg:
+		case nil, tea.QuitMsg, backMsg, copyMsg:
 			return msg
 		case tea.BatchMsg:
 			out := make(tea.BatchMsg, len(m))

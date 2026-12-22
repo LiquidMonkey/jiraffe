@@ -195,6 +195,39 @@ func TestMentionNamesFromTheBoard(t *testing.T) {
 	}
 }
 
+func TestCopyMenu(t *testing.T) {
+	m := loadedOpen(t)
+	m.now = func() time.Time { return time.Date(2026, 12, 22, 0, 0, 0, 0, time.UTC) }
+	m.opts.IssueURL = func(k string) string { return "https://x.example/browse/" + k }
+	for key, want := range map[string]string{"y": "D-1", "u": "https://x.example/browse/D-1", "b": "202612_D-1", "B": "202612_todo-one"} {
+		c := send(t, m, press("down"), press("y"))
+		if c.dialog.kind != dialogCopy || !strings.Contains(screenOf(c), "202612_todo-one") {
+			t.Fatalf("y did not open the copy menu:\n%s", screenOf(c))
+		}
+		tm, cmd := c.Update(press(key))
+		if cmd == nil || tm.(Model).dialog.kind != dialogNone {
+			t.Fatalf("%s: no command, or the popup stayed", key)
+		}
+		if got := cmd(); got != (copyMsg{want}) {
+			t.Errorf("%s copied %#v, want %q", key, got, want)
+		}
+	}
+}
+
+// Bubble Tea only knows its own clipboard message, so it must leave Root
+// without the board tag.
+func TestCopyReachesBubbleTea(t *testing.T) {
+	r := NewRoot((&fakeLauncher{}).launcher(), Options{}, 7)
+	tagged := r.tag(func() tea.Msg { return copyMsg{"D-1"} })()
+	_, cmd := r.Update(tagged)
+	if cmd == nil {
+		t.Fatal("no clipboard command")
+	}
+	if got, want := cmd(), tea.SetClipboard("D-1")(); got != want {
+		t.Errorf("got %#v, want %#v", got, want)
+	}
+}
+
 func TestCountBoard(t *testing.T) {
 	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
 	b := attentionBoard(now)

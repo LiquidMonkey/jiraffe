@@ -190,6 +190,7 @@ whole board.
 | `A` | mark shown issues read: `s` status changes only, `a` everything |
 | `b` | back to the start screen (board list) |
 | `e` | edit menu: `a` assign to me, `s` change status (see "Editing issues") |
+| `y` | copy menu: `y` key, `u` URL, `b` / `B` branch name (see "Copying") |
 | `/` | filter by key, summary, status, assignee, parent or epic |
 | `o` | open the issue in the browser |
 | `1`–`9` | open attachment 1–9 of the issue in the browser |
@@ -233,8 +234,8 @@ with `"r" is bound to both refresh and read`. Change that line to
 
 Not rebindable: `ctrl+c` (always quits), `1`–`9` (attachments), `esc` to
 close a popup, the confirmations before a write to Jira, the edit
-menu's `a` and `s`, and the start screen. `quit` works inside popups too, so
-it cannot take a key a popup uses (`y`, `n`, `esc`, `a`, `s`, `h`, `j`, `k`,
+menu's `a` and `s`, the copy menu's `y`, `u`, `b` and `B`, and the start screen. `quit` works inside popups too, so
+it cannot take a key a popup uses (`y`, `n`, `esc`, `a`, `s`, `u`, `b`, `B`, `h`, `j`, `k`,
 `l`, arrows, `enter`, `space`, `tab`, `shift+tab`, or a `group_menu` key).
 
 ### Signals
@@ -442,6 +443,18 @@ the URL), then:
   browser.
 - **macOS:** `open`.
 - **Linux:** `xdg-open`.
+
+### Copying
+
+`y` opens a menu with what it can copy from the selected issue: `y` the key,
+`u` the URL, and a branch name in two versions: `b` with the key
+(`202612_WEB-1311`), `B` with the summary (`202612_validate-postcodes`, at most
+50 characters after the date, without a leading `BE -`, `FE -`, `GO -`, `PO -` or
+`GO test -`). Both start with the current year and month.
+
+jiraffe asks the terminal to set the clipboard (OSC 52), which also works over
+SSH. Not every terminal allows it, and jiraffe cannot tell when it is refused.
+In tmux, set `set-clipboard on`.
 
 ### Editing issues
 
