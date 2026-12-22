@@ -946,3 +946,59 @@ func TestSignalTextMention(t *testing.T) {
 		t.Errorf("reason = %q", got)
 	}
 }
+
+func TestNudge(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	is := domain.Issue{Key: "D-1", Updated: now}
+	a := domain.Attention{HasComment: true, LastBy: domain.RoleMe, LastAt: now.Add(-6 * 24 * time.Hour),
+		NudgeAt: now.Add(-6 * 24 * time.Hour), NudgeWho: []string{"a", "gone"}}
+	if got := SignalText(a, domain.Checklist{}, now, false); got != "nudge 6d" {
+		t.Errorf("SignalText = %q", got)
+	}
+	out := ansi.Strip(renderDetail(is, a, nil, map[string]string{"a": "Alex"}, 100, now))
+	if !strings.Contains(out, "you wait on Alex, someone: no comment for 6d") {
+		t.Errorf("detail:\n%s", out)
+	}
+}
+
+func TestDaysLeft(t *testing.T) {
+	ams := time.FixedZone("CET", 3600)
+	now := time.Date(2026, 12, 22, 23, 30, 0, 0, ams)
+	for _, tt := range []struct {
+		end  string
+		want string
+	}{
+		{"2026-12-22T01:00:00Z", "ends today"},
+		{"2026-12-22T23:30:00Z", "1 day left"}, // the 23rd here
+		{"2026-12-31T04:06:13Z", "9 days left"},
+		{"2026-12-21T12:00:00Z", "1 day over"},
+		{"2026-12-17T22:00:00Z", "5 days over"},
+	} {
+		end, err := time.Parse(time.RFC3339, tt.end)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := daysLeft(now, end); got != tt.want {
+			t.Errorf("%s: %q, want %q", tt.end, got, tt.want)
+		}
+	}
+}
+
+func TestTitleSprintDaysLeft(t *testing.T) {
+	m := loadedAttention(t)
+	b := m.board
+	b.Sprint, b.SprintStarted, b.SprintEnd = "Sprint 9", true, m.now().Add(3*24*time.Hour)
+	m = send(t, m, loadedMsg{board: b})
+	if got := ansi.Strip(m.title()); !strings.Contains(got, "Sprint 9 (3 days left)") {
+		t.Errorf("title = %q", got)
+	}
+	m = send(t, m, tea.WindowSizeMsg{Width: 45, Height: 30})
+	if got := ansi.Strip(m.title()); strings.Contains(got, "days left") || !strings.Contains(got, "Sprint 9") {
+		t.Errorf("narrow title = %q, want the sprint without its days", got)
+	}
+	b.SprintStarted = false
+	m = send(t, m, tea.WindowSizeMsg{Width: 120, Height: 30}, loadedMsg{board: b})
+	if got := ansi.Strip(m.title()); strings.Contains(got, "days left") {
+		t.Errorf("future sprint: title = %q", got)
+	}
+}

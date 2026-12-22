@@ -279,6 +279,14 @@ func (l *listModel) cursorToIssue(issueKey string) bool {
 	return false
 }
 
+// "new" is read from changed on every draw, so it goes as soon as the issue is read.
+func (l listModel) signalCell(r row) string {
+	if !l.changed[r.issue.Key].ForMe {
+		return r.styled
+	}
+	return strings.TrimSpace(st.Changed.Render("new") + " " + r.styled)
+}
+
 // The summary takes the width the fixed columns leave.
 type column struct {
 	head  string
@@ -296,7 +304,7 @@ func (l listModel) columns() ([]column, int) {
 	}
 	glyph := column{width: l.glyphWidth(), cell: func(r row) string { return l.glyphCell(r.issue) }}
 	signal := func(w int) column {
-		return column{head: "Signal", width: w, cell: func(r row) string { return r.styled }}
+		return column{head: "Signal", width: w, cell: l.signalCell}
 	}
 	assignee := func(head string, w int, short func(string) string) column {
 		return column{head, w, func(r row) string { return l.assignee(r.issue, short) }, true}

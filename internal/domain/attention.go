@@ -83,6 +83,11 @@ type Attention struct {
 	// when there is none or it was handled.
 	MentionBy Role
 	MentionAt time.Time
+	// NudgeAt: my last comment, when it mentions someone (NudgeWho, accountIds)
+	// and none of them commented for staleDays (ADR 0023). Zero otherwise, and
+	// while Needed: my own answer goes first.
+	NudgeAt  time.Time
+	NudgeWho []string
 }
 
 // Comment roles must be filled in already. handled is the AskAt I marked
@@ -109,8 +114,33 @@ func Assess(is Issue, me string, staleDays int, handled, now time.Time) Attentio
 
 	if is.StatusCategory != CategoryDone {
 		a.findAsk(is, me, handled)
+		a.findNudge(is, me, time.Duration(staleDays)*24*time.Hour, now)
 	}
 	return a
+}
+
+func (a *Attention) findNudge(is Issue, me string, after time.Duration, now time.Time) {
+	if me == "" || a.Needed {
+		return
+	}
+	since := map[string]bool{} // who commented after me
+	for i := len(is.Comments) - 1; i >= 0; i-- {
+		c := is.Comments[i]
+		if c.Role != RoleMe && c.AuthorID != me {
+			since[c.AuthorID] = true
+			continue
+		}
+		if now.Sub(c.Created) < after {
+			return
+		}
+		who := slices.DeleteFunc(mentioned(c.Body), func(id string) bool { return id == me })
+		// One answer is enough: the others were probably only informed.
+		if len(who) == 0 || slices.ContainsFunc(who, func(id string) bool { return since[id] }) {
+			return
+		}
+		a.NudgeAt, a.NudgeWho = c.Created, who
+		return
+	}
 }
 
 // Walks back to my own last comment: that answered everything before it.

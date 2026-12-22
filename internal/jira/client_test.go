@@ -203,7 +203,7 @@ func TestBoardSprintColumns(t *testing.T) {
 			if r.URL.Query().Get("state") != "active,future" {
 				t.Errorf("sprint state = %q", r.URL.Query().Get("state"))
 			}
-			w.Write([]byte(`{"isLast":true,"values":[{"id":43,"name":"Sprint 10","state":"future"},{"id":42,"name":"Sprint 9","state":"active"}]}`))
+			w.Write([]byte(`{"isLast":true,"values":[{"id":43,"name":"Sprint 10","state":"future"},{"id":42,"name":"Sprint 9","state":"active","endDate":"2026-12-17T22:00:00.000Z"}]}`))
 		case "/rest/agile/1.0/board/7/configuration":
 			w.Write([]byte(`{"columnConfig":{"columns":[{"name":"Backlog","statuses":[]},{"name":"Actief","statuses":[{"id":"3"},{"id":"10204"}]}]}}`))
 		default:
@@ -217,7 +217,7 @@ func TestBoardSprintColumns(t *testing.T) {
 		t.Errorf("Board = %+v, %v", info, err)
 	}
 	sprints, err := c.OpenSprints(ctx, 7)
-	want := []Sprint{{ID: 42, Name: "Sprint 9", Active: true}, {ID: 43, Name: "Sprint 10"}}
+	want := []Sprint{{ID: 42, Name: "Sprint 9", Active: true, End: time.Date(2026, 12, 17, 22, 0, 0, 0, time.UTC)}, {ID: 43, Name: "Sprint 10"}}
 	if err != nil || !reflect.DeepEqual(sprints, want) {
 		t.Errorf("OpenSprints = %+v, %v; want active first: %+v", sprints, err, want)
 	}

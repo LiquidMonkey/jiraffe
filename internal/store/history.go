@@ -71,7 +71,8 @@ func (h *History) SaveView(groupBy, mode string) error {
 }
 
 // Issues new to jiraffe are recorded as seen and left out, so only changes
-// after a first look count. An entry from before snapshots gets one when the
+// after a first look count. Those new on the board since that look come back
+// with Snapshot.New, until they are marked seen. An entry from before snapshots gets one when the
 // issue did not change since. Nil when tracking is off.
 func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 	if !h.track {
@@ -89,10 +90,15 @@ func (h *History) Seen(issues []domain.Issue) (map[string]domain.Seen, error) {
 			at, ok := b.Seen[is.Key]
 			if !ok || (!is.Updated.After(at) && !hasSnap(b, is.Key)) {
 				record(b, is)
+				if !ok && isNew(b, is) {
+					b.Snaps[is.Key] = newSnap(is)
+					known = append(known, is)
+				}
 				continue
 			}
 			known = append(known, is)
 		}
+		b.Looked = h.store.now()
 		out = seenOf(b, known)
 	})
 	return out, err
@@ -108,7 +114,29 @@ func (h *History) Peek(issues []domain.Issue) (map[string]domain.Seen, error) {
 	if b == nil {
 		return nil, err
 	}
-	return seenOf(b, issues), err
+	out := seenOf(b, issues)
+	for _, is := range issues {
+		if _, ok := b.Seen[is.Key]; !ok && isNew(b, is) {
+			snap := newSnap(is)
+			out[is.Key] = domain.Seen{At: is.Updated, Snap: &snap}
+		}
+	}
+	return out, err
+}
+
+// Jira's search lags and its clock is not ours.
+const lookSlack = time.Hour
+
+// For an issue without an entry. Not updated since the last look means it was
+// there already: in another sprint or view, or its entry was pruned.
+func isNew(b *Board, is domain.Issue) bool {
+	return !b.Looked.IsZero() && is.StatusCategory != domain.CategoryDone && is.Updated.After(b.Looked.Add(-lookSlack))
+}
+
+func newSnap(is domain.Issue) domain.Snapshot {
+	s := domain.Snap(is)
+	s.New = true
+	return s
 }
 
 func seenOf(b *Board, issues []domain.Issue) map[string]domain.Seen {

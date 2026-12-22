@@ -192,6 +192,8 @@ type Sprint struct {
 	Name string
 	// false: a future sprint.
 	Active bool
+	// Planned end; zero when Jira gave none, as for most future sprints.
+	End time.Time
 }
 
 // So a board with endless planned sprints cannot stall the start-up.
@@ -210,7 +212,7 @@ func (c *Client) OpenSprints(ctx context.Context, boardID int) ([]Sprint, error)
 			return nil, fmt.Errorf("sprints of board %d: %w", boardID, err)
 		}
 		for _, v := range page.Values {
-			sp := Sprint{ID: v.ID, Name: sanitize(v.Name), Active: v.State == "active"}
+			sp := Sprint{ID: v.ID, Name: sanitize(v.Name), Active: v.State == "active", End: parseTime(v.EndDate)}
 			if sp.Active {
 				active = append(active, sp)
 				continue

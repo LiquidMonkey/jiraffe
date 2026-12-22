@@ -166,3 +166,44 @@ func TestAssessAsk(t *testing.T) {
 		t.Errorf("without an account id: got %+v", a)
 	}
 }
+
+func TestAssessNudge(t *testing.T) {
+	now := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	c := func(author string, days int, body string) Comment {
+		role := RoleInternal
+		if author == "me" {
+			role = RoleMe
+		}
+		return Comment{AuthorID: author, Role: role, Created: now.Add(-time.Duration(days) * 24 * time.Hour), Body: body}
+	}
+	const ask = "[~accountid:a] can you check?"
+	tests := []struct {
+		name     string
+		assignee string
+		comments []Comment
+		want     bool
+	}{
+		{"no answer for long enough", "me", []Comment{c("me", 5, ask)}, true},
+		{"too early", "me", []Comment{c("me", 4, ask)}, false},
+		{"answered", "other", []Comment{c("me", 9, ask), c("a", 8, "yes")}, false},
+		{"someone else's comment is no answer", "other", []Comment{c("me", 9, ask), c("b", 8, "me too")}, true},
+		{"one of two answered", "other", []Comment{c("me", 9, ask+" [~accountid:b]"), c("b", 8, "yes")}, false},
+		{"my comment asks nobody", "me", []Comment{c("me", 9, "done")}, false},
+		{"my later comment replaces the question", "me", []Comment{c("me", 9, ask), c("me", 8, "never mind")}, false},
+		{"I mention only myself", "me", []Comment{c("me", 9, "[~accountid:me] todo")}, false},
+		{"my own answer goes first", "me", []Comment{c("me", 9, ask), c("b", 8, "and this?")}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			is := Issue{AssigneeID: tt.assignee, StatusCategory: CategoryInProgress, Comments: tt.comments}
+			a := Assess(is, "me", 5, time.Time{}, now)
+			if a.NudgeAt.IsZero() == tt.want {
+				t.Errorf("got %+v", a)
+			}
+			is.StatusCategory = CategoryDone
+			if a := Assess(is, "me", 5, time.Time{}, now); !a.NudgeAt.IsZero() {
+				t.Error("a done issue needs no nudge")
+			}
+		})
+	}
+}

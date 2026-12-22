@@ -249,6 +249,7 @@ type readSection struct {
 // In digest order (domain.Interest without the waiting-on-me rank).
 var readSections = []readSection{
 	{"Reopened", domain.Change.Reopened},
+	{"New for you", func(c domain.Change) bool { return c.ForMe }},
 	{"Changed", domain.Change.Content},
 	{"Moved back", func(c domain.Change) bool { return c.Direction() < 0 }},
 	{"Moved forward", func(c domain.Change) bool { return c.Direction() > 0 }},
@@ -270,7 +271,7 @@ func (m Model) readPreview(statusOnly bool, room int) string {
 		}
 		i := slices.IndexFunc(readSections, func(s readSection) bool { return s.match(c) })
 		if i < 0 {
-			i = 1 // updated in Jira, what changed unknown: a change
+			i = 2 // updated in Jira, what changed unknown: a change
 		}
 		brief := refreshBrief(refreshItem{issue: is, change: c}, m.list.moved)
 		sections[i] = append(sections[i],

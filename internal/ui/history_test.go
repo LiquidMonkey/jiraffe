@@ -19,6 +19,7 @@ type fakeHistory struct {
 	changed    []string
 	moved      []string // status changed only
 	reopened   []string // status left done
+	isNew      []string // came on the board since the last look
 	err        error
 	opened     []string
 	seen       []string
@@ -63,6 +64,10 @@ func (f *fakeHistory) Seen(issues []domain.Issue) (map[string]domain.Seen, error
 	for _, is := range issues {
 		switch {
 		case slices.Contains(f.seen, is.Key):
+		case slices.Contains(f.isNew, is.Key):
+			snap := domain.Snap(is)
+			snap.New = true
+			out[is.Key] = domain.Seen{At: is.Updated, Snap: &snap}
 		case slices.Contains(f.changed, is.Key):
 			out[is.Key] = domain.Seen{At: is.Updated.Add(-time.Hour)}
 		case slices.Contains(f.reopened, is.Key) && !slices.Contains(f.statusSeen, is.Key):
@@ -332,5 +337,21 @@ func TestHandledInNeedsMeMovesToTheNextIssue(t *testing.T) {
 	m = send(t, m, press("down"), press("!"))
 	if is, _ := m.selected(); is.Key != "D-3" {
 		t.Errorf("selected %q after handling the last issue, want D-3", is.Key)
+	}
+}
+
+func TestNewForMeShowsUntilRead(t *testing.T) {
+	h := &fakeHistory{tracking: true, isNew: []string{"D-2", "D-3"}}
+	m := send(t, historyModel(t, h), press("down"), press("down"))
+	// D-3 is someone else's.
+	if l := rowLine(m, "D-2"); !strings.Contains(l, "new ⧖6d") || strings.Contains(rowLine(m, "D-3"), "new") {
+		t.Fatalf("rows:\n%s\n%s", l, rowLine(m, "D-3"))
+	}
+	m = send(t, m, press("enter"))
+	if out := ansi.Strip(m.content()); !strings.Contains(out, "new on this board, assigned to you") {
+		t.Errorf("details do not say it is new:\n%s", out)
+	}
+	if l := rowLine(m, "D-2"); strings.Contains(l, "new") {
+		t.Errorf("still new after reading: %s", l)
 	}
 }

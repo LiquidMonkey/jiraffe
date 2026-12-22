@@ -2,6 +2,7 @@ package domain
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -21,12 +22,15 @@ var (
 
 // wiki is raw Jira markup.
 func Mentions(wiki, accountID string) bool {
+	return slices.Contains(mentioned(wiki), accountID)
+}
+
+func mentioned(wiki string) []string {
+	var ids []string
 	for _, m := range reMention.FindAllStringSubmatch(wiki, -1) {
-		if m[1] == accountID {
-			return true
-		}
+		ids = append(ids, m[1])
 	}
-	return false
+	return ids
 }
 
 // Handles only markup seen on real boards (headings, lists, links, images,

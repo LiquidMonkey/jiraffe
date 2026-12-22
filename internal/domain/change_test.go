@@ -91,10 +91,10 @@ func TestStatusDirection(t *testing.T) {
 	}{
 		{"done back to to do", CategoryDone, CategoryToDo, -1, true, 0},
 		{"done back to in progress", CategoryDone, CategoryInProgress, -1, true, 0},
-		{"in progress back to to do", CategoryInProgress, CategoryToDo, -1, false, 3},
-		{"to do forward to done", CategoryToDo, CategoryDone, 1, false, 4},
-		{"within one category", CategoryInProgress, CategoryInProgress, 0, false, 4},
-		{"old snapshot without category", "", CategoryToDo, 0, false, 4},
+		{"in progress back to to do", CategoryInProgress, CategoryToDo, -1, false, 4},
+		{"to do forward to done", CategoryToDo, CategoryDone, 1, false, 5},
+		{"within one category", CategoryInProgress, CategoryInProgress, 0, false, 5},
+		{"old snapshot without category", "", CategoryToDo, 0, false, 5},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -112,8 +112,44 @@ func TestInterestOrder(t *testing.T) {
 	reopened := Change{StatusMoved: true, FromCategory: CategoryDone, ToCategory: CategoryToDo}
 	content := Change{NewComments: 1}
 	if !(Interest(reopened, false) < Interest(Change{}, true) &&
-		Interest(Change{}, true) < Interest(content, false) &&
+		Interest(Change{}, true) < Interest(Change{ForMe: true, Assignee: true}, false) &&
+		Interest(Change{ForMe: true, Assignee: true}, false) < Interest(content, false) &&
 		Interest(content, false) < Interest(Change{}, false)) {
-		t.Error("want reopened, then waiting on me, then content, then nothing")
+		t.Error("want reopened, then waiting on me, then new for me, then content, then nothing")
+	}
+}
+
+func TestDiffForMe(t *testing.T) {
+	mine := Issue{Key: "D-1", AssigneeID: "me", StatusCategory: CategoryToDo}
+	theirs := Issue{Key: "D-1", AssigneeID: "other", StatusCategory: CategoryToDo}
+	done := mine
+	done.StatusCategory = CategoryDone
+	tests := []struct {
+		name    string
+		before  Issue
+		isNew   bool
+		now     Issue
+		me      string
+		wantNew bool
+		wantFor bool
+	}{
+		{"assigned to me", theirs, false, mine, "me", false, true},
+		{"was mine already", mine, false, mine, "me", false, false},
+		{"taken from me", mine, false, theirs, "me", false, false},
+		{"new on the board and mine", mine, true, mine, "me", true, true},
+		{"new on the board, someone else's", theirs, true, theirs, "me", false, false},
+		{"new, then assigned to me", theirs, true, mine, "me", true, true},
+		{"assigned to me when done", theirs, false, done, "me", false, false},
+		{"no account id", Issue{}, true, Issue{}, "", false, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			snap := Snap(tt.before)
+			snap.New = tt.isNew
+			c := Diff(Seen{Snap: &snap}, tt.now, tt.me)
+			if c.New != tt.wantNew || c.ForMe != tt.wantFor || (c.ForMe && !c.Content()) {
+				t.Errorf("change = %+v", c)
+			}
+		})
 	}
 }

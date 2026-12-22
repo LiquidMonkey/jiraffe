@@ -22,7 +22,8 @@ po_groups: [flink-product-owner]
 # Anyone else counts as PO.
 internal_group_prefixes: [flink-]
 
-# In-progress issues without a status change for this many days are stale.
+# In-progress issues without a status change for this many days are stale (⧖).
+# A question of yours without an answer for this many days shows as a nudge.
 stale_days: 5
 
 # Command that opens issues and attachments; the URL replaces {url} or is

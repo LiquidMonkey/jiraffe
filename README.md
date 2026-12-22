@@ -247,7 +247,13 @@ it cannot take a key a popup uses (`y`, `n`, `esc`, `a`, `s`, `u`, `b`, `B`, `h`
   (internal colleague), `PO` (product owner or anyone outside), `?` (user
   could not be looked up). Bot and automation comments are ignored.
   `@PO 2d` means the product owner mentioned you 2 days ago and you have not
-  answered; it shows instead of the last comment.
+  answered; it shows instead of the last comment. `nudge 6d` is the reverse:
+  your last comment mentions someone, and nobody you mentioned has commented
+  since, for `stale_days` or longer. The detail pane says who. It does not set
+  the `!` marker.
+  `new` means an open issue became yours since you last looked: someone
+  assigned it to you, or it came on the board assigned to you. It goes when
+  you read the issue, and needs `track_changes`.
   `⧖6d` means an in-progress issue has not changed status for 6 days.
   `☐1/3` means 1 of 3 checklist items is ticked on an unfinished issue. It
   only shows while items are open, and it does not set the `!` marker.
@@ -304,7 +310,7 @@ board, `b` comes back here.
 - **digest**: only what asks for your attention: issues waiting on you
   (`!`) and issues that changed since you last looked (`●`, `⇄`; see
   below). The most interesting come first: a **reopened** issue (its
-  status left done), then waiting on you, then other changes, then a
+  status left done), then waiting on you, then new for you, then other changes, then a
   status that moved back (in progress to to do), then any other status
   move. Finished issues count too, so a new comment on a closed issue
   shows. Reading an issue keeps it in the list until
@@ -312,7 +318,9 @@ board, `b` comes back here.
   you open for the first time has an empty digest: everything on it is
   recorded as read.
 
-The title line names the view (`· digest ·`). `n` and `/` filter within
+On a scrum board the title line shows how long the active sprint still runs
+(`Sprint 12 (3 days left)`), or how long ago it should have ended
+(`5 days over`). The title line names the view (`· digest ·`). `n` and `/` filter within
 any view.
 
 ### Changed since you last looked
@@ -349,12 +357,13 @@ changes keep their `●`), `a` marks everything read. Both act on the shown
 issues (the filter and `n` apply). Changes you make yourself with `e` are
 not marked. On a terminal of at least 110 × 24 the menu also lists the
 issues the chosen option would mark read, grouped like the digest
-(reopened, changed, moved back, moved forward); `j`/`k` choose and `enter`
+(reopened, new for you, changed, moved back, moved forward); `j`/`k` choose and `enter`
 marks.
 
 Only changes after a first look count. The first time jiraffe shows a
-board, or an issue it has not shown before, nothing is marked: it is
-recorded as read.
+board, nothing is marked: it is recorded as read. So is an issue it has not
+shown before, unless that issue is yours and came on the board since your last
+look: then it shows as `new`.
 
 ### After a refresh
 

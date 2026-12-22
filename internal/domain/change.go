@@ -22,6 +22,9 @@ type Snapshot struct {
 	Attachments    []string       `json:"attachments,omitempty"` // ids
 	ChecklistDone  int            `json:"checklist_done,omitempty"`
 	ChecklistTotal int            `json:"checklist_total,omitempty"`
+	// New: the issue came on the board after an earlier look at it, and I did
+	// not read it yet. Set by the store, never by Snap.
+	New bool `json:"new,omitempty"`
 }
 
 func Snap(is Issue) Snapshot {
@@ -62,6 +65,10 @@ type Seen struct {
 type Change struct {
 	// Unknown: Jira updated the issue, but no snapshot says what changed.
 	Unknown bool
+	// ForMe: an open issue that became mine since I last looked (ADR 0023),
+	// by assignment or, with New, by coming on the board as mine.
+	ForMe bool
+	New   bool
 	// Since is Jira's updated time when I last saw the issue.
 	Since time.Time
 	// FromCategory is empty when the snapshot did not keep it.
@@ -97,6 +104,10 @@ func Diff(seen Seen, is Issue, me string) Change {
 	if old.AssigneeID != now.AssigneeID {
 		c.Assignee, c.FromAssignee = true, old.Assignee
 	}
+	if me != "" && is.AssigneeID == me && is.StatusCategory != CategoryDone {
+		c.New = old.New
+		c.ForMe = c.New || c.Assignee
+	}
 	c.Summary = old.Summary != now.Summary
 	c.Description = old.Description != now.Description
 	for _, cm := range is.Comments {
@@ -119,7 +130,7 @@ func Diff(seen Seen, is Issue, me string) Change {
 
 // Content: a change other than the status; these get the changed marker.
 func (c Change) Content() bool {
-	return c.Unknown || c.Assignee || c.Summary || c.Description ||
+	return c.Unknown || c.ForMe || c.Assignee || c.Summary || c.Description ||
 		c.NewComments > 0 || len(c.NewAttachments) > 0 || c.Checklist
 }
 
@@ -162,14 +173,16 @@ func Interest(c Change, needed bool) int {
 		return 0
 	case needed:
 		return 1
-	case c.Content():
+	case c.ForMe:
 		return 2
-	case c.Direction() < 0:
+	case c.Content():
 		return 3
-	case c.StatusMoved:
+	case c.Direction() < 0:
 		return 4
+	case c.StatusMoved:
+		return 5
 	}
-	return 5
+	return 6
 }
 
 func (c Change) StatusOnly() bool { return c.StatusMoved && !c.Content() }

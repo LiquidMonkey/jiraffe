@@ -81,14 +81,39 @@ func (m Model) titleHead() string {
 	return st.Badge.Render(" jiraffe ") + " " + st.Title.Render(m.boardName())
 }
 
-// When it does not fit, grouping and view go first, then counts shorten, then
-// the sprint goes; counts stay.
+// In calendar days, in the user's time zone. A sprint stays active past its
+// end until someone closes it.
+func daysLeft(now, end time.Time) string {
+	date := func(t time.Time) time.Time {
+		y, m, d := t.In(now.Location()).Date()
+		return time.Date(y, m, d, 0, 0, 0, 0, time.UTC)
+	}
+	n := int(date(end).Sub(date(now)).Hours() / 24)
+	switch {
+	case n == 0:
+		return "ends today"
+	case n == 1:
+		return "1 day left"
+	case n == -1:
+		return "1 day over"
+	case n < 0:
+		return fmt.Sprintf("%d days over", -n)
+	}
+	return fmt.Sprintf("%d days left", n)
+}
+
+// When it does not fit, grouping and view go first, then the sprint's days left,
+// then counts shorten, then the sprint goes; counts stay.
 func (m Model) title() string {
-	var sprint, issue, filter, status string
+	var sprint, sprintLong, issue, filter, status string
 	if m.board.Sprint != "" {
 		sprint = st.TitleAccent.Render(m.board.Sprint)
 		if !m.board.SprintStarted {
 			sprint += st.Faint.Render(" (not started)")
+		}
+		sprintLong = sprint
+		if m.board.SprintStarted && !m.board.SprintEnd.IsZero() {
+			sprintLong += st.Faint.Render(" (" + daysLeft(m.now(), m.board.SprintEnd) + ")")
 		}
 	}
 	view := m.view.String()
@@ -144,8 +169,9 @@ func (m Model) title() string {
 	by := st.Faint.Render("by " + m.groupBy.String())
 	views := st.Faint.Render(view)
 	candidates := []string{
-		join(head, sprint, issue, views, by, filter, st.Faint.Render(count), changed, age, status),
-		join(head, sprint, issue, views, filter, st.Faint.Render(count), changed, age, status),
+		join(head, sprintLong, issue, views, by, filter, st.Faint.Render(count), changed, age, status),
+		join(head, sprintLong, issue, views, filter, st.Faint.Render(count), changed, age, status),
+		join(head, sprintLong, issue, filter, st.Faint.Render(count), changed, age, status),
 		join(head, sprint, issue, filter, st.Faint.Render(count), changed, age, status),
 		join(head, sprint, issue, filter, st.Faint.Render(short), changedShort, status),
 		join(head, issue, filter, st.Faint.Render(short), changedShort, status),

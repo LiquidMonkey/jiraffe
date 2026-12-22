@@ -120,6 +120,9 @@ func commentsToDomain(dtos []commentDTO) []domain.Comment {
 func parseTime(s string) time.Time {
 	t, err := time.Parse(jiraTimeLayout, s)
 	if err != nil {
+		t, err = time.Parse(time.RFC3339, s)
+	}
+	if err != nil {
 		return time.Time{}
 	}
 	return t
@@ -196,6 +199,8 @@ type sprintPage struct {
 		ID    int    `json:"id"`
 		Name  string `json:"name"`
 		State string `json:"state"`
+		// "2026-12-17T22:00:00.000Z": a Z, unlike issue times.
+		EndDate string `json:"endDate"`
 	} `json:"values"`
 }
 

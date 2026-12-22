@@ -80,6 +80,7 @@ func (s *Source) Board(ctx context.Context, includeDone bool) (ui.Board, error) 
 		Name:          meta.name,
 		Sprint:        meta.sprint.Name,
 		SprintStarted: meta.sprint.Active,
+		SprintEnd:     meta.sprint.End,
 		Columns:       meta.columns,
 		Issues:        res.Issues,
 		More:          res.More,

@@ -339,8 +339,8 @@ func TestPeekWritesNothing(t *testing.T) {
 	*now = t0.Add(time.Hour)
 	is.Updated, is.Summary = t0, "renamed"
 	seen, err := h.Peek([]domain.Issue{is, issue("D-2", t0)})
-	if err != nil || len(seen) != 1 || !domain.Diff(seen["D-1"], is, "").Summary {
-		t.Errorf("seen = %v, %v; want only D-1, with its change", seen, err)
+	if err != nil || len(seen) != 2 || !domain.Diff(seen["D-1"], is, "").Summary || !seen["D-2"].Snap.New {
+		t.Errorf("seen = %v, %v; want D-1 with its change and D-2 as new", seen, err)
 	}
 	if after, _ := os.ReadFile(s.path); string(after) != string(before) {
 		t.Error("Peek changed the state file")
@@ -371,5 +371,44 @@ func TestHandled(t *testing.T) {
 	NewHistory(s, 2, true, false).Opened("Two")
 	if got, _ := h.Handled(); len(got) != 0 {
 		t.Errorf("after a year: handled = %v", got)
+	}
+}
+
+func TestNewOnTheBoardStaysUntilRead(t *testing.T) {
+	s, now := newStore(t)
+	h := NewHistory(s, 1, true, true)
+	first := issue("D-1", t0.Add(-time.Hour))
+	if got, _ := h.Seen([]domain.Issue{first}); len(got) != 0 {
+		t.Fatalf("first look = %v, want nothing new", got)
+	}
+	*now = t0.Add(48 * time.Hour)
+	fresh := issue("D-2", t0.Add(24*time.Hour))
+	old := issue("D-3", t0.Add(-30*24*time.Hour)) // e.g. from another sprint
+	done := issue("D-4", t0.Add(24*time.Hour))
+	done.StatusCategory = domain.CategoryDone
+	all := []domain.Issue{first, fresh, old, done}
+
+	isNew := func(seen map[string]domain.Seen) string {
+		var keys []string
+		for _, is := range all {
+			if sn := seen[is.Key].Snap; sn != nil && sn.New {
+				keys = append(keys, is.Key)
+			}
+		}
+		return strings.Join(keys, ",")
+	}
+	if got, _ := h.Peek(all); isNew(got) != "D-2" {
+		t.Errorf("Peek: new = %q, want D-2", isNew(got))
+	}
+	// Loading again is not reading.
+	for range 2 {
+		if got, _ := h.Seen(all); isNew(got) != "D-2" {
+			t.Errorf("Seen: new = %q, want D-2", isNew(got))
+		}
+		*now = now.Add(24 * time.Hour)
+	}
+	h.MarkSeen(fresh)
+	if got, _ := h.Seen(all); isNew(got) != "" {
+		t.Errorf("after reading: new = %q", isNew(got))
 	}
 }

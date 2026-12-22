@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,6 +38,9 @@ func renderDetail(is domain.Issue, a domain.Attention, ch *detailChange, names m
 	b.WriteString("\n")
 	if a.Needed {
 		b.WriteString(wrap.Render(st.Needed.Render("! waiting on you: "+neededReason(a))) + "\n")
+	}
+	if !a.NudgeAt.IsZero() {
+		b.WriteString(wrap.Render(st.Stale.Render("you wait on "+nudgeNames(a.NudgeWho, names)+": no comment for "+shortAge(now.Sub(a.NudgeAt)))) + "\n")
 	}
 	if a.Handled {
 		b.WriteString(wrap.Render(st.Faint.Render("marked handled")) + "\n")
@@ -137,6 +142,9 @@ func changeLines(ch *detailChange, is domain.Issue) []string {
 	if c.StatusMoved {
 		lines = append(lines, movedStyle(c).Render(ch.moved)+" status: "+c.FromStatus+" → "+st.statusStyle(is.StatusCategory).Render(is.Status))
 	}
+	if c.New {
+		lines = append(lines, mark+"new on this board, assigned to you")
+	}
 	if c.Assignee {
 		lines = append(lines, mark+"assignee: "+orUnassigned(c.FromAssignee)+" → "+orUnassigned(is.Assignee))
 	}
@@ -228,6 +236,16 @@ func relTime(now, t time.Time) string {
 		return fmt.Sprintf("%dd ago", int(d.Hours()/24))
 	}
 	return t.Format("2006-01-02")
+}
+
+func nudgeNames(ids []string, names map[string]string) string {
+	var out []string
+	for _, id := range ids {
+		if name := cmp.Or(names[id], "someone"); !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 func neededReason(a domain.Attention) string {

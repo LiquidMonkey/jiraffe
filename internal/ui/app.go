@@ -22,8 +22,10 @@ type Board struct {
 	Sprint string
 	// False for a future sprint, which Jira lists under the backlog.
 	SprintStarted bool
-	Columns       []domain.Column
-	Issues        []domain.Issue
+	// Planned end; zero when Jira gave none.
+	SprintEnd time.Time
+	Columns   []domain.Column
+	Issues    []domain.Issue
 	// Jira has more issues than were fetched.
 	More bool
 	// Me is my Jira accountId. Me and StaleDays feed the attention signals.
@@ -71,7 +73,8 @@ type History interface {
 	// Whether change markers are on.
 	Tracking() bool
 	// Returns when I last saw each issue and its snapshot then (see domain.Diff).
-	// Records new issues as seen without returning them.
+	// Records new issues as seen; returns only those new since an earlier look,
+	// with Snapshot.New.
 	Seen(issues []domain.Issue) (map[string]domain.Seen, error)
 	MarkSeen(issues ...domain.Issue) error
 	// was is what Seen returned before the issue was marked read.

@@ -29,8 +29,11 @@ type Board struct {
 	// Nil when never changed.
 	View *View `json:"view,omitempty"`
 	// Issue key to Jira updated time last seen. An issue without an entry is
-	// new: recorded as seen, never marked, so only changes after a first look count.
+	// new: recorded as seen, so only changes after a first look count, but
+	// see Snapshot.New.
 	Seen map[string]time.Time `json:"seen,omitempty"`
+	// When the issues were last loaded here; zero before the first time.
+	Looked time.Time `json:"looked,omitzero"`
 	// Pruned with Seen (ADR 0011).
 	Snaps map[string]domain.Snapshot `json:"snapshots,omitempty"`
 }

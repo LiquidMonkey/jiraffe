@@ -106,9 +106,9 @@ type refreshItem struct {
 func (r refreshItem) rank() int {
 	switch {
 	case r.removed:
-		return 7
+		return 8
 	case r.added:
-		return 6
+		return 7
 	}
 	return domain.Interest(r.change, false)
 }
@@ -259,6 +259,9 @@ func refreshBrief(it refreshItem, moved string) []span {
 			span{it.issue.Status, st.statusStyle(it.issue.StatusCategory)})
 	}
 	var words []string
+	if c.New {
+		words = append(words, "new for you")
+	}
 	if c.Assignee {
 		words = append(words, "assignee → "+orUnassigned(it.issue.Assignee))
 	}
